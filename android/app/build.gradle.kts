@@ -9,7 +9,7 @@ plugins {
 
 android {
     namespace = "com.qfiber.hybridsocial"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = 37 // flutter_local_notifications and androidx.core need 37+
     ndkVersion = flutter.ndkVersion
 
     // Release signing from android/key.properties (never committed).
@@ -69,4 +69,14 @@ flutter {
 
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
+}
+
+// unifiedpush_android needs com.google.crypto.tink:tink 1.24 and
+// flutter_secure_storage brings tink-android 1.23: same classes twice.
+// Use the newer full library for both.
+configurations.all {
+    resolutionStrategy.dependencySubstitution {
+        substitute(module("com.google.crypto.tink:tink-android"))
+            .using(module("com.google.crypto.tink:tink:1.24.0"))
+    }
 }

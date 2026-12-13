@@ -15,6 +15,9 @@
 
 > **Status: 0.1.0-alpha.** Usable for daily reading and posting, but expect rough edges.
 > Please report bugs in [Issues](https://github.com/qfiber/hybridsocial-app/issues).
+>
+> **Download:** Android test builds (unstable, signed with a test key) are on the
+> [releases page](https://github.com/qfiber/hybridsocial-app/releases). Most phones need the `arm64-v8a` APK.
 
 ## What it is
 

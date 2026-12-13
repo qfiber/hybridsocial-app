@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0-alpha.1 — unreleased
+## 0.1.0-alpha.1 — 2026-12-13 (test build, unstable)
 
 First version of the official app (Flutter: Android, iOS, Linux, Windows, macOS).
 
