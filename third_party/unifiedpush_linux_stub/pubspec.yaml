@@ -1,0 +1,23 @@
+name: unifiedpush_linux
+description: >-
+  Empty stand-in for unifiedpush_linux. The app uses UnifiedPush only on
+  Android (desktop polls instead), and the real package pulls window_manager
+  0.6 -> nativeapi 0.5, which no longer compiles on current Dart. Remove this
+  override once unifiedpush_linux updates its dependencies.
+version: 1.1.0
+publish_to: none
+
+environment:
+  sdk: '>=3.0.0 <4.0.0'
+  flutter: '>=3.10.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+flutter:
+  plugin:
+    implements: unifiedpush
+    platforms:
+      linux:
+        dartPluginClass: UnifiedPushLinux

@@ -33,14 +33,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.1.2"
-  boring:
-    dependency: transitive
-    description:
-      name: boring
-      sha256: "4dec1614ca21785a7ff7311ad201a93433f9ef59fdc1bd09f1ecf22ebe26a369"
-      url: "https://pub.dev"
-    source: hosted
-    version: "0.6.0"
   cached_network_image:
     dependency: "direct main"
     description:
@@ -65,14 +57,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.0.5"
-  change_case:
-    dependency: transitive
-    description:
-      name: change_case
-      sha256: e41ef3df58521194ef8d7649928954805aeb08061917cf658322305e61568003
-      url: "https://pub.dev"
-    source: hosted
-    version: "2.2.0"
   characters:
     dependency: transitive
     description:
@@ -97,14 +81,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.1.3"
-  cnativeapi:
-    dependency: transitive
-    description:
-      name: cnativeapi
-      sha256: c43703998995e132b0656d2b8a95ed2bedc6b22ccee2c827bcdc075e0330e319
-      url: "https://pub.dev"
-    source: hosted
-    version: "0.5.10"
   code_assets:
     dependency: transitive
     description:
@@ -421,14 +397,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.18.0"
-  glob:
-    dependency: transitive
-    description:
-      name: glob
-      sha256: "218aeb56050c714f62a3182775320dfa04602b55074873e24e31bbd39bda96fb"
-      url: "https://pub.dev"
-    source: hosted
-    version: "2.2.0"
   hooks:
     dependency: transitive
     description:
@@ -573,38 +541,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.19.0"
-  native_toolchain_c:
-    dependency: transitive
-    description:
-      name: native_toolchain_c
-      sha256: "120b6fc66acd8a5ddeaeb1e59b78836bb3ec9919bd9d9dfb1e2401985710c2c0"
-      url: "https://pub.dev"
-    source: hosted
-    version: "0.19.6"
-  native_toolchain_cmake:
-    dependency: transitive
-    description:
-      name: native_toolchain_cmake
-      sha256: "86748a3c54f15a332100deeb1e2f33f6286d2727f39876f5b60d1bd04510705a"
-      url: "https://pub.dev"
-    source: hosted
-    version: "0.3.4"
-  nativeapi:
-    dependency: transitive
-    description:
-      name: nativeapi
-      sha256: "118045bb549cb6fabad472a3a22a537e7310bbf20097350f5027808b4a5853ce"
-      url: "https://pub.dev"
-    source: hosted
-    version: "0.5.10"
-  nativeapi_flutter:
-    dependency: transitive
-    description:
-      name: nativeapi_flutter
-      sha256: "357a405c69212f5157da1bd3be183a53c2b841d0de0eb51f4a3947913712aec4"
-      url: "https://pub.dev"
-    source: hosted
-    version: "0.5.10"
   nested:
     dependency: transitive
     description:
@@ -725,14 +661,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.1.8"
-  process:
-    dependency: transitive
-    description:
-      name: process
-      sha256: "4242ba3508d37e01808bdf71ad1d5bb93a8d671bf2e7450e6b1b353fb0808891"
-      url: "https://pub.dev"
-    source: hosted
-    version: "5.0.6"
   provider:
     dependency: "direct main"
     description:
@@ -955,12 +883,11 @@ packages:
     source: hosted
     version: "3.5.1"
   unifiedpush_linux:
-    dependency: transitive
+    dependency: "direct overridden"
     description:
-      name: unifiedpush_linux
-      sha256: adda5b4bc40105d38421082bef5860df98a0817a98652dae10a449e84e7b4745
-      url: "https://pub.dev"
-    source: hosted
+      path: "third_party/unifiedpush_linux_stub"
+      relative: true
+    source: path
     version: "1.1.0"
   unifiedpush_platform_interface:
     dependency: transitive
@@ -1098,22 +1025,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.1.2"
-  webcrypto:
-    dependency: transitive
-    description:
-      name: webcrypto
-      sha256: "218a9848047b56785bbd97369cb62449b29da8a14b65fd993fcb173b340226ae"
-      url: "https://pub.dev"
-    source: hosted
-    version: "0.6.4"
-  webpush_encryption:
-    dependency: transitive
-    description:
-      name: webpush_encryption
-      sha256: "5b83272b91acda6ae515fcd980c94f06bf413702282497c5a68f5dfc64fed27f"
-      url: "https://pub.dev"
-    source: hosted
-    version: "1.0.1"
   win32:
     dependency: transitive
     description:
@@ -1122,14 +1033,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "6.4.0"
-  window_manager:
-    dependency: transitive
-    description:
-      name: window_manager
-      sha256: bdd6b1a2c1ce50f3bba7ffbaa0d5dc5feb6b6a24fd20269da4de90244f77a471
-      url: "https://pub.dev"
-    source: hosted
-    version: "0.6.0"
   window_to_front:
     dependency: transitive
     description:

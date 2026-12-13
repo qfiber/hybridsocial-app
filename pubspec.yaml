@@ -105,3 +105,10 @@ flutter:
   # For details regarding fonts from package dependencies,
   # see https://flutter.dev/to/font-from-package
 
+
+# unifiedpush_linux pulls window_manager 0.6 -> nativeapi 0.5, which no longer
+# compiles on current Dart (Isolate.create was removed). The app uses
+# UnifiedPush only on Android, so an empty local stub stands in for it.
+dependency_overrides:
+  unifiedpush_linux:
+    path: third_party/unifiedpush_linux_stub
