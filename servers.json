@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "updated": "2026-12-13",
+  "servers": [
+    {
+      "domain": "bassam.social",
+      "name": "منصة بسّام الإجتماعية",
+      "description": "صُنع من أجل الحريّة",
+      "languages": ["ar"],
+      "region": "",
+      "category": "general"
+    }
+  ]
+}

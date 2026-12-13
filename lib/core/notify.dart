@@ -1,0 +1,310 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:ui' show DartPluginRegistrant;
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:unifiedpush/unifiedpush.dart';
+import 'package:workmanager/workmanager.dart';
+
+import '../l10n/strings.dart';
+import 'api.dart';
+import 'auth.dart';
+import 'models.dart';
+
+/// Real notifications, three ways, so they arrive on every setup:
+///
+///  * **UnifiedPush (Android)** — the server already sends standard Web Push
+///    (VAPID, RFC 8291). A UnifiedPush distributor (ntfy, NextPush …) gives
+///    us an endpoint; we register it with /api/v1/push/subscription and the
+///    distributor wakes the app with the decrypted message. No Google
+///    services and no relay server are needed.
+///  * **Periodic check (Android)** — WorkManager asks /api/v1/notifications
+///    every ~15 minutes for accounts that have no working push endpoint.
+///  * **While running (desktop)** — a timer does the same check every
+///    2 minutes and shows system notifications.
+///
+/// iOS needs APNs and a relay; that part is left to the project maintainer
+/// (see docs/PUSH.md).
+class Notify {
+  static final _local = FlutterLocalNotificationsPlugin();
+  static bool _ready = false;
+  static const pollTask = 'hs-poll-notifications';
+  static Timer? _desktopTimer;
+
+  static bool get isAndroid => !kIsWeb && Platform.isAndroid;
+  static bool get isDesktop => !kIsWeb && (Platform.isLinux || Platform.isWindows || Platform.isMacOS);
+
+  static Future<void> initLocal() async {
+    if (_ready) return;
+    const settings = InitializationSettings(
+      android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+      iOS: DarwinInitializationSettings(),
+      macOS: DarwinInitializationSettings(),
+      linux: LinuxInitializationSettings(defaultActionName: 'Open'),
+      windows: WindowsInitializationSettings(
+        appName: 'HybridSocial',
+        appUserModelId: 'com.qfiber.hybridsocial',
+        guid: 'b6f1d1a4-5c0e-4a7b-9d55-3f2f0e7a9c11',
+      ),
+    );
+    try {
+      await _local.initialize(settings: settings);
+      _ready = true;
+    } catch (e) {
+      debugPrint('notifications init failed: $e');
+    }
+  }
+
+  static Future<bool> requestPermission() async {
+    await initLocal();
+    if (isAndroid) {
+      final a = _local.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+      return await a?.requestNotificationsPermission() ?? true;
+    }
+    if (!kIsWeb && Platform.isIOS) {
+      final i = _local.resolvePlatformSpecificImplementation<IOSFlutterLocalNotificationsPlugin>();
+      return await i?.requestPermissions(alert: true, badge: true, sound: true) ?? false;
+    }
+    return true;
+  }
+
+  static Future<void> show(String title, String body, {String? tag}) async {
+    await initLocal();
+    if (!_ready) return;
+    const details = NotificationDetails(
+      android: AndroidNotificationDetails('notifications', 'Notifications',
+          importance: Importance.high, priority: Priority.high, category: AndroidNotificationCategory.social),
+      iOS: DarwinNotificationDetails(),
+      macOS: DarwinNotificationDetails(),
+      linux: LinuxNotificationDetails(),
+    );
+    final id = (tag ?? '$title$body${DateTime.now().millisecondsSinceEpoch}').hashCode & 0x7fffffff;
+    await _local.show(id: id, title: title, body: body, notificationDetails: details);
+  }
+
+  // ---- Text of one notification ------------------------------------------
+
+  static String _lang() {
+    final l = WidgetsBinding.instance.platformDispatcher.locale.languageCode;
+    return l == 'ar' ? 'ar' : 'en';
+  }
+
+  static String titleFor(S s, AppNotification n) {
+    final key = 'n_${n.type}';
+    final name = n.account?.name ?? '';
+    final text = s.t(key) == key ? s.t('n_other') : s.t(key);
+    return text.replaceAll('{name}', name);
+  }
+
+  static String bodyFor(AppNotification n) {
+    final html = n.post?.contentHtml ?? '';
+    return html
+        .replaceAll(RegExp(r'<br\s*/?>|</p>'), '\n')
+        .replaceAll(RegExp(r'<[^>]+>'), '')
+        .replaceAll('&amp;', '&')
+        .replaceAll('&lt;', '<')
+        .replaceAll('&gt;', '>')
+        .replaceAll('&quot;', '"')
+        .replaceAll('&#39;', "'")
+        .trim();
+  }
+
+  // ---- Polling -----------------------------------------------------------
+
+  static String _seenKey(Session s) => 'seen_notif:${s.key}';
+  static String pushOkKey(Session s) => 'push_ok:${s.key}';
+
+  /// Fetches new notifications for every account and shows them.
+  /// [skipPushed] leaves out accounts whose push endpoint works.
+  static Future<void> checkAll({bool skipPushed = true}) async {
+    final prefs = await SharedPreferences.getInstance();
+    final sessions = await SessionStore.load();
+    final s = S(prefs.getString('lang') ?? _lang());
+    for (final session in sessions) {
+      if (skipPushed && (prefs.getBool(pushOkKey(session)) ?? false)) continue;
+      try {
+        final api = Api(session.domain, token: session.token);
+        final seen = prefs.getString(_seenKey(session));
+        final list = await api.notificationsSince(seen);
+        if (list.isEmpty) continue;
+        // First run: remember where we are without flooding old items.
+        if (seen != null) {
+          final fresh = list.where((n) => !n.read).take(5).toList().reversed;
+          for (final n in fresh) {
+            final who = sessions.length > 1 ? ' · ${session.label}' : '';
+            await show('${titleFor(s, n)}$who', bodyFor(n), tag: '${session.key}:${n.id}');
+          }
+        }
+        await prefs.setString(_seenKey(session), list.first.id);
+      } catch (e) {
+        debugPrint('poll ${session.label}: $e');
+      }
+    }
+  }
+
+  /// Marks the newest notification as seen so polling won't repeat it after
+  /// the user opened the list in the app.
+  static Future<void> markSeen(Session s, String newestId) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_seenKey(s), newestId);
+  }
+
+  static Future<void> startBackground() async {
+    if (isAndroid) {
+      try {
+        await Workmanager().initialize(callbackDispatcher);
+        await Workmanager().registerPeriodicTask(
+          pollTask,
+          pollTask,
+          frequency: const Duration(minutes: 15),
+          constraints: Constraints(networkType: NetworkType.connected),
+          existingWorkPolicy: ExistingPeriodicWorkPolicy.keep,
+        );
+      } catch (e) {
+        debugPrint('workmanager: $e');
+      }
+    } else if (isDesktop) {
+      _desktopTimer?.cancel();
+      _desktopTimer = Timer.periodic(const Duration(minutes: 2), (_) => checkAll(skipPushed: false));
+    }
+  }
+
+  static Future<void> stopBackground() async {
+    _desktopTimer?.cancel();
+    if (isAndroid) {
+      try {
+        await Workmanager().cancelByUniqueName(pollTask);
+      } catch (_) {}
+    }
+  }
+
+  // ---- UnifiedPush -------------------------------------------------------
+
+  static bool _upInit = false;
+
+  /// Must run at every start (also when the distributor wakes the app in
+  /// the background with --unifiedpush-bg).
+  static Future<void> initUnifiedPush(List<String> args) async {
+    if (!isAndroid || _upInit) return;
+    _upInit = true;
+    try {
+      await UnifiedPush.initialize(
+        onNewEndpoint: _onNewEndpoint,
+        onRegistrationFailed: (reason, instance) => _setPushOk(instance, false),
+        onUnregistered: (instance) => _setPushOk(instance, false),
+        onMessage: _onMessage,
+      );
+    } catch (e) {
+      debugPrint('unifiedpush init: $e');
+    }
+  }
+
+  static Future<void> _setPushOk(String instance, bool ok) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('push_ok:$instance', ok);
+  }
+
+  static Future<Session?> _sessionFor(String instance) async {
+    final all = await SessionStore.load();
+    for (final s in all) {
+      if (s.key == instance) return s;
+    }
+    return null;
+  }
+
+  static Future<void> _onNewEndpoint(PushEndpoint endpoint, String instance) async {
+    final s = await _sessionFor(instance);
+    final keys = endpoint.pubKeySet;
+    if (s == null || keys == null) return;
+    try {
+      await Api(s.domain, token: s.token).pushSubscribe(endpoint.url, keys.pubKey, keys.auth);
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('push_endpoint:$instance', endpoint.url);
+      await _setPushOk(instance, true);
+    } catch (e) {
+      debugPrint('push subscribe failed: $e');
+      await _setPushOk(instance, false);
+    }
+  }
+
+  static Future<void> _onMessage(PushMessage message, String instance) async {
+    String title = 'HybridSocial', body = '';
+    String? tag;
+    try {
+      final j = jsonDecode(utf8.decode(message.content));
+      if (j is Map) {
+        title = (j['title'] as String?) ?? title;
+        body = (j['body'] as String?) ?? '';
+        tag = (j['tag'] ?? j['notification_id'])?.toString();
+      }
+    } catch (_) {
+      body = message.decrypted ? utf8.decode(message.content, allowMalformed: true) : '';
+    }
+    final sessions = await SessionStore.load();
+    if (sessions.length > 1) {
+      final s = sessions.where((x) => x.key == instance).firstOrNull;
+      if (s != null) title = '$title · ${s.label}';
+    }
+    await show(title, body, tag: tag == null ? null : '$instance:$tag');
+  }
+
+  static Future<List<String>> distributors() async {
+    if (!isAndroid) return [];
+    try {
+      return await UnifiedPush.getDistributors();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  /// Registers [s] with the saved or default distributor. Returns false when
+  /// there is none (the periodic check then covers this account).
+  static Future<bool> registerPush(Session s, String? vapidKey, {String? distributor}) async {
+    if (!isAndroid) return false;
+    try {
+      if (distributor != null) {
+        await UnifiedPush.saveDistributor(distributor);
+      } else if (!await UnifiedPush.tryUseCurrentOrDefaultDistributor()) {
+        return false;
+      }
+      await UnifiedPush.register(instance: s.key, vapid: vapidKey);
+      return true;
+    } catch (e) {
+      debugPrint('push register: $e');
+      return false;
+    }
+  }
+
+  static Future<void> unregisterPush(Session s) async {
+    final prefs = await SharedPreferences.getInstance();
+    final endpoint = prefs.getString('push_endpoint:${s.key}');
+    if (endpoint != null) {
+      try {
+        await Api(s.domain, token: s.token).pushUnsubscribe(endpoint);
+      } catch (_) {}
+    }
+    await prefs.remove('push_endpoint:${s.key}');
+    await prefs.remove('push_ok:${s.key}');
+    await prefs.remove(_seenKey(s));
+    if (isAndroid) {
+      try {
+        await UnifiedPush.unregister(s.key);
+      } catch (_) {}
+    }
+  }
+}
+
+/// WorkManager entry point: runs in its own isolate, without the UI.
+@pragma('vm:entry-point')
+void callbackDispatcher() {
+  Workmanager().executeTask((task, _) async {
+    WidgetsFlutterBinding.ensureInitialized();
+    DartPluginRegistrant.ensureInitialized();
+    await Notify.checkAll();
+    return true;
+  });
+}

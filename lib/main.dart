@@ -1,0 +1,50 @@
+import 'package:flutter_localizations/flutter_localizations.dart' show GlobalWidgetsLocalizations;
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+
+import 'core/notify.dart';
+import 'l10n/strings.dart';
+import 'state/app_state.dart';
+import 'ui/home_shell.dart';
+import 'ui/welcome_screen.dart';
+
+Future<void> main(List<String> args) async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Notify.initLocal();
+  // A UnifiedPush distributor may start us in the background just to
+  // deliver a message: register the handlers, but don't draw a window.
+  await Notify.initUnifiedPush(args);
+  if (args.contains('--unifiedpush-bg')) return;
+
+  final state = AppState();
+  await state.init();
+  runApp(ChangeNotifierProvider.value(value: state, child: const HybridSocialApp()));
+}
+
+class HybridSocialApp extends StatelessWidget {
+  const HybridSocialApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final app = context.watch<AppState>();
+    final brand = app.branding;
+    return MaterialApp(
+      title: app.server?.title ?? 'HybridSocial',
+      debugShowCheckedModeBanner: false,
+      theme: brand.light(),
+      darkTheme: brand.dark(),
+      themeMode: app.themeMode,
+      locale: app.locale,
+      supportedLocales: S.supported,
+      localizationsDelegates: const [
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+      ],
+      home: app.loading
+          ? const Scaffold(body: Center(child: CircularProgressIndicator()))
+          : app.signedIn
+              ? const HomeShell()
+              : const WelcomeScreen(),
+    );
+  }
+}

@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HybridSocial — التطبيق الرسمي</title>
+<meta name="description" content="التطبيق الرسمي لمنصة HybridSocial اللامركزية: أندرويد وآيفون والحاسوب، تنبيهات حقيقية، وهوية خادمك البصرية.">
+<meta property="og:title" content="HybridSocial — the official app">
+<meta property="og:description" content="Android, iOS and desktop. Real notifications. Your server's own look.">
+<meta property="og:image" content="assets/icon.png">
+<link rel="icon" href="assets/favicon.png">
+<style>
+:root{
+  --p:#6c3edd; --p2:#7183da; --teal:#134e4a; --bg:#ffffff; --wash:#f4f1fd; --surface:#f8fafc;
+  --text:#0f172a; --muted:#64748b; --border:#e2e8f0; --r:18px;
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#0d0b14; --wash:#17132a; --surface:#15121f; --text:#ece9f5; --muted:#a29db5; --border:#2a2540; --teal:#5eead4}
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI","Noto Sans Arabic","Noto Sans",sans-serif;background:var(--bg);color:var(--text);line-height:1.7}
+a{color:var(--p)}
+.wrap{max-width:1100px;margin:auto;padding:0 20px}
+header{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 85%,transparent);backdrop-filter:blur(10px);border-bottom:1px solid var(--border)}
+header .wrap{display:flex;align-items:center;gap:14px;height:64px}
+header img{height:34px}
+header nav{margin-inline-start:auto;display:flex;gap:18px;align-items:center}
+header nav a{color:var(--text);text-decoration:none;font-size:.95rem}
+header nav a:hover{color:var(--p)}
+.lang{border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:999px;padding:6px 14px;cursor:pointer;font:inherit}
+.hero{background:radial-gradient(ellipse at 50% 120%,var(--wash),transparent 70%);padding:72px 0 56px}
+.hero .wrap{display:grid;grid-template-columns:1.1fr .9fr;gap:40px;align-items:center}
+.badge{display:inline-block;background:color-mix(in srgb,var(--p) 14%,transparent);color:var(--p);border-radius:999px;padding:4px 14px;font-weight:600;font-size:.85rem}
+h1{font-size:clamp(2rem,4.5vw,3.2rem);line-height:1.2;margin:14px 0}
+h1 span{background:linear-gradient(135deg,var(--p),var(--p2));-webkit-background-clip:text;background-clip:text;color:transparent}
+.lead{font-size:1.15rem;color:var(--muted);max-width:36em}
+.btns{display:flex;flex-wrap:wrap;gap:12px;margin-top:26px}
+.btn{display:inline-flex;align-items:center;gap:8px;padding:12px 22px;border-radius:12px;text-decoration:none;font-weight:600;border:1px solid var(--border);color:var(--text);background:var(--surface)}
+.btn.primary{background:linear-gradient(135deg,var(--p),var(--p2));color:#fff;border:0}
+.btn:hover{transform:translateY(-1px)}
+/* phone mockup drawn in CSS: shows the idea, not a screenshot */
+.phone{margin:0 auto;width:270px;height:540px;border-radius:40px;background:#111;padding:12px;box-shadow:0 30px 60px -20px rgba(60,30,140,.45)}
+.screen{height:100%;border-radius:30px;overflow:hidden;background:var(--bg);display:flex;flex-direction:column;transition:background .4s}
+.bar{height:54px;display:flex;align-items:center;gap:8px;padding:0 14px;color:#fff;font-weight:700;font-size:.9rem;transition:background .4s}
+.bar i{width:22px;height:22px;border-radius:7px;background:rgba(255,255,255,.85);display:inline-block}
+.feed{flex:1;padding:10px;display:flex;flex-direction:column;gap:9px}
+.post{border:1px solid var(--border);border-radius:14px;padding:10px;background:var(--surface)}
+.post .h{display:flex;gap:8px;align-items:center}
+.av{width:26px;height:26px;border-radius:8px;transition:background .4s}
+.ln{height:7px;border-radius:4px;background:var(--border);margin-top:7px}
+.acts{display:flex;gap:14px;margin-top:9px}
+.acts b{width:16px;height:7px;border-radius:4px;transition:background .4s}
+.nav{height:48px;border-top:1px solid var(--border);display:flex;justify-content:space-around;align-items:center}
+.nav b{width:18px;height:18px;border-radius:6px;background:var(--border)}
+.nav b.on{transition:background .4s}
+.swatches{display:flex;gap:8px;justify-content:center;margin-top:16px}
+.swatches button{width:28px;height:28px;border-radius:50%;border:3px solid var(--bg);outline:1px solid var(--border);cursor:pointer}
+.swatches button[aria-pressed=true]{outline:2px solid var(--text)}
+.cap{text-align:center;color:var(--muted);font-size:.85rem;margin-top:6px}
+section{padding:64px 0}
+section.alt{background:var(--wash)}
+h2{font-size:clamp(1.5rem,3vw,2.1rem);margin:0 0 8px}
+.sub{color:var(--muted);margin:0 0 32px}
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;counter-reset:s}
+.step{background:var(--bg);border:1px solid var(--border);border-radius:var(--r);padding:24px}
+.step::before{counter-increment:s;content:counter(s);display:grid;place-items:center;width:38px;height:38px;border-radius:12px;background:linear-gradient(135deg,var(--p),var(--p2));color:#fff;font-weight:700;margin-bottom:12px}
+.step h3,.card h3{margin:0 0 6px;font-size:1.1rem}
+.step p,.card p{margin:0;color:var(--muted)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:16px}
+.card{border:1px solid var(--border);border-radius:var(--r);padding:20px;background:var(--surface)}
+.card .ic{font-size:1.6rem}
+table{width:100%;border-collapse:collapse;background:var(--bg);border-radius:var(--r);overflow:hidden;border:1px solid var(--border)}
+th,td{padding:12px 16px;text-align:start;border-bottom:1px solid var(--border);vertical-align:top}
+th{background:var(--surface)}
+.ok{color:#16a34a;font-weight:700}
+.warn{margin:18px 0 0;padding:10px 14px;border-radius:12px;background:color-mix(in srgb,#f59e0b 16%,transparent);border:1px solid color-mix(in srgb,#f59e0b 45%,transparent);max-width:36em}.wait{color:#d97706;font-weight:700}
+details{border:1px solid var(--border);border-radius:14px;padding:14px 18px;background:var(--bg);margin-bottom:10px}
+summary{cursor:pointer;font-weight:600}
+code{background:var(--surface);border:1px solid var(--border);border-radius:6px;padding:1px 6px;font-size:.9em;direction:ltr;unicode-bidi:isolate}
+footer{border-top:1px solid var(--border);padding:28px 0;color:var(--muted);font-size:.9rem}
+footer .wrap{display:flex;flex-wrap:wrap;gap:16px;justify-content:space-between}
+[data-en]{display:none}
+html[lang=en] [data-ar]{display:none}
+html[lang=en] [data-en]{display:revert}
+@media (max-width:820px){
+  .hero .wrap{grid-template-columns:1fr}
+  .steps{grid-template-columns:1fr}
+  header nav a{display:none}
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <img src="assets/logo.svg" alt="HybridSocial" id="logo">
+    <nav>
+      <a href="#how"><span data-ar>كيف يعمل</span><span data-en>How it works</span></a>
+      <a href="#features"><span data-ar>الميزات</span><span data-en>Features</span></a>
+      <a href="#platforms"><span data-ar>المنصات</span><span data-en>Platforms</span></a>
+      <a href="#faq"><span data-ar>أسئلة</span><span data-en>FAQ</span></a>
+      <button class="lang" id="lang" type="button">English</button>
+    </nav>
+  </div>
+</header>
+
+<main>
+<div class="hero">
+  <div class="wrap">
+    <div>
+      <span class="badge"><span data-ar>نسخة ألفا 0.1</span><span data-en>Alpha 0.1</span></span>
+      <h1 data-ar>التطبيق الرسمي لـ<span>HybridSocial</span></h1>
+      <h1 data-en>The official <span>HybridSocial</span> app</h1>
+      <p class="lead" data-ar>منصة تواصل اجتماعي لامركزية، في تطبيق واحد لأندرويد وآيفون والحاسوب. اختر خادمك، سجّل الدخول، ويرتدي التطبيق ألوان خادمك وشعاره، مع تنبيهات حقيقية تصلك فوراً.</p>
+      <p class="lead" data-en>A decentralized social platform in one app for Android, iOS and desktop. Pick your server, sign in, and the app wears your server's colours and logo — with real notifications that arrive instantly.</p>
+      <p class="warn" data-ar>⚠️ الحزم المتاحة حالياً <b>اختبارية وغير مستقرة</b>: للتجربة فقط، وقد تحتوي أخطاء أو تتغيّر بياناتها.</p>
+      <p class="warn" data-en>⚠️ The packages available now are <b>test builds and not stable</b>: for trying out only; they may have bugs or change.</p>
+      <div class="btns">
+        <a class="btn primary" href="https://github.com/qfiber/hybridsocial-app/releases"><span data-ar>⬇ تنزيل نسخة اختبارية</span><span data-en>⬇ Download test build</span></a>
+        <a class="btn" href="https://github.com/qfiber/hybridsocial-app"><span data-ar>الشيفرة المصدرية</span><span data-en>Source code</span></a>
+      </div>
+    </div>
+    <div>
+      <div class="phone" aria-hidden="true">
+        <div class="screen">
+          <div class="bar" id="mbar"><i></i><span id="mname">bassam.social</span></div>
+          <div class="feed">
+            <div class="post"><div class="h"><span class="av"></span><div style="flex:1"><div class="ln" style="width:50%;margin:0"></div></div></div><div class="ln"></div><div class="ln" style="width:80%"></div><div class="acts"><b></b><b></b><b></b></div></div>
+            <div class="post"><div class="h"><span class="av"></span><div style="flex:1"><div class="ln" style="width:35%;margin:0"></div></div></div><div class="ln"></div><div class="ln" style="width:65%"></div><div class="ln" style="width:90%"></div><div class="acts"><b></b><b></b><b></b></div></div>
+            <div class="post"><div class="h"><span class="av"></span><div style="flex:1"><div class="ln" style="width:45%;margin:0"></div></div></div><div class="ln" style="width:70%"></div><div class="acts"><b></b><b></b><b></b></div></div>
+          </div>
+          <div class="nav"><b class="on"></b><b></b><b></b><b></b></div>
+        </div>
+      </div>
+      <div class="swatches" id="sw">
+        <button type="button" style="background:#6c3edd" data-c="#6c3edd" data-n="bassam.social" aria-pressed="true" aria-label="purple"></button>
+        <button type="button" style="background:#0f766e" data-c="#0f766e" data-n="green.example" aria-pressed="false" aria-label="teal"></button>
+        <button type="button" style="background:#c2410c" data-c="#c2410c" data-n="sunset.example" aria-pressed="false" aria-label="orange"></button>
+        <button type="button" style="background:#1d4ed8" data-c="#1d4ed8" data-n="blue.example" aria-pressed="false" aria-label="blue"></button>
+      </div>
+      <p class="cap"><span data-ar>جرّب: كل خادم بهويته البصرية (رسم توضيحي)</span><span data-en>Try it: every server, its own look (illustration)</span></p>
+    </div>
+  </div>
+</div>
+
+<section class="alt" id="how">
+  <div class="wrap">
+    <h2><span data-ar>كيف يعمل</span><span data-en>How it works</span></h2>
+    <p class="sub"><span data-ar>مثل ماستدون: حسابك يعيش على خادم واحد، ويتواصل مع كل الخوادم الأخرى.</span><span data-en>Like Mastodon: your account lives on one server and talks to all the others.</span></p>
+    <div class="steps">
+      <div class="step">
+        <h3><span data-ar>اختر خادماً</span><span data-en>Pick a server</span></h3>
+        <p data-ar>من القائمة، أو اكتب عنوان أي خادم HybridSocial. ترى بطاقته بألوانه قبل أن تدخل.</p>
+        <p data-en>From the list, or type any HybridSocial server address. You see its card, in its colours, before you go in.</p>
+      </div>
+      <div class="step">
+        <h3><span data-ar>سجّل الدخول بأمان</span><span data-en>Sign in safely</span></h3>
+        <p data-ar>من صفحة الخادم نفسه (OAuth مع PKCE). التطبيق لا يرى كلمة مرورك، والتحقق بخطوتين يعمل كما هو.</p>
+        <p data-en>On the server's own page (OAuth with PKCE). The app never sees your password; two-factor sign-in keeps working.</p>
+      </div>
+      <div class="step">
+        <h3><span data-ar>هوية خادمك</span><span data-en>Your server's identity</span></h3>
+        <p data-ar>يقرأ التطبيق ألوان الخادم وشعاره ووضعه الداكن من إعدادات المدير، فيبدو كأنه صُنع له.</p>
+        <p data-en>The app reads the server's colours, logo and dark-mode policy from its admin settings, so it feels made for it.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="features">
+  <div class="wrap">
+    <h2><span data-ar>الميزات</span><span data-en>Features</span></h2>
+    <p class="sub"><span data-ar>ما في نسخة 0.1 ألفا.</span><span data-en>What's in 0.1 alpha.</span></p>
+    <div class="grid">
+      <div class="card"><div class="ic">🔔</div><h3><span data-ar>تنبيهات حقيقية</span><span data-en>Real notifications</span></h3><p data-ar>فورية عبر UnifiedPush دون خدمات Google، أو فحص دوري كل 15 دقيقة.</p><p data-en>Instant through UnifiedPush without Google services, or a check every 15 minutes.</p></div>
+      <div class="card"><div class="ic">🎨</div><h3><span data-ar>هوية الخادم</span><span data-en>Server branding</span></h3><p data-ar>ألوان، شعار، وضع داكن، حواف وكثافة — كما في موقع الخادم.</p><p data-en>Colours, logo, dark mode, corners and density — as on the server's website.</p></div>
+      <div class="card"><div class="ic">👥</div><h3><span data-ar>عدة حسابات</span><span data-en>Multiple accounts</span></h3><p data-ar>حسابات على خوادم مختلفة، وتبديل بلمسة؛ الرموز محفوظة في خزنة النظام.</p><p data-en>Accounts on different servers, one tap to switch; tokens kept in the system keychain.</p></div>
+      <div class="card"><div class="ic">😍</div><h3><span data-ar>سبعة تفاعلات</span><span data-en>Seven reactions</span></h3><p data-ar>👍 ❤️ 🤗 😂 😮 😢 😠 — مع الرد وإعادة النشر والحفظ.</p><p data-en>👍 ❤️ 🤗 😂 😮 😢 😠 — plus reply, boost and bookmark.</p></div>
+      <div class="card"><div class="ic">📰</div><h3><span data-ar>الخطوط الزمنية</span><span data-en>Timelines</span></h3><p data-ar>الرئيسية، المحلي، الكل، الوسوم، المحادثات والملفات الشخصية.</p><p data-en>Home, local, federated, hashtags, threads and profiles.</p></div>
+      <div class="card"><div class="ic">✍️</div><h3><span data-ar>الكتابة</span><span data-en>Compose</span></h3><p data-ar>حتى أربع وسائط مع وصفها، تحذير المحتوى، واختيار من يرى المنشور.</p><p data-en>Up to four media with descriptions, content warnings, and who can see it.</p></div>
+      <div class="card"><div class="ic">🌍</div><h3><span data-ar>عربي وإنجليزي</span><span data-en>Arabic & English</span></h3><p data-ar>واجهة كاملة من اليمين لليسار، وتتبع لغة جهازك.</p><p data-en>Full right-to-left interface, following your device language.</p></div>
+      <div class="card"><div class="ic">🔓</div><h3><span data-ar>حر ومفتوح</span><span data-en>Free and open</span></h3><p data-ar>رخصة AGPL-3.0 مثل المنصة، ولا متتبعات.</p><p data-en>AGPL-3.0 like the platform, and no trackers.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="alt" id="platforms">
+  <div class="wrap">
+    <h2><span data-ar>المنصات</span><span data-en>Platforms</span></h2>
+    <p class="sub"><span data-ar>شيفرة Flutter واحدة لكل الأجهزة.</span><span data-en>One Flutter codebase for every device.</span></p>
+    <table>
+      <tr><th><span data-ar>المنصة</span><span data-en>Platform</span></th><th><span data-ar>الحالة</span><span data-en>Status</span></th><th><span data-ar>التنبيهات</span><span data-en>Notifications</span></th></tr>
+      <tr><td>Android</td><td class="wait"><span data-ar>نسخة اختبارية غير مستقرة (APK)</span><span data-en>Unstable test build (APK)</span></td><td><span data-ar>UnifiedPush فوري، أو فحص كل 15 د</span><span data-en>UnifiedPush instant, or check every 15 min</span></td></tr>
+      <tr><td>GNU/Linux</td><td class="wait"><span data-ar>نسخة اختبارية قريباً</span><span data-en>Test build soon</span></td><td><span data-ar>أثناء التشغيل، كل دقيقتين</span><span data-en>While running, every 2 min</span></td></tr>
+      <tr><td>Windows</td><td class="wait"><span data-ar>قريباً</span><span data-en>Coming soon</span></td><td><span data-ar>أثناء التشغيل</span><span data-en>While running</span></td></tr>
+      <tr><td>iOS · macOS</td><td class="wait"><span data-ar>قيد التحضير</span><span data-en>In preparation</span></td><td><span data-ar>تحتاج APNs (لاحقاً)</span><span data-en>Needs APNs (later)</span></td></tr>
+    </table>
+  </div>
+</section>
+
+<section id="faq">
+  <div class="wrap">
+    <h2><span data-ar>أسئلة شائعة</span><span data-en>FAQ</span></h2>
+    <details><summary><span data-ar>ما هو UnifiedPush ولماذا أحتاجه؟</span><span data-en>What is UnifiedPush and why would I need it?</span></summary>
+      <p data-ar>تطبيق صغير مجاني (مثل ntfy) يوصل التنبيهات فوراً دون خدمات Google. إن لم يكن مثبّتاً، يفحص التطبيق التنبيهات كل 15 دقيقة تقريباً.</p>
+      <p data-en>A small free app (such as ntfy) that delivers notifications instantly without Google services. Without one, the app checks for notifications about every 15 minutes.</p></details>
+    <details><summary><span data-ar>هل يعمل مع خادمي؟</span><span data-en>Does it work with my server?</span></summary>
+      <p data-ar>نعم، مع أي خادم HybridSocial: اختر «خادم آخر» واكتب عنوانه. الخوادم المتوافقة مع ماستدون قد تعمل جزئياً، ويحذّرك التطبيق من ذلك.</p>
+      <p data-en>Yes, with any HybridSocial server: choose "Other server" and type its address. Mastodon-compatible servers may partly work; the app warns you.</p></details>
+    <details><summary><span data-ar>كيف أضيف خادمي إلى القائمة؟</span><span data-en>How do I add my server to the list?</span></summary>
+      <p data-ar>افتح طلب دمج يضيفه إلى <code>servers.json</code> في المستودع، أو افتح Issue بعنوانه. تظهر الإضافة في التطبيق دون تحديث.</p>
+      <p data-en>Open a pull request adding it to <code>servers.json</code> in the repository, or an issue with its address. It shows up in the app without an update.</p></details>
+    <details><summary><span data-ar>ماذا تعني «ألفا»؟</span><span data-en>What does "alpha" mean?</span></summary>
+      <p data-ar>نسخة مبكرة للتجربة: الأساسيات تعمل، وقد تجد أخطاء. أبلغنا عنها في صفحة Issues لنصلحها.</p>
+      <p data-en>An early test version: the basics work and you may find bugs. Report them on the Issues page so we can fix them.</p></details>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>HybridSocial · AGPL-3.0</span>
+    <span>
+      <a href="https://github.com/qfiber/hybridsocial-app">GitHub</a> ·
+      <a href="https://github.com/qfiber/hybridsocial">HybridSocial</a> ·
+      <a href="https://github.com/qfiber/hybridsocial-app/issues"><span data-ar>الإبلاغ عن خطأ</span><span data-en>Report a bug</span></a>
+    </span>
+  </div>
+</footer>
+
+<script>
+// Language: Arabic by default, English on request or from the browser; remembered.
+const html = document.documentElement, btn = document.getElementById('lang');
+function setLang(l){
+  html.lang = l; html.dir = l === 'ar' ? 'rtl' : 'ltr';
+  btn.textContent = l === 'ar' ? 'English' : 'العربية';
+  document.title = l === 'ar' ? 'HybridSocial — التطبيق الرسمي' : 'HybridSocial — the official app';
+  try { localStorage.setItem('lang', l); } catch(e) {}
+}
+let saved = null; try { saved = localStorage.getItem('lang'); } catch(e) {}
+const q = new URLSearchParams(location.search).get('lang'); if (q === 'ar' || q === 'en') saved = q;
+setLang(saved || ((navigator.language || 'ar').startsWith('ar') ? 'ar' : 'en'));
+btn.onclick = () => setLang(html.lang === 'ar' ? 'en' : 'ar');
+
+// Phone mockup: recolour with the chosen "server" theme.
+const bar = document.getElementById('mbar'), name = document.getElementById('mname');
+function paint(c, n){
+  bar.style.background = c; name.textContent = n;
+  document.querySelectorAll('.av,.acts b:first-child,.nav b.on').forEach(e => e.style.background = c);
+}
+document.querySelectorAll('#sw button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('#sw button').forEach(x => x.setAttribute('aria-pressed', x === b));
+  paint(b.dataset.c, b.dataset.n);
+});
+paint('#6c3edd', 'bassam.social');
+// The logo is dark teal; lighten it on dark backgrounds.
+if (matchMedia('(prefers-color-scheme: dark)').matches) document.getElementById('logo').style.filter = 'brightness(0) invert(1)';
+</script>
+</body>
+</html>

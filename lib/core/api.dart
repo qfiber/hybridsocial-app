@@ -1,0 +1,302 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:http/http.dart' as http;
+
+import 'models.dart';
+
+/// Thrown for any non-2xx answer. [message] is the server's own text when it
+/// sent one, so the UI can show it as is.
+class ApiException implements Exception {
+  final int status;
+  final String message;
+  ApiException(this.status, this.message);
+  bool get unauthorized => status == 401;
+  @override
+  String toString() => message;
+}
+
+const appUserAgent = 'HybridSocial-App/0.1.0-alpha';
+
+/// Talks to one HybridSocial server. Pass [token] for authenticated calls.
+///
+/// Every request carries `X-API-Compat: native`: the server would otherwise
+/// answer an OAuth app token in Mastodon's shape, and the official app wants
+/// the platform's own fields (reactions, groups, pages).
+class Api {
+  final String domain;
+  final String? token;
+  final http.Client _http;
+
+  Api(this.domain, {this.token, http.Client? client}) : _http = client ?? http.Client();
+
+  Uri uri(String path, [Map<String, String>? query]) =>
+      Uri.https(domain, path, (query == null || query.isEmpty) ? null : query);
+
+  Map<String, String> get _headers => {
+        'Accept': 'application/json',
+        'User-Agent': appUserAgent,
+        'X-API-Compat': 'native',
+        if (token != null) 'Authorization': 'Bearer $token',
+      };
+
+  Future<http.Response> _send(Future<http.Response> Function() f) async {
+    http.Response r;
+    try {
+      r = await f().timeout(const Duration(seconds: 30));
+    } on SocketException catch (e) {
+      throw ApiException(0, e.message);
+    } on HttpException catch (e) {
+      throw ApiException(0, e.message);
+    }
+    if (r.statusCode >= 200 && r.statusCode < 300) return r;
+    throw ApiException(r.statusCode, _errorText(r));
+  }
+
+  String _errorText(http.Response r) {
+    try {
+      final j = jsonDecode(utf8.decode(r.bodyBytes));
+      if (j is Map) {
+        final e = j['error_description'] ?? j['error'] ?? j['message'] ?? j['errors'];
+        if (e is String) return e;
+        if (e is Map && e['message'] is String) return e['message'];
+        if (e != null) return '$e';
+      }
+    } catch (_) {}
+    return 'HTTP ${r.statusCode}';
+  }
+
+  dynamic _json(http.Response r) => r.bodyBytes.isEmpty ? null : jsonDecode(utf8.decode(r.bodyBytes));
+
+  Future<dynamic> get(String path, [Map<String, String>? q]) async =>
+      _json(await _send(() => _http.get(uri(path, q), headers: _headers)));
+
+  Future<dynamic> post(String path, [Object? body]) async => _json(await _send(() => _http.post(uri(path),
+      headers: {..._headers, 'Content-Type': 'application/json'}, body: jsonEncode(body ?? {}))));
+
+  Future<dynamic> put(String path, [Object? body]) async => _json(await _send(() => _http.put(uri(path),
+      headers: {..._headers, 'Content-Type': 'application/json'}, body: jsonEncode(body ?? {}))));
+
+  Future<dynamic> delete(String path, [Map<String, String>? q]) async =>
+      _json(await _send(() => _http.delete(uri(path, q), headers: _headers)));
+
+  /// GET a list. The server answers either a bare array (Link header holds the
+  /// cursor) or `{data, next_cursor}`; both come back as a [Page].
+  Future<ResultPage<T>> list<T>(String path, T Function(Map<String, dynamic>) parse,
+      {Map<String, String>? query, String? maxId, int limit = 20}) async {
+    final q = {...?query, 'limit': '$limit', if (maxId != null) 'max_id': maxId};
+    final r = await _send(() => _http.get(uri(path, q), headers: _headers));
+    final body = _json(r);
+    List raw;
+    String? next = _linkNext(r.headers['link']);
+    if (body is List) {
+      raw = body;
+    } else if (body is Map && body['data'] is List) {
+      raw = body['data'];
+      next = (body['next_cursor'] as String?) ?? next;
+    } else {
+      raw = const [];
+    }
+    final items = <T>[];
+    for (final e in raw) {
+      if (e is Map) {
+        try {
+          items.add(parse(e.cast<String, dynamic>()));
+        } catch (_) {
+          // One malformed row (a federated post with odd data) must not
+          // hide the whole page.
+        }
+      }
+    }
+    // Some endpoints send neither a Link header nor a cursor: a full page
+    // then means "maybe more", continued from the last row's id.
+    if (next == null && raw.length >= limit && raw.last is Map && raw.last['id'] != null) {
+      next = '${raw.last['id']}';
+    }
+    if (items.isEmpty) next = null;
+    return ResultPage(items, next);
+  }
+
+  static String? _linkNext(String? link) {
+    if (link == null) return null;
+    for (final part in link.split(',')) {
+      if (part.contains('rel="next"')) {
+        final m = RegExp(r'<([^>]+)>').firstMatch(part);
+        if (m == null) continue;
+        final u = Uri.tryParse(m.group(1)!);
+        return u?.queryParameters['max_id'];
+      }
+    }
+    return null;
+  }
+
+  /// Multipart upload of one file to /api/v1/media.
+  Future<Media> uploadMedia(String filePath, {String? description}) async {
+    final req = http.MultipartRequest('POST', uri('/api/v1/media'))
+      ..headers.addAll(_headers)
+      ..files.add(await http.MultipartFile.fromPath('file', filePath));
+    if (description != null && description.isNotEmpty) req.fields.addAll({'description': description, 'alt_text': description});
+    final streamed = await req.send().timeout(const Duration(minutes: 5));
+    final r = await http.Response.fromStream(streamed);
+    if (r.statusCode < 200 || r.statusCode >= 300) throw ApiException(r.statusCode, _errorText(r));
+    return Media.fromJson((_json(r) as Map).cast<String, dynamic>());
+  }
+
+  // ---- Instance ---------------------------------------------------------
+
+  Future<ServerInfo> instance() async {
+    final j = await get('/api/v1/instance');
+    final info = ServerInfo.fromJson(domain, (j as Map).cast<String, dynamic>());
+    if (info.vapidKey != null) return info;
+    try {
+      final v = await get('/api/v1/push/vapid_key');
+      final key = v is Map ? (v['public_key'] ?? v['vapid_key'] ?? v['key']) as String? : null;
+      if (key != null) {
+        return ServerInfo(
+          domain: info.domain,
+          title: info.title,
+          description: info.description,
+          thumbnail: info.thumbnail,
+          registrationsOpen: info.registrationsOpen,
+          maxPostLength: info.maxPostLength,
+          vapidKey: key,
+          theme: info.theme,
+          languages: info.languages,
+          users: info.users,
+        );
+      }
+    } catch (_) {}
+    return info;
+  }
+
+  /// Name of the server software from NodeInfo, e.g. "hybridsocial".
+  Future<String?> software() async {
+    final wk = await get('/.well-known/nodeinfo');
+    final links = (wk is Map ? wk['links'] : null) as List?;
+    final href = links?.whereType<Map>().map((l) => l['href'] as String?).whereType<String>().lastOrNull;
+    if (href == null) return null;
+    final u = Uri.parse(href);
+    if (u.host != domain) return null;
+    final ni = await get(u.path);
+    return (ni is Map && ni['software'] is Map) ? ni['software']['name'] as String? : null;
+  }
+
+  // ---- Accounts ---------------------------------------------------------
+
+  Future<Account> me() async => Account.fromJson((await get('/api/v1/accounts/verify_credentials') as Map).cast());
+  Future<Account> account(String id) async => Account.fromJson((await get('/api/v1/accounts/$id') as Map).cast());
+
+  Future<Relationship> relationship(String id) async {
+    final j = await get('/api/v1/accounts/relationships', {'id[]': id});
+    if (j is List && j.isNotEmpty) return Relationship.fromJson((j.first as Map).cast());
+    if (j is Map) return Relationship.fromJson(j.cast());
+    return Relationship();
+  }
+
+  Future<Relationship> follow(String id, bool on) async =>
+      Relationship.fromJson((await post('/api/v1/accounts/$id/${on ? 'follow' : 'unfollow'}') as Map).cast());
+
+  Future<ResultPage<Post>> accountPosts(String id, {String? maxId}) =>
+      list('/api/v1/accounts/$id/statuses', Post.fromJson, maxId: maxId);
+
+  // ---- Timelines --------------------------------------------------------
+
+  Future<ResultPage<Post>> timeline(String kind, {String? maxId}) {
+    switch (kind) {
+      case 'local':
+        return list('/api/v1/timelines/public', Post.fromJson, query: {'local': 'true'}, maxId: maxId);
+      case 'public':
+        return list('/api/v1/timelines/public', Post.fromJson, maxId: maxId);
+      case 'bookmarks':
+        return list('/api/v1/bookmarks', Post.fromJson, maxId: maxId);
+      default:
+        return list('/api/v1/timelines/home', Post.fromJson, maxId: maxId);
+    }
+  }
+
+  Future<ResultPage<Post>> hashtag(String tag, {String? maxId}) =>
+      list('/api/v1/timelines/tag/${Uri.encodeComponent(tag)}', Post.fromJson, maxId: maxId);
+
+  // ---- Posts ------------------------------------------------------------
+
+  Future<Post> getPost(String id) async => Post.fromJson((await get('/api/v1/statuses/$id') as Map).cast());
+
+  Future<({List<Post> ancestors, List<Post> descendants})> context(String id) async {
+    final j = (await get('/api/v1/statuses/$id/context') as Map);
+    List<Post> parse(dynamic l) => ((l as List?) ?? []).whereType<Map>().map((e) => Post.fromJson(e.cast())).toList();
+    return (ancestors: parse(j['ancestors']), descendants: parse(j['descendants']));
+  }
+
+  Future<Post> createPost({
+    required String content,
+    String visibility = 'public',
+    String? spoiler,
+    String? parentId,
+    List<String> mediaIds = const [],
+  }) async {
+    final j = await post('/api/v1/statuses', {
+      'content': content,
+      'status': content, // Mastodon name, harmless if ignored
+      'visibility': visibility,
+      if (spoiler != null && spoiler.isNotEmpty) ...{'spoiler_text': spoiler, 'sensitive': true},
+      if (parentId != null) ...{'parent_id': parentId, 'in_reply_to_id': parentId},
+      if (mediaIds.isNotEmpty) 'media_ids': mediaIds,
+    });
+    return Post.fromJson((j as Map).cast());
+  }
+
+  Future<void> deletePost(String id) => delete('/api/v1/statuses/$id');
+
+  Future<Post?> _postAction(String path, [Object? body]) async {
+    final j = await post(path, body);
+    return j is Map && j['id'] != null && j['account'] is Map ? Post.fromJson(j.cast()) : null;
+  }
+
+  Future<Post?> boost(String id, bool on) => _postAction('/api/v1/statuses/$id/${on ? 'boost' : 'unboost'}');
+  Future<Post?> bookmark(String id, bool on) => _postAction('/api/v1/statuses/$id/${on ? 'bookmark' : 'unbookmark'}');
+  Future<Post?> react(String id, String emoji) => _postAction('/api/v1/statuses/$id/react', {'emoji': emoji});
+  Future<Post?> unreact(String id) => _postAction('/api/v1/statuses/$id/unreact');
+
+  // ---- Notifications ----------------------------------------------------
+
+  Future<ResultPage<AppNotification>> notifications({String? maxId}) =>
+      list('/api/v1/notifications', AppNotification.fromJson, maxId: maxId);
+
+  Future<List<AppNotification>> notificationsSince(String? sinceId) async {
+    final j = await get('/api/v1/notifications', {'limit': '30', if (sinceId != null) 'since_id': sinceId});
+    final raw = j is List ? j : (j is Map && j['data'] is List ? j['data'] as List : const []);
+    return raw.whereType<Map>().map((e) => AppNotification.fromJson(e.cast())).toList();
+  }
+
+  Future<void> markAllRead() => post('/api/v1/notifications/clear');
+
+  // ---- Search -----------------------------------------------------------
+
+  Future<({List<Account> accounts, List<Post> posts, List<String> tags})> search(String q) async {
+    final j = await get('/api/v2/search', {'q': q, 'resolve': 'true', 'limit': '20'}).catchError(
+        (_) => get('/api/v1/search', {'q': q, 'resolve': 'true', 'limit': '20'}));
+    final m = (j as Map);
+    List<Map<String, dynamic>> l(String k) => ((m[k] as List?) ?? []).whereType<Map>().map((e) => e.cast<String, dynamic>()).toList();
+    return (
+      accounts: l('accounts').map(Account.fromJson).toList(),
+      posts: (l('statuses').isNotEmpty ? l('statuses') : l('posts')).map(Post.fromJson).toList(),
+      tags: ((m['hashtags'] as List?) ?? []).map((t) => t is Map ? '${t['name']}' : '$t').toList(),
+    );
+  }
+
+  // ---- Push -------------------------------------------------------------
+
+  Future<void> pushSubscribe(String endpoint, String p256dh, String auth) => post('/api/v1/push/subscription', {
+        'subscription': {
+          'endpoint': endpoint,
+          'keys': {'p256dh': p256dh, 'auth': auth},
+        },
+        'data': {
+          'alerts': {
+            'mention': true, 'follow': true, 'favourite': true, 'reblog': true, 'poll': true, 'status': true, //
+          },
+        },
+      });
+
+  Future<void> pushUnsubscribe(String endpoint) => delete('/api/v1/push/subscription', {'endpoint': endpoint});
+}

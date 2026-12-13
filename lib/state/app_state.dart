@@ -1,0 +1,193 @@
+import 'dart:convert';
+
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../core/api.dart';
+import '../core/auth.dart';
+import '../core/branding.dart';
+import '../core/models.dart';
+import '../core/notify.dart';
+
+/// Signed-in accounts, the active one, its server's identity, and the
+/// user's app preferences. The whole UI rebuilds from this.
+class AppState extends ChangeNotifier {
+  late SharedPreferences _prefs;
+  List<Session> sessions = [];
+  Session? active;
+  ServerInfo? server;
+  bool loading = true;
+
+  /// 'server' (operator default) | 'system' | 'light' | 'dark'
+  String themePref = 'server';
+
+  /// null = device language, else 'ar' / 'en'
+  String? lang;
+
+  Api get api => Api(active!.domain, token: active!.token);
+  bool get signedIn => active != null;
+
+  Branding get branding => Branding(server?.theme ?? ServerTheme(const {}));
+
+  ThemeMode get themeMode => switch (themePref) {
+        'light' => ThemeMode.light,
+        'dark' => ThemeMode.dark,
+        'system' => ThemeMode.system,
+        _ => branding.operatorMode,
+      };
+
+  Locale? get locale => lang == null ? null : Locale(lang!);
+
+  Future<void> init() async {
+    _prefs = await SharedPreferences.getInstance();
+    themePref = _prefs.getString('theme_pref') ?? 'server';
+    lang = _prefs.getString('lang');
+    sessions = await SessionStore.load();
+    final key = await SessionStore.activeKey();
+    active = sessions.where((s) => s.key == key).firstOrNull ?? sessions.firstOrNull;
+    if (active != null) {
+      // Show the server's look at once from the cache, then refresh it.
+      server = _cachedServer(active!.domain);
+      _refreshServer();
+      _refreshTokenIfNeeded();
+    }
+    loading = false;
+    notifyListeners();
+    if (sessions.isNotEmpty) Notify.startBackground();
+  }
+
+  ServerInfo? _cachedServer(String domain) {
+    final raw = _prefs.getString('server:$domain');
+    if (raw == null) return null;
+    try {
+      return ServerInfo.fromJson(domain, (jsonDecode(raw) as Map).cast());
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _refreshServer() async {
+    final s = active;
+    if (s == null) return;
+    try {
+      final r = await Api(s.domain).get('/api/v1/instance');
+      await _prefs.setString('server:${s.domain}', jsonEncode(r));
+      if (active?.domain == s.domain) {
+        server = await Api(s.domain).instance();
+        notifyListeners();
+      }
+    } catch (e) {
+      debugPrint('instance refresh: $e');
+    }
+  }
+
+  Future<void> _refreshTokenIfNeeded() async {
+    final s = active;
+    if (s == null || !s.needsRefresh) return;
+    try {
+      _replace(await OAuth.refresh(s));
+    } catch (e) {
+      debugPrint('token refresh: $e');
+    }
+  }
+
+  void _replace(Session s) {
+    sessions = [for (final x in sessions) x.key == s.key ? s : x];
+    if (active?.key == s.key) active = s;
+    SessionStore.save(sessions);
+    notifyListeners();
+  }
+
+  /// Called when any request answered 401: try the refresh token once,
+  /// otherwise the session is gone.
+  Future<bool> handleUnauthorized() async {
+    final s = active;
+    if (s == null) return false;
+    if (s.refreshToken != null) {
+      try {
+        _replace(await OAuth.refresh(s));
+        return true;
+      } catch (_) {}
+    }
+    await signOut(s, revoke: false);
+    return false;
+  }
+
+  Future<void> signIn(String domain) async {
+    final s = await OAuth.signIn(domain);
+    sessions = [...sessions.where((x) => x.key != s.key), s];
+    await SessionStore.save(sessions);
+    await switchTo(s);
+    await Notify.requestPermission();
+    await enablePush(s);
+    Notify.startBackground();
+  }
+
+  Future<void> switchTo(Session s) async {
+    active = s;
+    server = _cachedServer(s.domain);
+    await SessionStore.setActive(s.key);
+    notifyListeners();
+    await _refreshServer();
+    await _refreshTokenIfNeeded();
+  }
+
+  Future<void> signOut(Session s, {bool revoke = true}) async {
+    await Notify.unregisterPush(s);
+    if (revoke) await OAuth.revoke(s);
+    sessions = sessions.where((x) => x.key != s.key).toList();
+    await SessionStore.save(sessions);
+    if (active?.key == s.key) {
+      active = sessions.firstOrNull;
+      server = active == null ? null : _cachedServer(active!.domain);
+      await SessionStore.setActive(active?.key);
+      if (active != null) _refreshServer();
+    }
+    if (sessions.isEmpty) await Notify.stopBackground();
+    notifyListeners();
+  }
+
+  /// Registers UnifiedPush for [s]; true when a distributor took it.
+  Future<bool> enablePush(Session s, {String? distributor}) async {
+    var vapid = s.domain == server?.domain ? server?.vapidKey : null;
+    if (vapid == null) {
+      try {
+        vapid = (await Api(s.domain).instance()).vapidKey;
+      } catch (_) {}
+    }
+    final ok = await Notify.registerPush(s, vapid, distributor: distributor);
+    notifyListeners();
+    return ok;
+  }
+
+  bool pushOk(Session s) => _prefs.getBool(Notify.pushOkKey(s)) ?? false;
+
+  Future<void> reloadPrefs() async {
+    await _prefs.reload();
+    notifyListeners();
+  }
+
+  Future<void> setTheme(String v) async {
+    themePref = v;
+    await _prefs.setString('theme_pref', v);
+    notifyListeners();
+  }
+
+  Future<void> setLang(String? v) async {
+    lang = v;
+    if (v == null) {
+      await _prefs.remove('lang');
+    } else {
+      await _prefs.setString('lang', v);
+    }
+    notifyListeners();
+  }
+
+  /// Updates the cached name/avatar of the active session after a refresh of /me.
+  void updateMe(Account me) {
+    final s = active;
+    if (s == null) return;
+    if (s.displayName == me.displayName && s.avatarUrl == me.avatarUrl) return;
+    _replace(s.copyWith(displayName: me.displayName, avatarUrl: me.avatarUrl));
+  }
+}
