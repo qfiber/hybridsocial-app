@@ -207,13 +207,15 @@ class PagedListState<T> extends State<PagedList<T>> with WidgetsBindingObserver 
       _error = null;
     });
     try {
+      final before = _next;
       final page = await widget.load(reset ? null : _next);
       if (!mounted) return;
       setState(() {
         if (reset) _items.clear();
         _items.addAll(page.items);
         _next = page.nextMaxId;
-        _done = page.nextMaxId == null;
+        // An empty page, or a cursor that doesn't move, is the end too.
+        _done = page.nextMaxId == null || page.items.isEmpty || (!reset && page.nextMaxId == before);
       });
       widget.onLoaded?.call(_items);
       _save();
@@ -253,7 +255,11 @@ class PagedListState<T> extends State<PagedList<T>> with WidgetsBindingObserver 
           final idx = i - extra;
           if (idx == _items.length) {
             if (_error != null) return Notice(icon: Icons.cloud_off, text: s('error'), onRetry: _more);
-            return _done ? const SizedBox(height: 24) : const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator()));
+            if (_done) return const SizedBox(height: 24);
+            // The end of the list is on screen: a short list never scrolls,
+            // so ask for the next page from here, not only from scrolling.
+            WidgetsBinding.instance.addPostFrameCallback((_) => _more());
+            return const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator()));
           }
           final item = _items[idx];
           return widget.itemBuilder(c, item, () => setState(() => _items.remove(item)));

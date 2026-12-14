@@ -1,13 +1,15 @@
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:video_player/video_player.dart';
 
 import '../core/image_cache.dart';
 import '../core/models.dart';
 import '../l10n/strings.dart';
 
-/// Full-screen swipeable images. Videos and audio open in the system player
-/// for now (alpha); an in-app player can come later.
+/// Full-screen swipeable media: images zoom, videos and audio play in the
+/// app (Android, iOS, macOS); elsewhere they open in the browser.
 class MediaViewer extends StatefulWidget {
   final List<Media> media;
   final int index;
@@ -46,6 +48,7 @@ class _MediaViewerState extends State<MediaViewer> {
             onPageChanged: (i) => setState(() => _i = i),
             itemBuilder: (_, i) {
               final m = widget.media[i];
+              if (!m.isImage && Player.supported) return Player(key: ValueKey(m.url), url: m.url, audio: m.type == 'audio');
               if (!m.isImage) {
                 return Center(
                   child: FilledButton.icon(
@@ -69,6 +72,88 @@ class _MediaViewerState extends State<MediaViewer> {
             padding: const EdgeInsets.all(12),
             child: Text(cur.description!, style: const TextStyle(color: Colors.white)),
           ),
+      ]),
+    );
+  }
+}
+
+/// Plays one video or audio file, looping GIF-like videos, with a tap to
+/// pause and a seek bar.
+class Player extends StatefulWidget {
+  final String url;
+  final bool audio;
+  final bool autoplay;
+  final bool looping;
+  const Player({super.key, required this.url, this.audio = false, this.autoplay = true, this.looping = false});
+
+  /// video_player has no Linux or Windows implementation.
+  static bool get supported =>
+      const [TargetPlatform.android, TargetPlatform.iOS, TargetPlatform.macOS].contains(defaultTargetPlatform);
+
+  @override
+  State<Player> createState() => _PlayerState();
+}
+
+class _PlayerState extends State<Player> {
+  late final VideoPlayerController _c = VideoPlayerController.networkUrl(Uri.parse(widget.url));
+  Object? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _c.initialize().then((_) {
+      if (!mounted) return;
+      _c.setLooping(widget.looping);
+      if (widget.autoplay) _c.play();
+      setState(() {});
+    }, onError: (Object e) {
+      if (mounted) setState(() => _error = e);
+    });
+    _c.addListener(_tick);
+  }
+
+  void _tick() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _c.removeListener(_tick);
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_error != null) {
+      return Center(
+        child: FilledButton.icon(
+          onPressed: () => launchUrl(Uri.parse(widget.url), mode: LaunchMode.externalApplication),
+          icon: const Icon(Icons.open_in_new),
+          label: Text(S.of(context)('openInBrowser')),
+        ),
+      );
+    }
+    if (!_c.value.isInitialized) return const Center(child: CircularProgressIndicator(color: Colors.white));
+    final playing = _c.value.isPlaying;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => playing ? _c.pause() : _c.play(),
+      child: Stack(alignment: Alignment.center, children: [
+        if (widget.audio)
+          const Icon(Icons.graphic_eq, size: 96, color: Colors.white54)
+        else
+          AspectRatio(aspectRatio: _c.value.aspectRatio, child: VideoPlayer(_c)),
+        if (!playing) const Icon(Icons.play_circle_fill, size: 72, color: Colors.white70),
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 0,
+          child: Directionality(
+            textDirection: TextDirection.ltr,
+            child: VideoProgressIndicator(_c, allowScrubbing: true, padding: const EdgeInsets.fromLTRB(12, 8, 12, 16)),
+          ),
+        ),
       ]),
     );
   }

@@ -55,6 +55,7 @@ dependencies:
   sqlite3: ^3.9.3
   path_provider: ^2.1.6
   flutter_cache_manager: ^3.6.0
+  video_player: ^2.14.1
 
 dev_dependencies:
   flutter_test:

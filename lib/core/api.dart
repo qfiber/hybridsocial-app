@@ -252,10 +252,25 @@ class Api {
     return j is Map && j['id'] != null && j['account'] is Map ? Post.fromJson(j.cast()) : null;
   }
 
-  Future<Post?> boost(String id, bool on) => _postAction('/api/v1/statuses/$id/${on ? 'boost' : 'unboost'}');
-  Future<Post?> bookmark(String id, bool on) => _postAction('/api/v1/statuses/$id/${on ? 'bookmark' : 'unbookmark'}');
-  Future<Post?> react(String id, String emoji) => _postAction('/api/v1/statuses/$id/react', {'emoji': emoji});
-  Future<Post?> unreact(String id) => _postAction('/api/v1/statuses/$id/unreact');
+  // Routes as in the backend router: undo is DELETE on the same path
+  // (there is no /unboost or /unreact), and a reaction is sent as `type`.
+  Future<Post?> boost(String id, bool on) async {
+    if (on) return _postAction('/api/v1/statuses/$id/boost');
+    await delete('/api/v1/statuses/$id/boost');
+    return null;
+  }
+
+  Future<Post?> bookmark(String id, bool on) async {
+    if (on) return _postAction('/api/v1/statuses/$id/bookmark');
+    await delete('/api/v1/statuses/$id/bookmark');
+    return null;
+  }
+
+  Future<Post?> react(String id, String type) => _postAction('/api/v1/statuses/$id/react', {'type': type});
+  Future<Post?> unreact(String id) async {
+    await delete('/api/v1/statuses/$id/react');
+    return null;
+  }
 
   // ---- Notifications ----------------------------------------------------
 
