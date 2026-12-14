@@ -93,13 +93,17 @@ class _PostCardState extends State<PostCard> {
   }
 
   /// With tags, the trailing hashtags leave the text: they become chips.
+  /// Kept per post, so a card scrolled back into view doesn't parse again.
+  static final _bodies = Expando<String>();
   static String _bodyFor(Post p) {
     if (p.meta.tags.isEmpty || p.contentHtml.isEmpty) return p.contentHtml;
-    try {
-      return stripTrailingHashtags(p.contentHtml);
-    } catch (_) {
-      return p.contentHtml;
-    }
+    return _bodies[p] ??= () {
+      try {
+        return stripTrailingHashtags(p.contentHtml);
+      } catch (_) {
+        return p.contentHtml;
+      }
+    }();
   }
 
   Future<void> _act(Future<Post?> Function() call, void Function() optimistic, void Function() undo) async {
@@ -761,6 +765,7 @@ class _LinkPreview extends StatelessWidget {
                 CachedNetworkImage(
                   cacheManager: AppImageCache.instance,
                   imageUrl: card.image ?? 'https://img.youtube.com/vi/$yt/hqdefault.jpg',
+                  memCacheWidth: 1080,
                   fit: BoxFit.cover,
                   errorWidget: (_, _, _) => const ColoredBox(color: Colors.black),
                 ),
@@ -781,13 +786,15 @@ class _LinkPreview extends StatelessWidget {
           decoration: BoxDecoration(border: Border.all(color: cs.outlineVariant), borderRadius: BorderRadius.circular(12)),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             if (card.image != null)
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxHeight: 200),
+              // A fixed height: the image arriving later must not resize the card.
+              SizedBox(
+                height: 180,
                 child: CachedNetworkImage(
                   cacheManager: AppImageCache.instance,
                   imageUrl: card.image!,
                   fit: BoxFit.cover,
                   width: double.infinity,
+                  memCacheWidth: 1080,
                   errorWidget: (_, _, _) => const SizedBox.shrink(),
                 ),
               ),
@@ -828,6 +835,7 @@ class _MediaGrid extends StatelessWidget {
             CachedNetworkImage(
               cacheManager: AppImageCache.instance,
               imageUrl: img,
+                  memCacheWidth: 1080,
               fit: BoxFit.cover,
               errorWidget: (_, _, _) => const ColoredBox(color: Colors.black, child: Icon(Symbols.movie, color: Colors.white54)),
             )

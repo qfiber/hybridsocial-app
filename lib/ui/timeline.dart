@@ -251,6 +251,8 @@ class PagedListState<T> extends State<PagedList<T>> with WidgetsBindingObserver 
     } else {
       body = ListView.builder(
         controller: _scroll,
+        // Build a screen or so ahead, so posts are ready before they show.
+        scrollCacheExtent: const ScrollCacheExtent.pixels(1500),
         padding: const EdgeInsets.only(bottom: 96),
         itemCount: _items.length + extra + 1,
         itemBuilder: (c, i) {

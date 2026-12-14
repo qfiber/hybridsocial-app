@@ -23,6 +23,11 @@ Phase 2 of matching the web app (interactions):
   the server's own emojis, MD and NSFW toggles, visibility menu, save draft, character count
   from your tier, and a "discard this post?" check on close. Polls are sent as the server
   expects (`post_type: poll`).
+- Smoother scrolling: "show more" is decided while laying out, so a post no longer changes
+  height after it appears (the feed jumped when scrolling back up); link-preview images
+  have a fixed height; images and avatars are decoded at the size shown; posts are
+  prepared a screen ahead.
+- Profile: Posts shows your posts only (no replies); Replies shows only replies.
 
 ## 0.1.0-alpha.3 — 2026-12-14 (test build, unstable)
 

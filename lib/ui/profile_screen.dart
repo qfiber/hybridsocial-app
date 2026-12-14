@@ -370,6 +370,7 @@ class _ProfileViewState extends State<ProfileView> {
   Future<ResultPage<Post>> _loadPage(Api api, String? maxId) async {
     final id = widget.accountId;
     if (_tab == 'reactions') return api.favourites(maxId: maxId);
+    if (_tab == 'replies') return _repliesPage(api, maxId);
     final page = await api.accountPosts(id, maxId: maxId, filter: _tab);
     if (_tab != 'posts' || maxId != null) return page;
     try {
@@ -382,6 +383,20 @@ class _ProfileViewState extends State<ProfileView> {
     } catch (_) {
       return page;
     }
+  }
+
+  /// Replies only. The server has no such filter, so this takes the
+  /// replies out of the full list, reading on (up to 5 pages a call) until
+  /// some turn up, so a page of plain posts doesn't look like the end.
+  Future<ResultPage<Post>> _repliesPage(Api api, String? maxId) async {
+    var cursor = maxId;
+    for (var i = 0; i < 5; i++) {
+      final page = await api.accountPosts(widget.accountId, maxId: cursor, filter: 'replies');
+      final replies = page.items.where((p) => p.parentId != null).toList();
+      if (replies.isNotEmpty || page.nextMaxId == null || page.items.isEmpty) return ResultPage(replies, replies.isEmpty ? null : page.nextMaxId);
+      cursor = page.nextMaxId;
+    }
+    return ResultPage(const [], null);
   }
 
   @override

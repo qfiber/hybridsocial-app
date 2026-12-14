@@ -1,4 +1,5 @@
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_widget_from_html_core/flutter_widget_from_html_core.dart';
 import 'package:material_ui/material_ui.dart';
@@ -34,6 +35,8 @@ class Avatar extends StatelessWidget {
                 imageUrl: url!,
                 width: size,
                 height: size,
+                // Decode at the size shown (×3 for sharp screens), not the upload's.
+                memCacheWidth: (size * 3).round(),
                 fit: BoxFit.cover,
                 errorWidget: (_, _, _) => letter,
               ),
@@ -184,45 +187,27 @@ class Collapsible extends StatefulWidget {
   State<Collapsible> createState() => _CollapsibleState();
 }
 
+/// Folding is decided during layout, in the same pass that sizes the
+/// text, so a post never changes height after it is built: measuring after
+/// the frame made the feed jump whenever a post scrolled back into view.
 class _CollapsibleState extends State<Collapsible> {
-  final _key = GlobalKey();
-  bool _overflows = false;
   bool _open = false;
-
-  void _measure() {
-    final h = _key.currentContext?.size?.height ?? 0;
-    final o = h > widget.maxHeight + 24; // don't fold for a line or so
-    if (o != _overflows && mounted) setState(() => _overflows = o);
-  }
 
   @override
   Widget build(BuildContext context) {
-    WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
     final s = S.of(context);
-    final bg = Theme.of(context).cardTheme.color ?? Theme.of(context).colorScheme.surface;
-    final inner = KeyedSubtree(key: _key, child: widget.child);
-    if (_open || !_overflows) {
-      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        inner,
-        if (_open) _pill(context, s('showLessPill'), Icons.expand_less, () => setState(() => _open = false), top: 12),
-      ]);
-    }
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      SizedBox(
-        height: widget.maxHeight,
-        child: ShaderMask(
-          shaderCallback: (r) => LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [bg, bg, bg.withValues(alpha: 0)],
-            stops: const [0, .8, 1],
-          ).createShader(r),
-          blendMode: BlendMode.dstIn,
-          child: SingleChildScrollView(physics: const NeverScrollableScrollPhysics(), child: inner),
-        ),
-      ),
-      _pill(context, s('showMorePill'), Icons.expand_more, () => setState(() => _open = true)),
-    ]);
+    final cs = Theme.of(context).colorScheme;
+    return _Fold(
+      maxHeight: widget.maxHeight,
+      open: _open,
+      fade: cs.surfaceContainerLowest,
+      children: [
+        widget.child,
+        _open
+            ? _pill(context, s('showLessPill'), Icons.expand_less, () => setState(() => _open = false), top: 12)
+            : _pill(context, s('showMorePill'), Icons.expand_more, () => setState(() => _open = true)),
+      ],
+    );
   }
 
   /// The web's "عرض المزيد" pill: bordered, 12/600, secondary text.
@@ -251,5 +236,113 @@ class _CollapsibleState extends State<Collapsible> {
         ),
       ),
     );
+  }
+}
+
+class _Fold extends MultiChildRenderObjectWidget {
+  final double maxHeight;
+  final bool open;
+  final Color fade;
+  const _Fold({required this.maxHeight, required this.open, required this.fade, required super.children});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderFold(maxHeight, open, fade);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderFold r) => r
+    ..maxHeight = maxHeight
+    ..open = open
+    ..fade = fade;
+}
+
+class _FoldData extends ContainerBoxParentData<RenderBox> {}
+
+/// Two children: the content and the pill. Content taller than
+/// [maxHeight] (by more than a line) is cut at it with a fade, and the pill
+/// goes under it; shorter content shows whole and the pill is left out.
+class _RenderFold extends RenderBox
+    with ContainerRenderObjectMixin<RenderBox, _FoldData>, RenderBoxContainerDefaultsMixin<RenderBox, _FoldData> {
+  _RenderFold(this._maxHeight, this._open, this._fade);
+
+  double _maxHeight;
+  set maxHeight(double v) {
+    if (v == _maxHeight) return;
+    _maxHeight = v;
+    markNeedsLayout();
+  }
+
+  bool _open;
+  set open(bool v) {
+    if (v == _open) return;
+    _open = v;
+    markNeedsLayout();
+  }
+
+  Color _fade;
+  set fade(Color v) {
+    if (v == _fade) return;
+    _fade = v;
+    markNeedsPaint();
+  }
+
+  bool _overflows = false;
+  double _shown = 0;
+
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! _FoldData) child.parentData = _FoldData();
+  }
+
+  @override
+  void performLayout() {
+    final content = firstChild!, pill = childAfter(content)!;
+    final inner = BoxConstraints(minWidth: constraints.maxWidth, maxWidth: constraints.maxWidth);
+    content.layout(inner, parentUsesSize: true);
+    final h = content.size.height;
+    _overflows = h > _maxHeight + 24; // don't fold for a line or so
+    _shown = _overflows && !_open ? _maxHeight : h;
+    (content.parentData! as _FoldData).offset = Offset.zero;
+    if (_overflows) {
+      pill.layout(inner, parentUsesSize: true);
+      (pill.parentData! as _FoldData).offset = Offset(0, _shown);
+      size = constraints.constrain(Size(constraints.maxWidth, _shown + pill.size.height));
+    } else {
+      pill.layout(inner.copyWith(maxHeight: 0, minHeight: 0));
+      size = constraints.constrain(Size(constraints.maxWidth, h));
+    }
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final content = firstChild!, pill = childAfter(content)!;
+    if (_overflows && !_open) {
+      final clip = offset & Size(size.width, _shown);
+      context.pushClipRect(needsCompositing, offset, Offset.zero & Size(size.width, _shown), (c, o) => c.paintChild(content, o));
+      // Fade the last lines into the card.
+      final band = Rect.fromLTWH(clip.left, clip.bottom - 56, clip.width, 56);
+      context.canvas.drawRect(
+        band,
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [_fade.withValues(alpha: 0), _fade],
+          ).createShader(band),
+      );
+    } else {
+      context.paintChild(content, offset);
+    }
+    if (_overflows) context.paintChild(pill, offset + (pill.parentData! as _FoldData).offset);
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
+    final content = firstChild!, pill = childAfter(content)!;
+    if (_overflows) {
+      final o = (pill.parentData! as _FoldData).offset;
+      if (result.addWithPaintOffset(offset: o, position: position, hitTest: (r, p) => pill.hitTest(r, position: p))) return true;
+    }
+    if (position.dy > _shown) return false;
+    return content.hitTest(result, position: position);
   }
 }
