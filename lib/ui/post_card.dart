@@ -311,7 +311,7 @@ class _PostCardState extends State<PostCard> {
       case 'blockDomain':
         if (await _confirm(s.f('blockDomainConfirm', {'domain': domain!}), s('blockDomain').split(' ').first)) _run(() => api.blockDomain(domain));
       case 'report':
-        showReportSheet(context, p);
+        showReportSheet(context, p.account, post: p);
       case 'delete':
         if (await _confirm(s('deleteConfirm'), s('delete'))) {
           try {
@@ -345,7 +345,7 @@ class _PostCardState extends State<PostCard> {
 
     // Header rows, beside the avatar.
     final header = <Widget>[
-      if (meta.isPinned) _IconLine(icon: Symbols.push_pin, text: s('pinned'), style: tertiary),
+      if (p.isPinned) _IconLine(icon: Symbols.push_pin, text: s('pinned'), style: tertiary),
       if (meta.trendingTag != null)
         GestureDetector(
           onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => TagScreen(tag: meta.trendingTag!))),

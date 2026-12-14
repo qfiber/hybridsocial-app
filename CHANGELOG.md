@@ -11,6 +11,12 @@ Phase 2 of matching the web app (interactions):
   forward to their server, block too).
 - Polls in posts: vote with a 5-second undo, results with bars, voters list.
 - Comments open in a bottom sheet with a reply box, as on the web; replies locked shown.
+- Notifications as on the web: tabs All / Mentions / Replies / Follows / Reactions, rows with
+  a coloured type badge (or the reaction's emoji), post snippet or thumbnail, unread dot;
+  opening one marks it read.
+- Profile as on the web: banner, round avatar over it, follow / message / ⋯ (mute, block,
+  report), location, join date, profile fields, compact counts; tabs Posts (pinned first) /
+  Replies / Media, and Direct / Reactions on your own profile.
 
 ## 0.1.0-alpha.3 — 2026-12-14 (test build, unstable)
 

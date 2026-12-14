@@ -43,7 +43,16 @@ class Account {
     this.followersCount,
     this.followingCount,
     this.postCount = 0,
+    this.location,
+    this.fields = const [],
+    this.createdAt,
   });
+
+  final String? location;
+
+  /// Profile fields (name, value), shown under the bio.
+  final List<(String, String)> fields;
+  final DateTime? createdAt;
 
   String get name => (displayName?.trim().isNotEmpty ?? false) ? displayName!.trim() : handle;
 
@@ -69,6 +78,12 @@ class Account {
         followersCount: j['followers_count'] == null ? null : _i(j['followers_count']),
         followingCount: j['following_count'] == null ? null : _i(j['following_count']),
         postCount: _i(j['post_count'] ?? j['statuses_count']),
+        location: _s(j['location']),
+        fields: [
+          for (final f in (j['profile_fields'] as List?) ?? (j['fields'] as List?) ?? const [])
+            if (f is Map && _s(f['name']) != null) (f['name'] as String, '${f['value'] ?? ''}'),
+        ],
+        createdAt: j['created_at'] == null ? null : DateTime.tryParse('${j['created_at']}')?.toLocal(),
       );
 }
 
@@ -432,7 +447,7 @@ class AppNotification {
   final String id;
   final String type;
   final DateTime createdAt;
-  final bool read;
+  bool read;
   final Account? account;
   final Post? post;
   final String? reaction;

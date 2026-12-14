@@ -1,6 +1,8 @@
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../core/branding.dart';
 import '../core/models.dart';
 import '../core/notify.dart';
 import '../l10n/strings.dart';
@@ -11,22 +13,21 @@ import 'profile_screen.dart';
 import 'timeline.dart';
 import 'widgets.dart';
 
+/// The web's notification tabs and the types each one asks for
+/// (frontend/src/routes/(app)/notifications/+page.svelte).
+const _tabs = <(String, List<String>?)>[
+  ('all', null),
+  ('tabMentions', ['mention']),
+  ('tabReplies', ['reply', 'quote']),
+  ('tabFollows', ['follow', 'follow_request']),
+  ('tabReactions', ['favourite', 'reaction', 'boost']),
+];
+
+/// One list of notifications, optionally of some [types] only.
 class NotificationsView extends StatelessWidget {
   final GlobalKey<PagedListState<AppNotification>>? listKey;
-  const NotificationsView({super.key, this.listKey});
-
-  IconData _icon(String type) => switch (type) {
-        'mention' || 'reply' => Icons.alternate_email,
-        'boost' || 'reblog' => Icons.repeat,
-        'favourite' || 'reaction' => Icons.favorite,
-        'follow' || 'follow_request' => Icons.person_add,
-        'poll' || 'poll_ended' => Icons.poll,
-        'quote' => Icons.format_quote,
-        'update' => Icons.edit,
-        'group_invite' => Icons.groups,
-        'page_invite' => Icons.flag,
-        _ => Icons.notifications,
-      };
+  final List<String>? types;
+  const NotificationsView({super.key, this.listKey, this.types});
 
   @override
   Widget build(BuildContext context) {
@@ -35,56 +36,178 @@ class NotificationsView extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     return PagedList<AppNotification>(
       key: listKey,
-      load: (m) => app.api.notifications(maxId: m),
+      load: (m) => app.api.notifications(maxId: m, types: types),
       onLoaded: (items) {
         // Opening the list counts as seen: the background check won't repeat them.
-        if (items.isNotEmpty && app.active != null) Notify.markSeen(app.active!, items.first.id);
+        if (types == null && items.isNotEmpty && app.active != null) Notify.markSeen(app.active!, items.first.id);
       },
-      itemBuilder: (c, n, _) {
-        final title = Notify.titleFor(s, n);
-        final body = Notify.bodyFor(n);
-        void open() {
-          if (n.post != null) {
-            Navigator.push(c, MaterialPageRoute(builder: (_) => PostScreen(postId: n.post!.id, initial: n.post)));
-          } else if (n.account != null) {
-            Navigator.push(c, MaterialPageRoute(builder: (_) => ProfileScreen(accountId: n.account!.id, initial: n.account)));
-          }
-        }
+      empty: Padding(
+        padding: const EdgeInsets.all(48),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Icon(Symbols.notifications_none, size: 48, color: cs.onSurfaceVariant),
+          const SizedBox(height: 12),
+          Text(s('caughtUp'), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 4),
+          Text(s('caughtUpHint'), textAlign: TextAlign.center, style: TextStyle(color: cs.onSurfaceVariant)),
+        ]),
+      ),
+      itemBuilder: (c, n, _) => NotificationRow(key: ValueKey('n${n.id}'), n: n),
+    );
+  }
+}
 
-        // Mentions and replies show the full post, like other clients.
-        if ((n.type == 'mention' || n.type == 'reply') && n.post != null) {
-          return PostCard(key: ValueKey('n${n.id}'), post: n.post!);
-        }
-        return Card(
-          color: n.read ? null : cs.primaryContainer.withValues(alpha: .35),
-          child: ListTile(
-            onTap: open,
-            leading: Stack(clipBehavior: Clip.none, children: [
-              Avatar(n.account?.avatarUrl, fallback: n.account?.name ?? '?'),
-              PositionedDirectional(
-                end: -4,
-                bottom: -4,
-                child: CircleAvatar(
-                  radius: 11,
-                  backgroundColor: cs.primary,
-                  child: n.reaction != null && reactions.containsKey(n.reaction)
-                      ? Text(reactions[n.reaction]!, style: const TextStyle(fontSize: 11))
-                      : Icon(_icon(n.type), size: 13, color: cs.onPrimary),
-                ),
+/// A row as on the web (NotificationItem.svelte): the actor's avatar with a
+/// coloured type badge (or the reaction's emoji), "name action", a snippet
+/// or thumbnail of the post, the time, and a dot while unread.
+class NotificationRow extends StatefulWidget {
+  final AppNotification n;
+  const NotificationRow({super.key, required this.n});
+  @override
+  State<NotificationRow> createState() => _NotificationRowState();
+}
+
+class _NotificationRowState extends State<NotificationRow> {
+  AppNotification get n => widget.n;
+
+  (IconData, Color) _badge(ColorScheme cs, BrandExtras ex) => switch (n.type) {
+        'follow' || 'follow_request' => (Symbols.person_add, ex.info),
+        'favourite' => (Symbols.favorite, cs.error),
+        'reaction' => (Symbols.thumb_up, ex.warning),
+        'boost' || 'reblog' => (Symbols.cached, ex.success),
+        'mention' => (Symbols.alternate_email, cs.primary),
+        'reply' => (Symbols.chat_bubble, cs.primary),
+        'quote' => (Symbols.format_quote, cs.primary),
+        'poll' || 'poll_ended' => (Symbols.bar_chart, cs.onSurfaceVariant),
+        'update' => (Symbols.edit, cs.onSurfaceVariant),
+        'group_invite' || 'group_application' => (Symbols.groups, cs.onSurfaceVariant),
+        'page_invite' => (Symbols.flag, cs.onSurfaceVariant),
+        _ => (Symbols.notifications, cs.onSurfaceVariant),
+      };
+
+  void _open() {
+    if (!n.read) {
+      setState(() => n.read = true);
+      context.read<AppState>().api.markRead(n.id).catchError((_) {});
+    }
+    if (n.post != null) {
+      Navigator.push(context, MaterialPageRoute(builder: (_) => PostScreen(postId: n.post!.id)));
+    } else if (n.account != null) {
+      Navigator.push(context, MaterialPageRoute(builder: (_) => ProfileScreen(accountId: n.account!.id, initial: n.account)));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = S.of(context);
+    final cs = Theme.of(context).colorScheme;
+    final ex = BrandExtras.of(context);
+    final (icon, color) = _badge(cs, ex);
+    final glyph = n.type == 'reaction' ? reactions[n.reaction] : null;
+
+    // "{name} reacted to your post", with the name in bold.
+    final key = 'n_${n.type}';
+    final template = s.t(key) == key ? s.t('n_other') : s.t(key);
+    final name = n.account?.name ?? '';
+    final parts = template.split('{name}');
+    final line = Text.rich(
+      TextSpan(children: [
+        for (var i = 0; i < parts.length; i++) ...[
+          if (i > 0) TextSpan(text: name, style: const TextStyle(fontWeight: FontWeight.w700)),
+          TextSpan(text: parts[i]),
+        ],
+      ]),
+      style: const TextStyle(fontSize: 14, height: 1.4),
+    );
+
+    final post = n.post;
+    final text = post == null ? '' : Notify.bodyFor(n).replaceAll(RegExp(r'\s+'), ' ').trim();
+    final media = post?.media.firstOrNull;
+    Widget? preview;
+    if (text.isNotEmpty) {
+      preview = Text(text.length > 60 ? '${text.substring(0, 60).trimRight()}…' : text,
+          maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant));
+    } else if (media != null) {
+      final thumb = media.previewUrl ?? media.url;
+      preview = ClipRRect(
+        borderRadius: BorderRadius.circular(8),
+        child: SizedBox(
+          width: 56,
+          height: 56,
+          child: media.type == 'audio'
+              ? ColoredBox(color: cs.surfaceContainerHigh, child: Icon(Symbols.graphic_eq, color: cs.onSurfaceVariant))
+              : Stack(fit: StackFit.expand, children: [
+                  NetImage(thumb, fit: BoxFit.cover),
+                  if (media.type == 'video') const Center(child: Icon(Symbols.play_arrow, fill: 1, color: Colors.white)),
+                ]),
+        ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      child: Material(
+        color: n.read ? Colors.transparent : cs.primary.withValues(alpha: .10),
+        borderRadius: BorderRadius.circular(14),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: _open,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              SizedBox(
+                width: 44,
+                height: 44,
+                child: Stack(clipBehavior: Clip.none, children: [
+                  GestureDetector(
+                    onTap: n.account == null
+                        ? null
+                        : () => Navigator.push(
+                            context, MaterialPageRoute(builder: (_) => ProfileScreen(accountId: n.account!.id, initial: n.account))),
+                    child: Avatar(n.account?.avatarUrl, size: 40, fallback: name.isEmpty ? '?' : name),
+                  ),
+                  PositionedDirectional(
+                    end: 0,
+                    bottom: 0,
+                    child: Container(
+                      width: 20,
+                      height: 20,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: glyph != null ? cs.surfaceContainerLowest : color,
+                        border: Border.all(color: Theme.of(context).scaffoldBackgroundColor, width: 2),
+                      ),
+                      child: glyph != null
+                          ? Text(glyph, style: const TextStyle(fontSize: 11))
+                          : Icon(icon, size: 11, fill: 1, color: Colors.white),
+                    ),
+                  ),
+                ]),
               ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  line,
+                  if (preview != null) Padding(padding: const EdgeInsets.only(top: 4), child: preview),
+                  const SizedBox(height: 4),
+                  Text(ago(s, n.createdAt), style: TextStyle(fontSize: 12, color: ex.textTertiary)),
+                ]),
+              ),
+              if (!n.read)
+                Padding(
+                  padding: const EdgeInsetsDirectional.only(start: 8, top: 6),
+                  child: Container(width: 8, height: 8, decoration: BoxDecoration(color: cs.primary, shape: BoxShape.circle)),
+                ),
             ]),
-            title: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis),
-            subtitle: body.isEmpty ? null : Text(body, maxLines: 2, overflow: TextOverflow.ellipsis),
-            trailing: Text(ago(s, n.createdAt), style: Theme.of(c).textTheme.bodySmall),
           ),
-        );
-      },
+        ),
+      ),
     );
   }
 }
 
 /// Notifications as their own page (opened from the bell or the More sheet,
-/// as on the web), with "mark all read".
+/// as on the web): "mark all read" and the filter tabs.
 class NotificationsScreen extends StatefulWidget {
   const NotificationsScreen({super.key});
   @override
@@ -92,27 +215,40 @@ class NotificationsScreen extends StatefulWidget {
 }
 
 class _NotificationsScreenState extends State<NotificationsScreen> {
-  final _list = GlobalKey<PagedListState<AppNotification>>();
+  final _lists = [for (final _ in _tabs) GlobalKey<PagedListState<AppNotification>>()];
 
   @override
   Widget build(BuildContext context) {
     final s = S.of(context);
     final app = context.read<AppState>();
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(s('notifications')),
-        actions: [
-          IconButton(
-            tooltip: s('markAllRead'),
-            icon: const Icon(Icons.done_all),
-            onPressed: () async {
-              await app.api.markAllRead().catchError((_) {});
-              _list.currentState?.refresh();
-            },
+    return DefaultTabController(
+      length: _tabs.length,
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(s('notifications')),
+          actions: [
+            TextButton.icon(
+              icon: const Icon(Symbols.done_all, size: 18),
+              label: Text(s('markAllRead')),
+              onPressed: () async {
+                await app.api.markAllRead().catchError((_) {});
+                for (final k in _lists) {
+                  k.currentState?.refresh();
+                }
+              },
+            ),
+            const SizedBox(width: 4),
+          ],
+          bottom: TabBar(
+            isScrollable: true,
+            tabAlignment: TabAlignment.start,
+            tabs: [for (final t in _tabs) Tab(text: s(t.$1))],
           ),
-        ],
+        ),
+        body: TabBarView(children: [
+          for (var i = 0; i < _tabs.length; i++) NotificationsView(listKey: _lists[i], types: _tabs[i].$2),
+        ]),
       ),
-      body: NotificationsView(listKey: _list),
     );
   }
 }

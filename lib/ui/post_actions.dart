@@ -444,10 +444,11 @@ class _PollViewState extends State<PollView> {
 // ---------------------------------------------------------------------------
 // Report: category, then details and options.
 
-Future<void> showReportSheet(BuildContext context, Post p) async {
+/// Reports [account], about [post] if given.
+Future<void> showReportSheet(BuildContext context, Account account, {Post? post}) async {
   final s = S.of(context);
   final api = context.read<AppState>().api;
-  final remote = p.account.domain != null && p.account.domain != context.read<AppState>().active?.domain;
+  final remote = account.domain != null && account.domain != context.read<AppState>().active?.domain;
   String? category;
   final details = TextEditingController();
   var forward = false, block = false, sending = false;
@@ -462,7 +463,7 @@ Future<void> showReportSheet(BuildContext context, Post p) async {
           child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
-              Text(s('reportTitle'), style: Theme.of(c).textTheme.titleLarge),
+              Text(post != null ? s('reportTitle') : s.f('reportAccount', {'acct': account.acct}), style: Theme.of(c).textTheme.titleLarge),
               const SizedBox(height: 4),
               Text(s('reportWhat'), style: Theme.of(c).textTheme.bodyMedium),
               const SizedBox(height: 8),
@@ -479,7 +480,7 @@ Future<void> showReportSheet(BuildContext context, Post p) async {
                   CheckboxListTile(
                     value: forward,
                     onChanged: (v) => set(() => forward = v ?? false),
-                    title: Text(s.f('reportForward', {'domain': p.account.domain!})),
+                    title: Text(s.f('reportForward', {'domain': account.domain!})),
                     contentPadding: EdgeInsets.zero,
                   ),
                 CheckboxListTile(
@@ -497,8 +498,8 @@ Future<void> showReportSheet(BuildContext context, Post p) async {
                         set(() => sending = true);
                         try {
                           await api.report(
-                            accountId: p.account.id,
-                            postId: p.id,
+                            accountId: account.id,
+                            postId: post?.id,
                             category: category!,
                             description: details.text.trim(),
                             forward: forward,

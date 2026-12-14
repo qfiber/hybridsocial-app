@@ -1,11 +1,16 @@
-import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/services.dart';
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
-import '../core/image_cache.dart';
+import '../core/api.dart';
+import '../core/branding.dart';
 import '../core/models.dart';
 import '../l10n/strings.dart';
 import '../state/app_state.dart';
+import 'media_viewer.dart';
+import 'post_actions.dart';
 import 'post_card.dart';
 import 'timeline.dart';
 import 'widgets.dart';
@@ -24,6 +29,10 @@ class ProfileScreen extends StatelessWidget {
   }
 }
 
+/// A profile laid out like the web's (ProfileHeader.svelte and
+/// routes/(app)/[handle]/+page.svelte): a card with the banner, a round
+/// avatar over it, the actions, name, bio, details and counts; then the
+/// tabs Posts / Replies / Media, and Direct / Reactions on your own.
 class ProfileView extends StatefulWidget {
   final String accountId;
   final Account? initial;
@@ -36,6 +45,7 @@ class _ProfileViewState extends State<ProfileView> {
   Account? _acc;
   Relationship? _rel;
   bool _busy = false;
+  String _tab = 'posts';
 
   @override
   void initState() {
@@ -43,6 +53,8 @@ class _ProfileViewState extends State<ProfileView> {
     _acc = widget.initial;
     _load();
   }
+
+  bool get _mine => widget.accountId == context.read<AppState>().active?.accountId;
 
   Future<void> _load() async {
     final app = context.read<AppState>();
@@ -73,76 +85,315 @@ class _ProfileViewState extends State<ProfileView> {
     }
   }
 
-  Widget _header() {
+  Future<void> _menu() async {
+    final s = S.of(context);
+    final app = context.read<AppState>();
+    final cs = Theme.of(context).colorScheme;
+    final a = _acc!;
+    final muting = _rel?.muting ?? false, blocking = _rel?.blocking ?? false;
+    final remote = a.domain != null && a.domain != app.active?.domain;
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (c) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          if (remote && a.url != null)
+            ListTile(leading: const Icon(Symbols.open_in_new), title: Text(s('viewRemote')), onTap: () => Navigator.pop(c, 'remote')),
+          if (a.url != null) ListTile(leading: const Icon(Symbols.link), title: Text(s('copyLink')), onTap: () => Navigator.pop(c, 'copy')),
+          ListTile(
+            leading: Icon(muting ? Symbols.volume_up : Symbols.volume_off, color: cs.error),
+            title: Text(s.f(muting ? 'unmuteUser' : 'muteUser', {'acct': a.acct}), style: TextStyle(color: cs.error)),
+            onTap: () => Navigator.pop(c, 'mute'),
+          ),
+          ListTile(
+            leading: Icon(Symbols.block, color: cs.error),
+            title: Text(s.f(blocking ? 'unblockUser' : 'blockUser', {'acct': a.acct}), style: TextStyle(color: cs.error)),
+            onTap: () => Navigator.pop(c, 'block'),
+          ),
+          ListTile(
+            leading: Icon(Symbols.flag, color: cs.error),
+            title: Text(s('report'), style: TextStyle(color: cs.error)),
+            onTap: () => Navigator.pop(c, 'report'),
+          ),
+        ]),
+      ),
+    );
+    if (!mounted || choice == null) return;
+    final api = app.api;
+    Future<void> run(Future<void> Function() f) async {
+      try {
+        await f();
+        final r = await api.relationship(a.id);
+        if (mounted) {
+          setState(() => _rel = r);
+          toast(context, s('done'));
+        }
+      } catch (e) {
+        if (mounted) toast(context, '$e');
+      }
+    }
+
+    switch (choice) {
+      case 'remote':
+        launchUrl(Uri.parse(a.url!), mode: LaunchMode.externalApplication);
+      case 'copy':
+        await Clipboard.setData(ClipboardData(text: a.url!));
+        if (mounted) toast(context, s('copied'));
+      case 'mute':
+        if (muting || await _confirm(s.f('muteConfirm', {'acct': a.acct}))) run(() => api.muteAccount(a.id, !muting));
+      case 'block':
+        if (blocking || await _confirm(s.f('blockConfirm', {'acct': a.acct}))) run(() => api.blockAccount(a.id, !blocking));
+      case 'report':
+        showReportSheet(context, a);
+    }
+  }
+
+  Future<bool> _confirm(String text) async =>
+      await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+          content: Text(text),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c, false), child: Text(S.of(c)('cancel'))),
+            FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(S.of(c)('continue'))),
+          ],
+        ),
+      ) ==
+      true;
+
+  void _openOnWeb(String path) {
+    final domain = context.read<AppState>().active!.domain;
+    launchUrl(Uri.https(domain, path), mode: LaunchMode.externalApplication);
+  }
+
+  void _view(String url) => Navigator.push(
+      context, MaterialPageRoute(builder: (_) => MediaViewer(media: [Media(id: url, type: 'image', url: url)]), fullscreenDialog: true));
+
+  static String _compact(int? n) {
+    if (n == null) return '–';
+    if (n < 1000) return '$n';
+    if (n < 1000000) return '${(n / 1000).toStringAsFixed(n < 10000 ? 1 : 0).replaceAll('.0', '')}K';
+    return '${(n / 1000000).toStringAsFixed(1).replaceAll('.0', '')}M';
+  }
+
+  Widget _card() {
     final s = S.of(context);
     final cs = Theme.of(context).colorScheme;
-    final tt = Theme.of(context).textTheme;
+    final ex = BrandExtras.of(context);
+    final dark = Theme.of(context).brightness == Brightness.dark;
     final a = _acc;
     if (a == null) return const Padding(padding: EdgeInsets.all(32), child: Center(child: CircularProgressIndicator()));
-    final mine = a.id == context.read<AppState>().active?.accountId;
+    const banner = 150.0, avatar = 104.0;
+
+    final Widget action;
+    if (_mine) {
+      action = OutlinedButton.icon(
+        onPressed: () => _openOnWeb('/settings/profile'),
+        icon: const Icon(Symbols.edit, size: 18),
+        label: Text(s('editProfile')),
+      );
+    } else if (_rel == null) {
+      action = const SizedBox(height: 40);
+    } else {
+      final following = _rel!.following, requested = _rel!.requested;
+      action = Row(mainAxisSize: MainAxisSize.min, children: [
+        IconButton.outlined(onPressed: () => _openOnWeb('/messages'), icon: const Icon(Symbols.mail, size: 20), tooltip: s('message')),
+        const SizedBox(width: 6),
+        IconButton.outlined(onPressed: _menu, icon: const Icon(Symbols.more_horiz, size: 20), tooltip: s('more')),
+        const SizedBox(width: 6),
+        if (following || requested)
+          OutlinedButton(
+            onPressed: _busy ? null : _toggleFollow,
+            child: Text(requested ? s('requested') : s('followingBtn')),
+          )
+        else
+          DecoratedBox(
+            decoration: BoxDecoration(gradient: ex.gradient, borderRadius: BorderRadius.circular(99)),
+            child: FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: Colors.transparent, foregroundColor: Colors.white, shadowColor: Colors.transparent),
+              onPressed: _busy ? null : _toggleFollow,
+              child: Text(s('follow')),
+            ),
+          ),
+      ]);
+    }
+
     Widget stat(int? n, String label) => Padding(
-          padding: const EdgeInsetsDirectional.only(end: 16),
-          child: Text.rich(TextSpan(children: [
-            TextSpan(text: n == null ? '–' : '$n ', style: const TextStyle(fontWeight: FontWeight.bold)),
-            TextSpan(text: label, style: TextStyle(color: cs.onSurfaceVariant)),
-          ])),
+          padding: const EdgeInsetsDirectional.only(end: 20),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(_compact(n), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+            Text(label, style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
+          ]),
         );
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      SizedBox(
-        height: 190,
-        child: Stack(clipBehavior: Clip.none, children: [
-          Positioned.fill(
-            bottom: 40,
-            child: a.headerUrl != null
-                ? CachedNetworkImage(cacheManager: AppImageCache.instance, imageUrl: a.headerUrl!, fit: BoxFit.cover, errorWidget: (_, _, _) => ColoredBox(color: cs.primaryContainer))
-                : ColoredBox(color: cs.primaryContainer),
-          ),
-          PositionedDirectional(
-            start: 16,
-            bottom: 0,
-            child: Container(
-              decoration: BoxDecoration(border: Border.all(color: cs.surface, width: 3), borderRadius: BorderRadius.circular(26)),
-              child: Avatar(a.avatarUrl, size: 84, fallback: a.name),
-            ),
-          ),
-          if (!mine && _rel != null)
-            PositionedDirectional(
-              end: 16,
-              bottom: 0,
-              child: _rel!.following || _rel!.requested
-                  ? OutlinedButton(onPressed: _busy ? null : _toggleFollow, child: Text(_rel!.requested ? s('requested') : s('unfollow')))
-                  : FilledButton(onPressed: _busy ? null : _toggleFollow, child: Text(s('follow'))),
-            ),
-        ]),
-      ),
-      Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            Flexible(child: Text(a.name, style: tt.titleLarge?.copyWith(fontWeight: FontWeight.bold))),
-            if (a.isVerified) Padding(padding: const EdgeInsetsDirectional.only(start: 6), child: Icon(Icons.verified, color: cs.primary, size: 20)),
-            if (a.isLocked) const Padding(padding: EdgeInsetsDirectional.only(start: 6), child: Icon(Icons.lock_outline, size: 18)),
+    Widget metaRow(IconData icon, String text) => Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Row(children: [
+            Icon(icon, size: 16, color: cs.onSurfaceVariant),
+            const SizedBox(width: 6),
+            Flexible(child: Text(text, style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant))),
           ]),
-          Row(children: [
-            Text(a.acct, style: TextStyle(color: cs.onSurfaceVariant), textDirection: TextDirection.ltr),
-            if (_rel?.followedBy ?? false)
-              Padding(
-                padding: const EdgeInsetsDirectional.only(start: 8),
-                child: Chip(label: Text(s('followsYou')), visualDensity: VisualDensity.compact),
+        );
+
+    return Container(
+      margin: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+      decoration: BoxDecoration(
+        color: cs.surfaceContainerLowest,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: cs.outlineVariant),
+        boxShadow: dark ? null : const [BoxShadow(color: Color(0x14191C1D), blurRadius: 16, offset: Offset(0, 4))],
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        SizedBox(
+          height: banner + 56,
+          child: Stack(clipBehavior: Clip.none, children: [
+            Positioned(
+              left: 0,
+              right: 0,
+              top: 0,
+              height: banner,
+              child: GestureDetector(
+                onTap: a.headerUrl == null ? null : () => _view(a.headerUrl!),
+                child: a.headerUrl != null
+                    ? NetImage(a.headerUrl!, fit: BoxFit.cover, fallback: DecoratedBox(decoration: BoxDecoration(gradient: ex.gradient)))
+                    : DecoratedBox(decoration: BoxDecoration(gradient: ex.gradient)),
               ),
+            ),
+            PositionedDirectional(
+              start: 16,
+              top: banner - 56,
+              child: GestureDetector(
+                onTap: a.avatarUrl == null ? null : () => _view(a.avatarUrl!),
+                child: Container(
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(color: cs.surfaceContainerLowest, width: 4),
+                    boxShadow: const [BoxShadow(color: Color(0x33000000), blurRadius: 12, offset: Offset(0, 4))],
+                  ),
+                  child: Avatar(a.avatarUrl, size: avatar, fallback: a.name),
+                ),
+              ),
+            ),
+            PositionedDirectional(end: 12, top: banner + 10, child: action),
           ]),
-          if (a.bioHtml != null) Padding(padding: const EdgeInsets.only(top: 8), child: HtmlBody(a.bioHtml!, onLink: (u) => openLink(context, u))),
-          const SizedBox(height: 8),
-          Wrap(children: [stat(a.postCount, s('posts')), stat(a.followingCount, s('following')), stat(a.followersCount, s('followers'))]),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Flexible(child: Text(a.name, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800))),
+              if (a.isVerified) Padding(padding: const EdgeInsetsDirectional.only(start: 6), child: Icon(Symbols.verified, fill: 1, color: cs.primary, size: 20)),
+              if (a.isLocked) Padding(padding: const EdgeInsetsDirectional.only(start: 6), child: Icon(Symbols.lock, size: 18, color: cs.onSurfaceVariant)),
+              if (a.isBot) Padding(padding: const EdgeInsetsDirectional.only(start: 6), child: Icon(Symbols.smart_toy, size: 18, color: cs.onSurfaceVariant)),
+            ]),
+            const SizedBox(height: 2),
+            Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 8, runSpacing: 4, children: [
+              Text(a.acct, style: TextStyle(color: cs.onSurfaceVariant), textDirection: TextDirection.ltr),
+              if (_rel?.followedBy ?? false)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  decoration: BoxDecoration(color: cs.surfaceContainerHigh, borderRadius: BorderRadius.circular(6)),
+                  child: Text(s('followsYou'), style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: cs.onSurfaceVariant)),
+                ),
+            ]),
+            if (a.bioHtml != null && a.bioHtml!.trim().isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: HtmlBody(a.bioHtml!, onLink: (u) => openLink(context, u), style: const TextStyle(fontSize: 15, height: 1.5)),
+              ),
+            if (a.location != null) metaRow(Symbols.location_on, a.location!),
+            if (a.createdAt != null)
+              metaRow(Symbols.calendar_month,
+                  s.f('joined', {'date': MaterialLocalizations.of(context).formatMediumDate(a.createdAt!)})),
+            if (a.fields.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: Column(children: [
+                  for (final (k, v) in a.fields)
+                    Container(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      decoration: BoxDecoration(border: Border(top: BorderSide(color: cs.outlineVariant))),
+                      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        SizedBox(width: 110, child: Text(k, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: cs.onSurfaceVariant))),
+                        Expanded(child: HtmlBody(v, onLink: (u) => openLink(context, u), style: const TextStyle(fontSize: 13))),
+                      ]),
+                    ),
+                ]),
+              ),
+            const SizedBox(height: 14),
+            Row(children: [
+              stat(a.postCount, s('posts')),
+              stat(a.followingCount, s('following')),
+              stat(a.followersCount, s('followers')),
+            ]),
+          ]),
+        ),
+      ]),
+    );
+  }
+
+  List<(String, String)> _tabs(S s) => [
+        ('posts', s('posts')),
+        ('replies', s('tabReplies')),
+        ('media', s('tabMedia')),
+        if (_mine) ('direct', s('tabDirect')),
+        if (_mine) ('reactions', s('tabReactions')),
+      ];
+
+  Widget _tabBar(S s) {
+    final cs = Theme.of(context).colorScheme;
+    return Container(
+      margin: const EdgeInsets.only(top: 4),
+      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: cs.outlineVariant))),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        child: Row(children: [
+          for (final (k, label) in _tabs(s))
+            InkWell(
+              onTap: () => setState(() => _tab = k),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                decoration: BoxDecoration(
+                  border: Border(bottom: BorderSide(color: _tab == k ? cs.primary : Colors.transparent, width: 2.5)),
+                ),
+                child: Text(label,
+                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: _tab == k ? cs.primary : cs.onSurfaceVariant)),
+              ),
+            ),
         ]),
       ),
-      const Divider(),
-    ]);
+    );
+  }
+
+  /// The Posts tab starts with the pinned posts, as on the web.
+  Future<ResultPage<Post>> _loadPage(Api api, String? maxId) async {
+    final id = widget.accountId;
+    if (_tab == 'reactions') return api.favourites(maxId: maxId);
+    final page = await api.accountPosts(id, maxId: maxId, filter: _tab);
+    if (_tab != 'posts' || maxId != null) return page;
+    try {
+      final pinned = (await api.accountPosts(id, filter: 'pinned')).items;
+      for (final p in pinned) {
+        p.isPinned = true;
+      }
+      final ids = {for (final p in pinned) p.id};
+      return ResultPage([...pinned, ...page.items.where((p) => !ids.contains(p.id))], page.nextMaxId);
+    } catch (_) {
+      return page;
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    final s = S.of(context);
     final api = context.read<AppState>().api;
-    return PostList(header: _header(), load: (m) => api.accountPosts(widget.accountId, maxId: m));
+    return PagedList<Post>(
+      key: ValueKey('${widget.accountId}|$_tab'),
+      header: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [_card(), _tabBar(s)]),
+      load: (m) => _loadPage(api, m),
+      empty: Padding(padding: const EdgeInsets.all(40), child: Center(child: Text(s('noPostsYet')))),
+      itemBuilder: (c, p, remove) => PostCard(key: ValueKey(p.id), post: p, onDeleted: remove),
+    );
   }
 }

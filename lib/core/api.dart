@@ -196,8 +196,21 @@ class Api {
   Future<Relationship> follow(String id, bool on) async =>
       Relationship.fromJson((await post('/api/v1/accounts/$id/${on ? 'follow' : 'unfollow'}') as Map).cast());
 
-  Future<ResultPage<Post>> accountPosts(String id, {String? maxId}) =>
-      list('/api/v1/accounts/$id/statuses', Post.fromJson, maxId: maxId);
+  /// An account's posts; [filter] is one of the web profile's tabs:
+  /// posts (no replies), replies (everything), media, direct, pinned.
+  Future<ResultPage<Post>> accountPosts(String id, {String? maxId, String filter = 'replies'}) =>
+      list('/api/v1/accounts/$id/statuses', Post.fromJson,
+          maxId: maxId,
+          query: switch (filter) {
+            'posts' => {'exclude_replies': 'true'},
+            'media' => {'only_media': 'true'},
+            'direct' => {'only_direct': 'true'},
+            'pinned' => {'pinned': 'true'},
+            _ => null,
+          });
+
+  /// Posts the signed-in account reacted to (the profile's Reactions tab).
+  Future<ResultPage<Post>> favourites({String? maxId}) => list('/api/v1/favourites', Post.fromJson, maxId: maxId);
 
   // ---- Timelines --------------------------------------------------------
 
@@ -380,8 +393,12 @@ class Api {
 
   // ---- Notifications ----------------------------------------------------
 
-  Future<ResultPage<AppNotification>> notifications({String? maxId}) =>
-      list('/api/v1/notifications', AppNotification.fromJson, maxId: maxId);
+  /// [types] filters by type, as the web's tabs do (e.g. follow,follow_request).
+  Future<ResultPage<AppNotification>> notifications({String? maxId, List<String>? types}) =>
+      list('/api/v1/notifications', AppNotification.fromJson,
+          maxId: maxId, query: types == null ? null : {'types': types.join(',')});
+
+  Future<void> markRead(String id) => post('/api/v1/notifications/$id/read');
 
   Future<List<AppNotification>> notificationsSince(String? sinceId) async {
     final j = await get('/api/v1/notifications', {'limit': '30', if (sinceId != null) 'since_id': sinceId});

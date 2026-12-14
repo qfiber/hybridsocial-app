@@ -33,7 +33,10 @@ class PagedList<T> extends StatefulWidget {
   /// When set, the list starts from its stored copy at the stored scroll
   /// position, and newer rows wait behind a "new posts" button.
   final FeedStore<T>? store;
-  const PagedList({super.key, required this.load, required this.itemBuilder, this.header, this.onLoaded, this.store});
+
+  /// Shown when there is nothing at all (in place of the plain "empty").
+  final Widget? empty;
+  const PagedList({super.key, required this.load, required this.itemBuilder, this.header, this.onLoaded, this.store, this.empty});
 
   @override
   State<PagedList<T>> createState() => PagedListState<T>();
@@ -244,7 +247,7 @@ class PagedListState<T> extends State<PagedList<T>> with WidgetsBindingObserver 
     } else if (_items.isEmpty && _error != null) {
       body = ListView(controller: _scroll, children: [if (head != null) head, Notice(icon: Icons.cloud_off, text: '${s('error')}\n$_error', onRetry: refresh)]);
     } else if (_items.isEmpty) {
-      body = ListView(controller: _scroll, children: [if (head != null) head, Notice(icon: Icons.inbox_outlined, text: s('empty'))]);
+      body = ListView(controller: _scroll, children: [if (head != null) head, widget.empty ?? Notice(icon: Icons.inbox_outlined, text: s('empty'))]);
     } else {
       body = ListView.builder(
         controller: _scroll,
