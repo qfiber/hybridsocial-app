@@ -245,6 +245,7 @@ class Api {
     String visibility = 'public',
     String? spoiler,
     String? parentId,
+    String? quoteId,
     List<String> mediaIds = const [],
   }) async {
     final j = await post('/api/v1/statuses', {
@@ -254,6 +255,7 @@ class Api {
       if (spoiler != null && spoiler.isNotEmpty) ...{'spoiler_text': spoiler, 'sensitive': true},
       if (parentId != null) ...{'parent_id': parentId, 'in_reply_to_id': parentId},
       if (mediaIds.isNotEmpty) 'media_ids': mediaIds,
+      if (quoteId != null) 'quote_id': quoteId,
     });
     return Post.fromJson((j as Map).cast());
   }
@@ -284,6 +286,97 @@ class Api {
     await delete('/api/v1/statuses/$id/react');
     return null;
   }
+
+  /// Thread notifications off / on (the ⋯ menu's "mute conversation").
+  Future<void> mutePost(String id, bool on) =>
+      on ? post('/api/v1/statuses/$id/mute') : delete('/api/v1/statuses/$id/mute');
+
+  Future<void> pinPost(String id, bool on) =>
+      on ? post('/api/v1/statuses/$id/pin') : delete('/api/v1/statuses/$id/pin');
+
+  /// Who reacted, by type, most first.
+  Future<List<({String type, int count, List<Account> accounts})>> reactionsOf(String id) async {
+    final j = await get('/api/v1/statuses/$id/reactions');
+    return [
+      for (final g in (j is List ? j : const []))
+        if (g is Map)
+          (
+            type: '${g['type']}',
+            count: g['count'] is int ? g['count'] as int : 0,
+            accounts: [for (final a in (g['accounts'] as List?) ?? const []) if (a is Map) Account.fromJson(a.cast())],
+          ),
+    ];
+  }
+
+  /// Translated text of a post, in [lang] (an ISO code such as "ar").
+  Future<String> translate(String id, String lang) async {
+    final j = await post('/api/v1/statuses/$id/translate', {'target_lang': lang});
+    return j is Map ? '${j['content'] ?? ''}' : '';
+  }
+
+  /// Earlier versions of an edited post, oldest first: (content, when).
+  Future<List<({String content, DateTime? at})>> history(String id) async {
+    final j = await get('/api/v1/statuses/$id/history');
+    return [
+      for (final r in (j is List ? j : const []))
+        if (r is Map)
+          (
+            content: '${r['content_html'] ?? r['content'] ?? ''}',
+            at: DateTime.tryParse('${r['edited_at'] ?? r['created_at']}')?.toLocal(),
+          ),
+    ];
+  }
+
+  Future<Post> editPost(String id, {required String content, String? spoiler, List<String>? mediaIds}) async {
+    final j = await put('/api/v1/statuses/$id', {
+      'content': content,
+      'status': content,
+      'sensitive': spoiler != null && spoiler.isNotEmpty,
+      'spoiler_text': spoiler ?? '',
+      if (mediaIds != null) 'media_ids': mediaIds,
+    });
+    return Post.fromJson((j as Map).cast());
+  }
+
+  // ---- Polls ------------------------------------------------------------
+
+  /// Choices are 0-based option indices; the answer is the updated poll.
+  Future<Poll?> vote(String pollId, List<int> choices) async =>
+      Poll.fromJson(await post('/api/v1/polls/$pollId/votes', {'choices': choices}));
+
+  Future<List<Account>> pollVoters(String pollId) async {
+    final j = await get('/api/v1/polls/$pollId/voters');
+    final l = j is Map ? j['voters'] : j;
+    return [for (final a in (l is List ? l : const [])) if (a is Map) Account.fromJson(a.cast())];
+  }
+
+  // ---- Moderation (by the user) -----------------------------------------
+
+  Future<void> blockAccount(String id, bool on) => post('/api/v1/accounts/$id/${on ? 'block' : 'unblock'}');
+  Future<void> muteAccount(String id, bool on) => post('/api/v1/accounts/$id/${on ? 'mute' : 'unmute'}');
+  Future<void> blockDomain(String domain) => post('/api/v1/accounts/domain_blocks', {'domain': domain});
+
+  /// Report categories the server accepts.
+  static const reportCategories = ['spam', 'harassment', 'hate_speech', 'illegal', 'misinformation', 'other'];
+
+  Future<void> report({
+    required String accountId,
+    String? postId,
+    required String category,
+    String description = '',
+    bool forward = false,
+    bool blockToo = false,
+  }) =>
+      post('/api/v1/reports', {
+        'reported_id': accountId,
+        'account_id': accountId,
+        if (postId != null) ...{'target_type': 'post', 'target_id': postId, 'status_ids': [postId]},
+        'category': category,
+        'description': description,
+        'comment': description,
+        'forward': forward,
+        'block_account': blockToo,
+      });
 
   // ---- Notifications ----------------------------------------------------
 

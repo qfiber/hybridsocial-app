@@ -122,6 +122,14 @@ class Post {
   bool isBookmarked;
   String? myReaction;
 
+  /// Notifications for this thread muted (`is_muted`).
+  bool isMuted;
+  bool isPinned;
+  Poll? poll;
+
+  /// Until when the author may still edit it (`edit_expires_at`).
+  final DateTime? editExpiresAt;
+
   /// When the timeline row is a boost, the account that boosted it.
   final Account? boostedBy;
 
@@ -147,9 +155,15 @@ class Post {
     this.isBoosted = false,
     this.isBookmarked = false,
     this.myReaction,
+    this.isMuted = false,
+    this.isPinned = false,
+    this.poll,
+    this.editExpiresAt,
     this.boostedBy,
     this.meta = const PostMeta(),
   });
+
+  bool get canEdit => editExpiresAt != null && editExpiresAt!.isAfter(DateTime.now());
 
   /// The JSON this post was parsed from, kept so the feed can be stored
   /// in the local database and parsed again the same way.
@@ -179,7 +193,10 @@ class Post {
       ..['is_bookmarked'] = isBookmarked
       ..['bookmarked'] = isBookmarked
       ..['current_user_reaction'] = myReaction
-      ..['favourited'] = myReaction != null;
+      ..['favourited'] = myReaction != null
+      ..['is_muted'] = isMuted
+      ..['is_pinned'] = isPinned
+      ..['poll'] = poll?.toJson();
     return out;
   }
 
@@ -213,6 +230,10 @@ class Post {
       isBoosted: _b(j['is_boosted']) || _b(j['reblogged']),
       isBookmarked: _b(j['is_bookmarked']) || _b(j['bookmarked']),
       myReaction: _s(j['current_user_reaction']) ?? (_b(j['favourited']) ? 'like' : null),
+      isMuted: _b(j['is_muted']) || _b(j['muted']),
+      isPinned: _b(j['is_pinned']) || _b(j['pinned']),
+      poll: Poll.fromJson(j['poll']),
+      editExpiresAt: j['edit_expires_at'] == null ? null : DateTime.tryParse('${j['edit_expires_at']}'),
       boostedBy: j['boosted_by'] is Map ? Account.fromJson((j['boosted_by'] as Map).cast<String, dynamic>()) : null,
       meta: PostMeta.fromJson(j),
     );
@@ -237,9 +258,69 @@ class Post {
         isBoosted: isBoosted,
         isBookmarked: isBookmarked,
         myReaction: myReaction,
+        isMuted: isMuted,
+        isPinned: isPinned,
+        poll: poll,
+        editExpiresAt: editExpiresAt,
         boostedBy: by,
         meta: meta,
       );
+}
+
+/// A poll inside a post (the server's Mastodon-shaped `poll`).
+class Poll {
+  final String id;
+  final DateTime? expiresAt;
+  final bool expired, multiple, voted;
+  final int votesCount;
+  final int? votersCount;
+  final List<int> ownVotes;
+  final List<(String, int)> options;
+
+  const Poll({
+    required this.id,
+    this.expiresAt,
+    this.expired = false,
+    this.multiple = false,
+    this.voted = false,
+    this.votesCount = 0,
+    this.votersCount,
+    this.ownVotes = const [],
+    this.options = const [],
+  });
+
+  bool get closed => expired || (expiresAt != null && expiresAt!.isBefore(DateTime.now()));
+
+  static Poll? fromJson(dynamic j) {
+    if (j is! Map || j['id'] == null) return null;
+    final opts = <(String, int)>[
+      for (final o in (j['options'] as List?) ?? const [])
+        if (o is Map) (_s(o['title']) ?? _s(o['text']) ?? '', _i(o['votes_count'])),
+    ];
+    return Poll(
+      id: '${j['id']}',
+      expiresAt: j['expires_at'] == null ? null : DateTime.tryParse('${j['expires_at']}')?.toLocal(),
+      expired: _b(j['expired']),
+      multiple: _b(j['multiple']),
+      voted: _b(j['voted']),
+      votesCount: _i(j['votes_count']),
+      votersCount: j['voters_count'] == null ? null : _i(j['voters_count']),
+      ownVotes: [for (final v in (j['own_votes'] as List?) ?? const []) _i(v)],
+      options: opts,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'expires_at': expiresAt?.toUtc().toIso8601String(),
+        'expired': expired,
+        'multiple': multiple,
+        'voted': voted,
+        'votes_count': votesCount,
+        'voters_count': votersCount,
+        'own_votes': ownVotes,
+        'options': [for (final o in options) {'title': o.$1, 'votes_count': o.$2}],
+      };
 }
 
 /// A link preview (`card`).

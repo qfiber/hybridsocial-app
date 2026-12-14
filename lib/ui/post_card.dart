@@ -3,8 +3,10 @@ import 'package:flutter/services.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../core/api.dart';
 import '../core/branding.dart';
 import '../core/hashtags.dart';
 import '../core/image_cache.dart';
@@ -13,6 +15,7 @@ import '../l10n/strings.dart';
 import '../state/app_state.dart';
 import 'compose_screen.dart';
 import 'media_viewer.dart';
+import 'post_actions.dart';
 import 'post_screen.dart';
 import 'profile_screen.dart';
 import 'timeline.dart';
@@ -55,7 +58,10 @@ class PostCard extends StatefulWidget {
   final Post post;
   final bool expanded; // the focused post on its own page
   final VoidCallback? onDeleted;
-  const PostCard({super.key, required this.post, this.expanded = false, this.onDeleted});
+
+  /// After the author edited it: the post as the server now has it.
+  final ValueChanged<Post>? onEdited;
+  const PostCard({super.key, required this.post, this.expanded = false, this.onDeleted, this.onEdited});
 
   @override
   State<PostCard> createState() => _PostCardState();
@@ -66,12 +72,23 @@ class _PostCardState extends State<PostCard> {
   bool _busy = false;
   bool? _followed; // the Follow chip, after a tap
   late String _body = _bodyFor(widget.post);
+  String? _translated;
+  bool _translating = false;
+  final _dial = ReactionDial();
 
-  Post get p => widget.post;
+  Post? _fresh; // the post after the author edited it here
+  Post get p => _fresh ?? widget.post;
+
+  @override
+  void dispose() {
+    _dial.close();
+    super.dispose();
+  }
 
   @override
   void didUpdateWidget(PostCard old) {
     super.didUpdateWidget(old);
+    if (old.post != widget.post) _fresh = null;
     if (old.post.contentHtml != p.contentHtml || old.post.meta.tags.length != p.meta.tags.length) _body = _bodyFor(p);
   }
 
@@ -136,33 +153,6 @@ class _PostCardState extends State<PostCard> {
     });
   }
 
-  Future<void> _pickReaction() async {
-    HapticFeedback.selectionClick();
-    final type = await showModalBottomSheet<String>(
-      context: context,
-      builder: (c) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-          child: Wrap(
-            alignment: WrapAlignment.center,
-            spacing: 6,
-            runSpacing: 6,
-            children: [
-              for (final e in reactions.entries)
-                IconButton.filledTonal(
-                  isSelected: p.myReaction == e.key,
-                  onPressed: () => Navigator.pop(c, e.key),
-                  icon: Text(e.value, style: const TextStyle(fontSize: 28)),
-                  tooltip: e.key,
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-    if (type != null) _react(type);
-  }
-
   Future<void> _follow() async {
     final api = context.read<AppState>().api;
     setState(() => _followed = true);
@@ -176,53 +166,156 @@ class _PostCardState extends State<PostCard> {
     }
   }
 
+  Future<void> _translate() async {
+    if (_translated != null) return setState(() => _translated = null);
+    final s = S.of(context);
+    final api = context.read<AppState>().api;
+    setState(() => _translating = true);
+    try {
+      final t = await api.translate(p.id, Localizations.localeOf(context).languageCode);
+      if (mounted) setState(() => _translated = t);
+    } on ApiException catch (e) {
+      if (mounted) toast(context, e.status == 503 ? s('translationOff') : '$e');
+    } catch (e) {
+      if (mounted) toast(context, '$e');
+    } finally {
+      if (mounted) setState(() => _translating = false);
+    }
+  }
+
+  Future<bool> _confirm(String text, String action) async =>
+      await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+          content: Text(text),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c, false), child: Text(S.of(c)('cancel'))),
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: Theme.of(c).colorScheme.error, foregroundColor: Theme.of(c).colorScheme.onError),
+              onPressed: () => Navigator.pop(c, true),
+              child: Text(action),
+            ),
+          ],
+        ),
+      ) ==
+      true;
+
+  /// Runs a server call from the menu, then says "done" or shows the error.
+  Future<void> _run(Future<void> Function() call, {VoidCallback? after}) async {
+    final s = S.of(context);
+    try {
+      await call();
+      if (!mounted) return;
+      setState(() => after?.call());
+      toast(context, s('done'));
+    } catch (e) {
+      if (mounted) toast(context, '$e');
+    }
+  }
+
+  /// The ⋯ menu, with the web's rows in its order (PostActions.svelte).
   Future<void> _more() async {
     final s = S.of(context);
     final app = context.read<AppState>();
+    final api = app.api;
+    final cs = Theme.of(context).colorScheme;
     final mine = p.account.id == app.active?.accountId;
+    final domain = p.account.domain;
+    final remote = domain != null && domain != app.active?.domain;
+    final acct = p.account.acct;
+    final public = p.visibility == 'public' || p.visibility == 'unlisted';
+    final rows = <(IconData, String, String, bool)>[
+      if (remote && p.url != null) (Symbols.open_in_new, s('displayOnOrigin'), 'origin', false),
+      if (public) (Symbols.format_quote, s('quotePost'), 'quote', false),
+      if (p.url != null) (Symbols.share, s('share'), 'share', false),
+      if (p.url != null) (Symbols.link, s('copyLink'), 'copy', false),
+      (p.isBookmarked ? Symbols.bookmark_remove : Symbols.bookmark, p.isBookmarked ? s('unbookmark') : s('bookmark'), 'bookmark', false),
+      (p.isMuted ? Symbols.notifications_active : Symbols.notifications_off, p.isMuted ? s('unmuteThread') : s('muteThread'), 'muteThread', false),
+      if (p.contentHtml.trim().isNotEmpty) (Symbols.translate, _translated != null ? s('showOriginal') : s('translate'), 'translate', false),
+      if (mine) (p.isPinned ? Symbols.keep_off : Symbols.push_pin, p.isPinned ? s('unpinPost') : s('pinPost'), 'pin', false),
+      if (mine && p.canEdit) (Symbols.edit, s('editPost'), 'edit', false),
+      if (p.editedAt != null) (Symbols.history, s('editHistory'), 'history', false),
+      if (mine) (Symbols.delete, s('delete'), 'delete', true),
+      if (!mine) ...[
+        (Symbols.alternate_email, s.f('mentionUser', {'acct': acct}), 'mention', false),
+        (Symbols.volume_off, s.f('muteUser', {'acct': acct}), 'muteUser', true),
+        (Symbols.block, s.f('blockUser', {'acct': acct}), 'blockUser', true),
+        if (remote) (Symbols.public_off, s.f('blockDomain', {'domain': domain}), 'blockDomain', true),
+        (Symbols.flag, s('report'), 'report', true),
+      ],
+    ];
     final choice = await showModalBottomSheet<String>(
       context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .8),
       builder: (c) => SafeArea(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          ListTile(
-            leading: Icon(p.isBookmarked ? Symbols.bookmark_remove : Symbols.bookmark),
-            title: Text(p.isBookmarked ? s('unbookmark') : s('bookmark')),
-            onTap: () => Navigator.pop(c, 'bookmark'),
-          ),
-          if (p.url != null) ListTile(leading: const Icon(Symbols.open_in_new), title: Text(s('openInBrowser')), onTap: () => Navigator.pop(c, 'open')),
-          if (p.url != null) ListTile(leading: const Icon(Symbols.link), title: Text(s('copyLink')), onTap: () => Navigator.pop(c, 'copy')),
-          if (mine)
+        child: ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(8, 0, 8, 8), children: [
+          for (final r in rows) ...[
+            // Dividers around "mention", as on the web: then the danger rows.
+            if (r.$3 == 'mention' || r.$3 == 'muteUser') Divider(height: 9, color: cs.outlineVariant),
             ListTile(
-              leading: Icon(Symbols.delete, color: Theme.of(c).colorScheme.error),
-              title: Text(s('delete'), style: TextStyle(color: Theme.of(c).colorScheme.error)),
-              onTap: () => Navigator.pop(c, 'delete'),
+              dense: true,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              leading: Icon(r.$1, color: r.$4 ? cs.error : cs.onSurfaceVariant),
+              title: Text(r.$2, style: TextStyle(fontSize: 14, color: r.$4 ? cs.error : null)),
+              onTap: () => Navigator.pop(c, r.$3),
             ),
+          ],
         ]),
       ),
     );
     if (!mounted || choice == null) return;
     switch (choice) {
-      case 'bookmark':
-        _bookmark();
-      case 'open':
+      case 'origin':
         launchUrl(Uri.parse(p.url!), mode: LaunchMode.externalApplication);
+      case 'quote':
+        Navigator.push(context, MaterialPageRoute(builder: (_) => ComposeScreen(quote: p), fullscreenDialog: true));
+      case 'share':
+        SharePlus.instance.share(ShareParams(text: p.url!));
       case 'copy':
         await Clipboard.setData(ClipboardData(text: p.url!));
         if (mounted) toast(context, s('copied'));
-      case 'delete':
-        final ok = await showDialog<bool>(
-          context: context,
-          builder: (c) => AlertDialog(
-            content: Text(s('deleteConfirm')),
-            actions: [
-              TextButton(onPressed: () => Navigator.pop(c, false), child: Text(s('cancel'))),
-              FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(s('delete'))),
-            ],
-          ),
-        );
-        if (ok == true) {
+      case 'bookmark':
+        _bookmark();
+      case 'muteThread':
+        final on = !p.isMuted;
+        _run(() => api.mutePost(p.id, on), after: () => p.isMuted = on);
+      case 'translate':
+        _translate();
+      case 'pin':
+        final on = !p.isPinned;
+        _run(() => api.pinPost(p.id, on), after: () => p.isPinned = on);
+      case 'edit':
+        final ok = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => ComposeScreen(editing: p), fullscreenDialog: true));
+        if (ok == true && mounted) {
           try {
-            await app.api.deletePost(p.id);
+            final fresh = await api.getPost(p.id);
+            if (!mounted) return;
+            setState(() {
+              _fresh = fresh;
+              _body = _bodyFor(fresh);
+              _translated = null;
+            });
+            widget.onEdited?.call(fresh);
+          } catch (_) {}
+        }
+      case 'history':
+        showHistorySheet(context, p);
+      case 'mention':
+        Navigator.push(context, MaterialPageRoute(builder: (_) => ComposeScreen(initialText: '$acct '), fullscreenDialog: true));
+      case 'muteUser':
+        if (await _confirm(s.f('muteConfirm', {'acct': acct}), s('muteUser').split(' ').first)) _run(() => api.muteAccount(p.account.id, true));
+      case 'blockUser':
+        if (await _confirm(s.f('blockConfirm', {'acct': acct}), s('blockUser').split(' ').first)) _run(() => api.blockAccount(p.account.id, true));
+      case 'blockDomain':
+        if (await _confirm(s.f('blockDomainConfirm', {'domain': domain!}), s('blockDomain').split(' ').first)) _run(() => api.blockDomain(domain));
+      case 'report':
+        showReportSheet(context, p);
+      case 'delete':
+        if (await _confirm(s('deleteConfirm'), s('delete'))) {
+          try {
+            await api.deletePost(p.id);
             widget.onDeleted?.call();
           } catch (e) {
             if (mounted) toast(context, '$e');
@@ -338,11 +431,23 @@ class _PostCardState extends State<PostCard> {
           Padding(
             padding: const EdgeInsets.only(top: 12),
             child: _withCollapse(HtmlBody(
-              _body,
+              _translated ?? _body,
               onLink: (u) => openLink(context, u),
               style: TextStyle(fontSize: 15, height: 1.6, color: cs.onSurface),
             )),
           ),
+        if (_translated != null || _translating)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton.icon(
+              onPressed: _translating ? null : _translate,
+              icon: _translating
+                  ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Symbols.translate, size: 16),
+              label: Text(_translating ? s('translate') : s('showOriginal')),
+            ),
+          ),
+        if (p.poll != null) PollView(post: p),
         if (meta.tags.isNotEmpty) _TagChips(tags: meta.tags),
         if (p.media.isNotEmpty) _MediaGrid(media: p.media),
         if (p.quote != null)
@@ -420,11 +525,10 @@ class _PostCardState extends State<PostCard> {
     final r = p.myReaction;
     final top = p.meta.reactions.take(3).toList();
     Widget count(int n) => n > 0 ? Text('$n', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500)) : const SizedBox.shrink();
-    Widget pill({required Widget icon, required int n, VoidCallback? onTap, VoidCallback? onLong, Color? color, String? tip}) {
+    Widget pill({required Widget icon, required int n, VoidCallback? onTap, Color? color, String? tip}) {
       final w = InkWell(
         borderRadius: BorderRadius.circular(99),
         onTap: onTap,
-        onLongPress: onLong,
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 44, minWidth: 44),
           child: Padding(
@@ -445,20 +549,31 @@ class _PostCardState extends State<PostCard> {
     final canBoost = p.visibility == 'public' || p.visibility == 'unlisted';
     return Row(children: [
       // Start group: like/react, comment, boost.
-      pill(
-        icon: r == null ? const Icon(Symbols.thumb_up) : Text(reactions[r] ?? '👍', style: const TextStyle(fontSize: 18)),
-        n: p.reactionCount,
-        color: r == null ? null : cs.error,
-        onTap: () => r == null ? _react('like') : _react(null),
-        onLong: _pickReaction,
-        tip: s('like'),
+      // Long-press opens the reaction dial; slide to an emoji and lift.
+      GestureDetector(
+        onLongPressStart: (d) => _dial.open(context, d.globalPosition, r, _react),
+        onLongPressMoveUpdate: (d) => _dial.move(d.globalPosition),
+        onLongPressEnd: (_) => _dial.release(),
+        // No tooltip here: its own long-press would win over the dial's.
+        child: Semantics(
+          label: s('like'),
+          child: pill(
+            icon: r == null ? const Icon(Symbols.thumb_up) : Text(reactions[r] ?? '👍', style: const TextStyle(fontSize: 18)),
+            n: p.reactionCount,
+            color: r == null ? null : cs.error,
+            onTap: () => r == null ? _react('like') : _react(null),
+          ),
+        ),
       ),
-      pill(
-        icon: Icon(Symbols.chat_bubble, fill: p.replyCount > 0 ? 1 : 0, color: p.replyCount > 0 ? cs.primary : null),
-        n: p.replyCount,
-        onTap: widget.expanded ? _reply : _openPost,
-        tip: s('reply'),
-      ),
+      if (p.meta.repliesLocked)
+        pill(icon: const Icon(Symbols.speaker_notes_off), n: p.replyCount, tip: s('repliesLocked'))
+      else
+        pill(
+          icon: Icon(Symbols.chat_bubble, fill: p.replyCount > 0 ? 1 : 0, color: p.replyCount > 0 ? cs.primary : null),
+          n: p.replyCount,
+          onTap: widget.expanded ? _reply : () => showCommentsSheet(context, p, onChanged: () => setState(() {})),
+          tip: s('reply'),
+        ),
       pill(
         icon: const Icon(Symbols.cached),
         n: p.boostCount,
@@ -470,7 +585,7 @@ class _PostCardState extends State<PostCard> {
       // End group: top reactions, then the menu.
       if (top.isNotEmpty)
         GestureDetector(
-          onTap: _pickReaction,
+          onTap: () => showReactionsSheet(context, p),
           child: SizedBox(
             height: 22,
             width: 18.0 + (top.length - 1) * 13,

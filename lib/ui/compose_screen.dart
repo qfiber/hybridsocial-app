@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:html/parser.dart' as html;
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -19,7 +20,16 @@ class _Attachment {
 
 class ComposeScreen extends StatefulWidget {
   final Post? replyTo;
-  const ComposeScreen({super.key, this.replyTo});
+
+  /// Quote this post (sent as `quote_id`).
+  final Post? quote;
+
+  /// Edit this post of yours (PUT /statuses/:id) instead of writing a new one.
+  final Post? editing;
+
+  /// Text to start with, such as "@someone ".
+  final String? initialText;
+  const ComposeScreen({super.key, this.replyTo, this.quote, this.editing, this.initialText});
   @override
   State<ComposeScreen> createState() => _ComposeScreenState();
 }
@@ -45,7 +55,23 @@ class _ComposeScreenState extends State<ComposeScreen> {
         _cw.text = r.spoilerText!;
       }
     }
+    if (widget.initialText != null) _text.text = widget.initialText!;
+    final e = widget.editing;
+    if (e != null) {
+      _vis = e.visibility;
+      _text.text = plainText(e.contentHtml);
+      if (e.spoilerText != null) {
+        _useCw = true;
+        _cw.text = e.spoilerText!;
+      }
+    }
     _text.addListener(() => setState(() {}));
+  }
+
+  /// The text of a post's HTML, with paragraphs and line breaks kept.
+  static String plainText(String h) {
+    final doc = html.parseFragment(h.replaceAll(RegExp(r'<br\s*/?>'), '\n').replaceAll('</p>', '</p>\n\n'));
+    return (doc.text ?? '').trim();
   }
 
   int get _limit => context.read<AppState>().server?.maxPostLength ?? 500;
@@ -71,7 +97,15 @@ class _ComposeScreenState extends State<ComposeScreen> {
         a.uploaded ??= await app.api.uploadMedia(a.path, description: a.alt);
         ids.add(a.uploaded!.id);
       }
+      final e = widget.editing;
+      if (e != null) {
+        await app.api.editPost(e.id, content: text, spoiler: _useCw ? _cw.text.trim() : null,
+            mediaIds: [...e.media.map((m) => m.id), ...ids]);
+        if (mounted) Navigator.pop(context, true);
+        return;
+      }
       await app.api.createPost(
+        quoteId: widget.quote?.id,
         content: text,
         visibility: _vis,
         spoiler: _useCw ? _cw.text.trim() : null,
@@ -94,7 +128,13 @@ class _ComposeScreenState extends State<ComposeScreen> {
     final r = widget.replyTo;
     return Scaffold(
       appBar: AppBar(
-        title: Text(r == null ? s('compose') : s.f('replyTo', {'name': r.account.name})),
+        title: Text(widget.editing != null
+            ? s('editPost')
+            : widget.quote != null
+                ? s('quotePost')
+                : r == null
+                    ? s('compose')
+                    : s.f('replyTo', {'name': r.account.name})),
         actions: [
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -120,6 +160,20 @@ class _ComposeScreenState extends State<ComposeScreen> {
             keyboardType: TextInputType.multiline,
             decoration: InputDecoration(hintText: s('whatsNew')),
           ),
+          if (widget.quote != null)
+            Container(
+              margin: const EdgeInsets.only(top: 12),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                border: Border.all(color: cs.outlineVariant),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(widget.quote!.account.name, style: const TextStyle(fontWeight: FontWeight.w700)),
+                const SizedBox(height: 4),
+                Text(plainText(widget.quote!.contentHtml), maxLines: 4, overflow: TextOverflow.ellipsis),
+              ]),
+            ),
           if (_files.isNotEmpty) ...[
             const SizedBox(height: 12),
             for (final a in _files)

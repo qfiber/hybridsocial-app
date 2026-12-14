@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+Phase 2 of matching the web app (interactions):
+- Long-press like opens the web's radial reaction dial: slide to an emoji and lift.
+- Tapping the reactions summary lists who reacted, by type.
+- The full ⋯ menu as on the web: display on original instance, quote, share, copy link,
+  bookmark, mute conversation notifications, translate, pin, edit, edit history, delete;
+  for others' posts mention, mute, block, block domain and report (category, details,
+  forward to their server, block too).
+- Polls in posts: vote with a 5-second undo, results with bars, voters list.
+- Comments open in a bottom sheet with a reply box, as on the web; replies locked shown.
+
 ## 0.1.0-alpha.3 — 2026-12-14 (test build, unstable)
 
 Phase 1 of matching the web app (look and layout, from the web's source):
