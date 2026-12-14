@@ -198,11 +198,16 @@ class Api {
 
   /// An account's posts; [filter] is one of the web profile's tabs:
   /// posts (no replies), replies (everything), media, direct, pinned.
-  Future<ResultPage<Post>> accountPosts(String id, {String? maxId, String filter = 'replies'}) =>
+  /// An account's posts. [filter]: all, posts (no replies), replies (only
+  /// replies), boosts (what it boosted), media, direct or pinned. Servers
+  /// from before 2026-12 ignore `only_replies`/`only_boosts` and send all.
+  Future<ResultPage<Post>> accountPosts(String id, {String? maxId, String filter = 'all'}) =>
       list('/api/v1/accounts/$id/statuses', Post.fromJson,
           maxId: maxId,
           query: switch (filter) {
             'posts' => {'exclude_replies': 'true'},
+            'replies' => {'only_replies': 'true'},
+            'boosts' => {'only_boosts': 'true'},
             'media' => {'only_media': 'true'},
             'direct' => {'only_direct': 'true'},
             'pinned' => {'pinned': 'true'},

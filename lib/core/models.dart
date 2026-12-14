@@ -217,10 +217,11 @@ class Post {
 
   static Post _parse(Map<String, dynamic> j) {
     // Mastodon-style boost: the row wraps the original in `reblog`.
-    final reblog = j['reblog'];
-    if (reblog is Map<String, dynamic>) {
-      final inner = Post.fromJson(reblog);
-      return inner._withBooster(Account.fromJson(j['account']));
+    // The native API's boost entry: {type: boost, account, post}.
+    final reblog = j['reblog'] ?? (j['type'] == 'boost' ? j['post'] : null);
+    if (reblog is Map) {
+      final inner = Post.fromJson(reblog.cast<String, dynamic>());
+      return inner._withBooster(Account.fromJson((j['account'] as Map).cast<String, dynamic>()));
     }
     final html = _s(j['content_html']) ?? _s(j['content']) ?? '';
     return Post(

@@ -28,6 +28,11 @@ Phase 2 of matching the web app (interactions):
   have a fixed height; images and avatars are decoded at the size shown; posts are
   prepared a screen ahead.
 - Profile: Posts shows your posts only (no replies); Replies shows only replies.
+- Profile: a Boosts tab. Boosts and Replies use the server's `only_boosts` / `only_replies`
+  filters (qfiber/hybridsocial, pending review); on an older server Replies falls back to
+  filtering on the device and Boosts says the server needs updating.
+- Boosts in Home now show the boosted post and who boosted it: the native API's
+  `{type: "boost", account, post}` entries were not understood before.
 - The bottom bar stays when opening a post, profile, hashtag, notifications or settings, as
   on the web: each tab keeps its own pages, tapping the open tab goes back to its first page,
   and Back steps back inside the tab, then to Home. The composer and the media viewer still

@@ -46,6 +46,7 @@ class _ProfileViewState extends State<ProfileView> {
   Relationship? _rel;
   bool _busy = false;
   String _tab = 'posts';
+  bool _boostsUnsupported = false;
 
   @override
   void initState() {
@@ -336,6 +337,7 @@ class _ProfileViewState extends State<ProfileView> {
   List<(String, String)> _tabs(S s) => [
         ('posts', s('posts')),
         ('replies', s('tabReplies')),
+        ('boosts', s('tabBoosts')),
         ('media', s('tabMedia')),
         if (_mine) ('direct', s('tabDirect')),
         if (_mine) ('reactions', s('tabReactions')),
@@ -371,8 +373,13 @@ class _ProfileViewState extends State<ProfileView> {
   Future<ResultPage<Post>> _loadPage(Api api, String? maxId) async {
     final id = widget.accountId;
     if (_tab == 'reactions') return api.favourites(maxId: maxId);
-    if (_tab == 'replies') return _repliesPage(api, maxId);
     final page = await api.accountPosts(id, maxId: maxId, filter: _tab);
+    // An older server ignores the filter and sends everything.
+    if (_tab == 'replies' && page.items.any((p) => p.parentId == null)) return _repliesPage(api, maxId);
+    if (_tab == 'boosts' && page.items.any((p) => p.boostedBy == null)) {
+      if (mounted) setState(() => _boostsUnsupported = true);
+      return ResultPage(const [], null);
+    }
     if (_tab != 'posts' || maxId != null) return page;
     try {
       final pinned = (await api.accountPosts(id, filter: 'pinned')).items;
@@ -386,13 +393,13 @@ class _ProfileViewState extends State<ProfileView> {
     }
   }
 
-  /// Replies only. The server has no such filter, so this takes the
-  /// replies out of the full list, reading on (up to 5 pages a call) until
+  /// Replies only, for servers without `only_replies`: takes the replies
+  /// out of the full list, reading on (up to 5 pages a call) until
   /// some turn up, so a page of plain posts doesn't look like the end.
   Future<ResultPage<Post>> _repliesPage(Api api, String? maxId) async {
     var cursor = maxId;
     for (var i = 0; i < 5; i++) {
-      final page = await api.accountPosts(widget.accountId, maxId: cursor, filter: 'replies');
+      final page = await api.accountPosts(widget.accountId, maxId: cursor);
       final replies = page.items.where((p) => p.parentId != null).toList();
       if (replies.isNotEmpty || page.nextMaxId == null || page.items.isEmpty) return ResultPage(replies, replies.isEmpty ? null : page.nextMaxId);
       cursor = page.nextMaxId;
@@ -408,7 +415,19 @@ class _ProfileViewState extends State<ProfileView> {
       key: ValueKey('${widget.accountId}|$_tab'),
       header: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [_card(), _tabBar(s)]),
       load: (m) => _loadPage(api, m),
-      empty: Padding(padding: const EdgeInsets.all(40), child: Center(child: Text(s('noPostsYet')))),
+      empty: Padding(
+        padding: const EdgeInsets.all(40),
+        child: Center(
+          child: Text(
+            _tab != 'boosts'
+                ? s('noPostsYet')
+                : _boostsUnsupported
+                    ? s('boostsNeedServer')
+                    : s('noBoostsYet'),
+            textAlign: TextAlign.center,
+          ),
+        ),
+      ),
       itemBuilder: (c, p, remove) => PostCard(key: ValueKey(p.id), post: p, onDeleted: remove),
     );
   }
