@@ -201,17 +201,30 @@ class Api {
 
   // ---- Timelines --------------------------------------------------------
 
+  /// The web's feeds (frontend/src/routes/(app)/home and explore):
+  /// home tabs latest / foryou / top, explore tabs local / global / trending.
   Future<ResultPage<Post>> timeline(String kind, {String? maxId}) {
     switch (kind) {
+      case 'foryou':
+        return list('/api/v1/timelines/home', Post.fromJson, query: {'algorithm': 'true'}, maxId: maxId);
+      case 'top':
+        return list('/api/v1/timelines/home', Post.fromJson, query: {'algorithm': 'trending'}, maxId: maxId);
       case 'local':
         return list('/api/v1/timelines/public', Post.fromJson, query: {'local': 'true'}, maxId: maxId);
-      case 'public':
-        return list('/api/v1/timelines/public', Post.fromJson, maxId: maxId);
+      case 'global' || 'public':
+        return list('/api/v1/timelines/global', Post.fromJson, maxId: maxId);
+      case 'trending':
+        return list('/api/v1/timelines/trending', Post.fromJson, maxId: maxId);
       case 'bookmarks':
         return list('/api/v1/bookmarks', Post.fromJson, maxId: maxId);
       default:
         return list('/api/v1/timelines/home', Post.fromJson, maxId: maxId);
     }
+  }
+
+  Future<int> unreadNotifications() async {
+    final j = await get('/api/v1/notifications/unread_count');
+    return j is Map ? (j['count'] is int ? j['count'] as int : int.tryParse('${j['count']}') ?? 0) : 0;
   }
 
   Future<ResultPage<Post>> hashtag(String tag, {String? maxId}) =>

@@ -109,7 +109,7 @@ class FeedDb {
       for (var i = 0; i < keep.length; i++) {
         ins.execute([feed, i, keep[i].$1, jsonEncode(keep[i].$2)]);
       }
-      ins.dispose();
+      ins.close();
       _upsertMeta(db, feed, next, offset);
       db.execute('COMMIT');
     } catch (e) {

@@ -1,25 +1,49 @@
 import 'dart:async';
 
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../core/models.dart';
 import '../l10n/strings.dart';
 import '../state/app_state.dart';
+import 'feed_tabs.dart';
 import 'post_card.dart';
 import 'profile_screen.dart';
 import 'timeline.dart';
 import 'widgets.dart';
 
-/// Search on top; below it the server's local and federated feeds.
+/// The web's Explore: Local / Global / Trending pills (Trending first
+/// shown), and search results here too (the header's search opens it).
 class ExploreView extends StatefulWidget {
   const ExploreView({super.key});
   @override
-  State<ExploreView> createState() => _ExploreViewState();
+  State<ExploreView> createState() => ExploreViewState();
 }
 
-class _ExploreViewState extends State<ExploreView> {
+class ExploreViewState extends State<ExploreView> {
   final _q = TextEditingController();
+  final _focus = FocusNode();
+  final _feed = GlobalKey<TabbedFeedState>();
+  bool _searchOpen = false;
+
+  /// Shows the search field and focuses it (the header's search button).
+  void openSearch() {
+    setState(() => _searchOpen = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _focus.requestFocus());
+  }
+
+  void scrollToTop() => _feed.currentState?.scrollToTop();
+
+  void _closeSearch() {
+    _q.clear();
+    _last = '';
+    _focus.unfocus();
+    setState(() {
+      _res = null;
+      _searchOpen = false;
+    });
+  }
   Timer? _debounce;
   ({List<Account> accounts, List<Post> posts, List<String> tags})? _res;
   bool _searching = false;
@@ -51,33 +75,27 @@ class _ExploreViewState extends State<ExploreView> {
   @override
   void dispose() {
     _debounce?.cancel();
+    _focus.dispose();
+    _q.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final s = S.of(context);
-    final api = context.read<AppState>().api;
     final searchBox = Padding(
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
       child: ContentWidth(
         child: TextField(
           controller: _q,
+          focusNode: _focus,
           onChanged: _onChanged,
           onSubmitted: (v) => _search(v.trim()),
           textInputAction: TextInputAction.search,
           decoration: InputDecoration(
             hintText: s('searchHint'),
             prefixIcon: const Icon(Icons.search),
-            suffixIcon: _q.text.isEmpty
-                ? null
-                : IconButton(
-                    icon: const Icon(Icons.close),
-                    onPressed: () {
-                      _q.clear();
-                      _last = '';
-                      setState(() => _res = null);
-                    }),
+            suffixIcon: IconButton(icon: const Icon(Icons.close), onPressed: _closeSearch),
           ),
         ),
       ),
@@ -122,19 +140,20 @@ class _ExploreViewState extends State<ExploreView> {
       ]);
     }
 
-    return DefaultTabController(
-      length: 2,
-      child: Column(children: [
-        searchBox,
-        TabBar(tabs: [Tab(text: s('local')), Tab(text: s('federated'))]),
-        Expanded(
-          child: TabBarView(children: [
-            PostList(storeAs: 'local', load: (m) => api.timeline('local', maxId: m)),
-            PostList(storeAs: 'public', load: (m) => api.timeline('public', maxId: m)),
-          ]),
+    return Column(children: [
+      if (_searchOpen) searchBox,
+      Expanded(
+        child: TabbedFeed(
+          key: _feed,
+          initial: 2,
+          tabs: [
+            (kind: 'local', label: s('tabLocal'), icon: Symbols.home),
+            (kind: 'global', label: s('tabGlobal'), icon: Symbols.public),
+            (kind: 'trending', label: s('tabTrending'), icon: Symbols.trending_up),
+          ],
         ),
-      ]),
-    );
+      ),
+    ]);
   }
 }
 

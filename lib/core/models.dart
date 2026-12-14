@@ -125,6 +125,9 @@ class Post {
   /// When the timeline row is a boost, the account that boosted it.
   final Account? boostedBy;
 
+  /// What the web's post card shows beyond the basics.
+  final PostMeta meta;
+
   Post({
     required this.id,
     this.url,
@@ -145,6 +148,7 @@ class Post {
     this.isBookmarked = false,
     this.myReaction,
     this.boostedBy,
+    this.meta = const PostMeta(),
   });
 
   /// The JSON this post was parsed from, kept so the feed can be stored
@@ -210,6 +214,7 @@ class Post {
       isBookmarked: _b(j['is_bookmarked']) || _b(j['bookmarked']),
       myReaction: _s(j['current_user_reaction']) ?? (_b(j['favourited']) ? 'like' : null),
       boostedBy: j['boosted_by'] is Map ? Account.fromJson((j['boosted_by'] as Map).cast<String, dynamic>()) : null,
+      meta: PostMeta.fromJson(j),
     );
   }
 
@@ -233,7 +238,113 @@ class Post {
         isBookmarked: isBookmarked,
         myReaction: myReaction,
         boostedBy: by,
+        meta: meta,
       );
+}
+
+/// A link preview (`card`).
+class LinkCard {
+  final String url;
+  final String? title, description, image, provider;
+  const LinkCard({required this.url, this.title, this.description, this.image, this.provider});
+
+  static LinkCard? fromJson(dynamic j) {
+    if (j is! Map || _s(j['url']) == null) return null;
+    return LinkCard(
+      url: j['url'],
+      title: _s(j['title']),
+      description: _s(j['description']),
+      image: _s(j['image']),
+      provider: _s(j['provider_name']),
+    );
+  }
+
+  /// YouTube video id, for a poster with a play button instead of a card.
+  String? get youtubeId {
+    final u = Uri.tryParse(url);
+    if (u == null) return null;
+    if (u.host.endsWith('youtu.be')) return u.pathSegments.firstOrNull;
+    if (u.host.contains('youtube.com')) {
+      if (u.queryParameters['v'] != null) return u.queryParameters['v'];
+      final seg = u.pathSegments;
+      if (seg.length >= 2 && (seg[0] == 'shorts' || seg[0] == 'embed' || seg[0] == 'live')) return seg[1];
+    }
+    return null;
+  }
+}
+
+/// Post fields the web card uses (frontend/src/lib/api/types.ts Post).
+class PostMeta {
+  /// Hashtags, shown as chips under the body.
+  final List<String> tags;
+  final LinkCard? card;
+
+  /// Reactions by type, most first: (type, count).
+  final List<(String, int)> reactions;
+
+  /// Why the post is in Trending: a tag, or "account".
+  final String? trendingTag;
+  final bool trendingAccount;
+
+  /// false only in Trending, when the viewer doesn't follow the author:
+  /// the card then shows a Follow chip.
+  final bool? viewerFollowsAuthor;
+  final String? groupName, pageName;
+  final DateTime? lastActivityAt, expiresAt;
+  final bool isPinned, repliesLocked;
+
+  /// Who this replies to, from `mentions` (acct without the @).
+  final String? replyToAcct;
+
+  const PostMeta({
+    this.tags = const [],
+    this.card,
+    this.reactions = const [],
+    this.trendingTag,
+    this.trendingAccount = false,
+    this.viewerFollowsAuthor,
+    this.groupName,
+    this.pageName,
+    this.lastActivityAt,
+    this.expiresAt,
+    this.isPinned = false,
+    this.repliesLocked = false,
+    this.replyToAcct,
+  });
+
+  factory PostMeta.fromJson(Map<String, dynamic> j) {
+    final reactions = <(String, int)>[];
+    for (final r in (j['reactions'] as List?) ?? const []) {
+      if (r is Map && _s(r['name']) != null && _i(r['count']) > 0) reactions.add((r['name'], _i(r['count'])));
+    }
+    reactions.sort((a, b) => b.$2.compareTo(a.$2));
+    final tr = j['trending_reason'];
+    final replyTo = _s(j['in_reply_to_account_id']);
+    String? replyAcct;
+    if (replyTo != null) {
+      for (final m in (j['mentions'] as List?) ?? const []) {
+        if (m is Map && '${m['id']}' == replyTo) replyAcct = _s(m['acct']) ?? _s(m['username']);
+      }
+    }
+    return PostMeta(
+      tags: [
+        for (final t in (j['tags'] as List?) ?? const [])
+          if (t is Map && _s(t['name']) != null) t['name'] as String else if (t is String && t.isNotEmpty) t,
+      ],
+      card: LinkCard.fromJson(j['card']),
+      reactions: reactions,
+      trendingTag: tr is Map && tr['type'] == 'tag' ? _s(tr['tag']) : null,
+      trendingAccount: tr is Map && tr['type'] == 'account',
+      viewerFollowsAuthor: j['viewer_follows_author'] is bool ? j['viewer_follows_author'] as bool : null,
+      groupName: j['group'] is Map ? _s(j['group']['name']) : null,
+      pageName: j['page'] is Map ? _s(j['page']['name']) : null,
+      lastActivityAt: j['last_activity_at'] == null ? null : DateTime.tryParse('${j['last_activity_at']}')?.toLocal(),
+      expiresAt: j['expires_at'] == null ? null : DateTime.tryParse('${j['expires_at']}')?.toLocal(),
+      isPinned: _b(j['is_pinned']),
+      repliesLocked: j['replies_locked_at'] != null,
+      replyToAcct: replyAcct,
+    );
+  }
 }
 
 class AppNotification {
@@ -257,13 +368,25 @@ class AppNotification {
 
   factory AppNotification.fromJson(Map<String, dynamic> j) {
     final p = j['post'] ?? j['status'];
+    // The server's native shape sends only a preview of the post
+    // ({id, content, media_attachments}) without its author; for replies,
+    // mentions and reactions the author is the notification's actor. A post
+    // that still can't be read must not drop the whole notification.
+    Post? post;
+    if (p is Map) {
+      final m = <String, dynamic>{for (final e in p.entries) '${e.key}': e.value};
+      if (m['account'] is! Map && j['account'] is Map) m['account'] = j['account'];
+      try {
+        post = Post.fromJson(m);
+      } catch (_) {}
+    }
     return AppNotification(
       id: '${j['id']}',
       type: _s(j['type']) ?? 'admin',
       createdAt: _d(j['created_at']),
       read: _b(j['read']),
       account: j['account'] is Map ? Account.fromJson((j['account'] as Map).cast<String, dynamic>()) : null,
-      post: p is Map ? Post.fromJson(p.cast<String, dynamic>()) : null,
+      post: post,
       reaction: _s(j['reaction_type']) ?? _s(j['emoji']),
     );
   }

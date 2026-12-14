@@ -61,11 +61,7 @@ class _PostScreenState extends State<PostScreen> {
         child: ContentWidth(
           child: ListView(padding: const EdgeInsets.only(bottom: 80), children: [
             for (final p in _before) PostCard(post: p),
-            if (_post != null)
-              DecoratedBox(
-                decoration: BoxDecoration(border: BorderDirectional(start: BorderSide(color: Theme.of(context).colorScheme.primary, width: 3))),
-                child: PostCard(post: _post!, expanded: true, onDeleted: () => Navigator.pop(context)),
-              ),
+            if (_post != null) PostCard(post: _post!, expanded: true, onDeleted: () => Navigator.pop(context)),
             if (_loading) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),
             if (_error != null) Notice(icon: Icons.cloud_off, text: '${s('error')}\n$_error', onRetry: _load),
             for (final p in _after)

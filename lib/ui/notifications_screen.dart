@@ -82,3 +82,37 @@ class NotificationsView extends StatelessWidget {
     );
   }
 }
+
+/// Notifications as their own page (opened from the bell or the More sheet,
+/// as on the web), with "mark all read".
+class NotificationsScreen extends StatefulWidget {
+  const NotificationsScreen({super.key});
+  @override
+  State<NotificationsScreen> createState() => _NotificationsScreenState();
+}
+
+class _NotificationsScreenState extends State<NotificationsScreen> {
+  final _list = GlobalKey<PagedListState<AppNotification>>();
+
+  @override
+  Widget build(BuildContext context) {
+    final s = S.of(context);
+    final app = context.read<AppState>();
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(s('notifications')),
+        actions: [
+          IconButton(
+            tooltip: s('markAllRead'),
+            icon: const Icon(Icons.done_all),
+            onPressed: () async {
+              await app.api.markAllRead().catchError((_) {});
+              _list.currentState?.refresh();
+            },
+          ),
+        ],
+      ),
+      body: NotificationsView(listKey: _list),
+    );
+  }
+}

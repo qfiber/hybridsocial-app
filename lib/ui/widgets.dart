@@ -19,8 +19,9 @@ class Avatar extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     final letter = Text(fallback.isEmpty ? '?' : fallback.characters.first.toUpperCase(),
         style: TextStyle(color: cs.onPrimaryContainer, fontWeight: FontWeight.bold, fontSize: size * .4));
+    // Avatars are always circles on the web (Avatar.svelte).
     return ClipRRect(
-      borderRadius: BorderRadius.circular(size * .28),
+      borderRadius: BorderRadius.circular(size / 2),
       child: Container(
         width: size,
         height: size,
@@ -49,13 +50,14 @@ class NetImage extends StatelessWidget {
   final double? width;
   final BoxFit fit;
   final Widget? fallback;
-  const NetImage(this.url, {super.key, this.height, this.width, this.fit = BoxFit.contain, this.fallback});
+  final AlignmentGeometry alignment;
+  const NetImage(this.url, {super.key, this.height, this.width, this.fit = BoxFit.contain, this.fallback, this.alignment = Alignment.center});
 
   @override
   Widget build(BuildContext context) {
     final fb = fallback ?? const SizedBox.shrink();
     if (url.toLowerCase().split('?').first.endsWith('.svg')) {
-      return SvgPicture.network(url, height: height, width: width, fit: fit, placeholderBuilder: (_) => SizedBox(height: height, width: width));
+      return SvgPicture.network(url, height: height, width: width, fit: fit, alignment: alignment, placeholderBuilder: (_) => SizedBox(height: height, width: width));
     }
     return CachedNetworkImage(
       cacheManager: AppImageCache.instance,
@@ -63,7 +65,8 @@ class NetImage extends StatelessWidget {
       height: height,
       width: width,
       fit: fit,
-      errorWidget: (_, _, _) => SvgPicture.network(url, height: height, width: width, fit: fit, errorBuilder: (_, _, _) => fb),
+      alignment: alignment.resolve(Directionality.of(context)),
+      errorWidget: (_, _, _) => SvgPicture.network(url, height: height, width: width, fit: fit, alignment: alignment, errorBuilder: (_, _, _) => fb),
     );
   }
 }
@@ -201,11 +204,7 @@ class _CollapsibleState extends State<Collapsible> {
     if (_open || !_overflows) {
       return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         inner,
-        if (_open)
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: TextButton(onPressed: () => setState(() => _open = false), child: Text(s('showLess'))),
-          ),
+        if (_open) _pill(context, s('showLessPill'), Icons.expand_less, () => setState(() => _open = false), top: 12),
       ]);
     }
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -222,10 +221,35 @@ class _CollapsibleState extends State<Collapsible> {
           child: SingleChildScrollView(physics: const NeverScrollableScrollPhysics(), child: inner),
         ),
       ),
-      Align(
-        alignment: AlignmentDirectional.centerStart,
-        child: TextButton(onPressed: () => setState(() => _open = true), child: Text(s('showMore'))),
-      ),
+      _pill(context, s('showMorePill'), Icons.expand_more, () => setState(() => _open = true)),
     ]);
+  }
+
+  /// The web's "عرض المزيد" pill: bordered, 12/600, secondary text.
+  Widget _pill(BuildContext context, String label, IconData icon, VoidCallback onTap, {double top = 8}) {
+    final cs = Theme.of(context).colorScheme;
+    return Padding(
+      padding: EdgeInsets.only(top: top),
+      child: Align(
+        alignment: AlignmentDirectional.centerEnd,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(99),
+          onTap: onTap,
+          child: Container(
+            padding: const EdgeInsetsDirectional.fromSTEB(14, 4, 8, 4),
+            decoration: BoxDecoration(
+              color: cs.surface,
+              border: Border.all(color: cs.outlineVariant),
+              borderRadius: BorderRadius.circular(99),
+            ),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: cs.onSurfaceVariant)),
+              const SizedBox(width: 2),
+              Icon(icon, size: 18, color: cs.onSurfaceVariant),
+            ]),
+          ),
+        ),
+      ),
+    );
   }
 }

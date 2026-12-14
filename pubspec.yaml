@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 0.1.0-alpha.2+2
+version: 0.1.0-alpha.3+3
 
 environment:
   sdk: ^3.14.3
@@ -56,6 +56,8 @@ dependencies:
   path_provider: ^2.1.6
   flutter_cache_manager: ^3.6.0
   video_player: ^2.14.1
+  material_symbols_icons: ^4.2960.0
+  html: ^0.15.8
 
 dev_dependencies:
   flutter_test:
@@ -89,25 +91,17 @@ flutter:
   # For details regarding adding assets from package dependencies, see
   # https://flutter.dev/to/asset-from-package
 
-  # To add custom fonts to your application, add a fonts section here,
-  # in this "flutter" section. Each entry in this list should have a
-  # "family" key with the font family name, and a "fonts" key with a
-  # list giving the asset and other descriptors for the font. For
-  # example:
-  # fonts:
-  #   - family: Schyler
-  #     fonts:
-  #       - asset: fonts/Schyler-Regular.ttf
-  #       - asset: fonts/Schyler-Italic.ttf
-  #         style: italic
-  #   - family: Trajan Pro
-  #     fonts:
-  #       - asset: fonts/TrajanPro.ttf
-  #       - asset: fonts/TrajanPro_Bold.ttf
-  #         weight: 700
-  #
-  # For details regarding fonts from package dependencies,
-  # see https://flutter.dev/to/font-from-package
+  # The web app's fonts (frontend/src/app.css --font-body): Manrope for
+  # Latin, Rubik for Arabic (Manrope has no Arabic glyphs). Variable fonts:
+  # Flutter maps fontWeight onto their wght axis. Both under the SIL OFL
+  # (assets/fonts/OFL-*.txt).
+  fonts:
+    - family: Manrope
+      fonts:
+        - asset: assets/fonts/Manrope.ttf
+    - family: Rubik
+      fonts:
+        - asset: assets/fonts/Rubik.ttf
 
 
 # unifiedpush_linux pulls window_manager 0.6 -> nativeapi 0.5, which no longer

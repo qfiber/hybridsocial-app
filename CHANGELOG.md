@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.1.0-alpha.3 — 2026-12-14 (test build, unstable)
+
+Phase 1 of matching the web app (look and layout, from the web's source):
+- Shell as on the web: top bar with the server logo, search, bell (unread badge) and avatar
+  menu (light/dark/system, profile, settings, account switcher, add account, sign out);
+  icons-only bottom bar Home / Explore / "+" / Streams / More, with the More sheet.
+  Sections not in the app yet (messages, lists, groups, pages, scheduled, drafts, streams)
+  open on the website for now.
+- The web's fonts (Manrope, Rubik for Arabic), round avatars, its icons (Material Symbols
+  and the web's own SVG line icons), cards with radius 14 in the web's colours.
+- Post card rebuilt to the web's layout: avatar at the start corner, pinned / trending
+  reason / follow chip, edited and last-reply markers, group/page chip, reply-to line,
+  hashtags as chips (trailing ones removed from the text), link previews and YouTube
+  posters, NSFW cover, media grid rules, reactions summary, actions in the web's order.
+- Feeds: Home tabs Latest / For You / Top; Explore tabs Local / Global / Trending
+  (Global now uses `/timelines/global`, as the web).
+- Fixes: undo boost/bookmark/reaction (DELETE), reactions sent as `type`, endless list
+  spinner, video and audio play in the app.
+- Notifications: reactions, replies and boosts were missing (the server sends their post
+  as a preview without its author) and the list kept loading; the logo sits at the start.
+
 ## 0.1.0-alpha.2 — 2026-12-14 (test build, unstable)
 
 - Server look matches its web app: the web's "hybrid dark model" (brand colours lifted for

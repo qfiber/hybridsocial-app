@@ -45,7 +45,7 @@ Color withHueOf(Color target, Color source) {
 /// token the operator has not set, so an unconfigured server still looks
 /// like its own web app rather than like stock Material.
 class _Ramp {
-  final Color bg, card, container, input, text, textSecondary, outline, border, error, secondary;
+  final Color bg, card, container, input, text, textSecondary, textTertiary, outline, border, error, secondary, chip;
   const _Ramp({
     required this.bg,
     required this.card,
@@ -53,10 +53,12 @@ class _Ramp {
     required this.input,
     required this.text,
     required this.textSecondary,
+    required this.textTertiary,
     required this.outline,
     required this.border,
     required this.error,
     required this.secondary,
+    required this.chip,
   });
 
   static const light = _Ramp(
@@ -66,10 +68,12 @@ class _Ramp {
     input: Color(0xFFF2F4F5),
     text: Color(0xFF191C1D),
     textSecondary: Color(0xFF3D4949),
+    textTertiary: Color(0xFF6B7A79),
     outline: Color(0xFFBCC9C8),
-    border: Color(0xFFE2E8F0),
+    border: Color(0x26BCC9C8), // rgba(188, 201, 200, 0.15)
     error: Color(0xFFBA1A1A),
-    secondary: Color(0xFF7183DA),
+    secondary: Color(0xFF3C6564),
+    chip: Color(0xFFDDD6FB), // --color-secondary-container
   );
 
   static const dark = _Ramp(
@@ -79,10 +83,12 @@ class _Ramp {
     input: Color(0xFF0A0A0F),
     text: Color(0xFFF6F5FB),
     textSecondary: Color(0xFFAEB0C2),
+    textTertiary: Color(0xFF7E7F92),
     outline: Color(0xFF3A3B48),
     border: Color(0x24CAC8E6), // rgba(202, 200, 230, 0.14)
     error: Color(0xFFEF4444),
     secondary: Color(0xFFA7CBCA),
+    chip: Color(0xFF2A2440),
   );
 }
 
@@ -104,12 +110,12 @@ class Branding {
         _ => ThemeMode.system,
       };
 
+  /// Card radius. The web keeps its own radii whatever the operator picks
+  /// (border_radius is only set as a data attribute nothing styles yet):
+  /// cards 14 (--radius-xl), so only "sharp" is honoured here.
   double get radius => switch (theme['border_radius']) {
         'none' || 'sharp' => 2,
-        'small' => 6,
-        'pill' || 'full' => 24,
-        'large' => 18,
-        _ => 12,
+        _ => 14,
       };
 
   VisualDensity get density => switch (theme['density']) {
@@ -117,6 +123,9 @@ class Branding {
         'spacious' => VisualDensity.comfortable,
         _ => VisualDensity.standard,
       };
+
+  /// The web's fonts (bundled): Manrope, with Rubik for Arabic.
+  static const webFonts = ['Manrope', 'Rubik'];
 
   /// The operator's font, if it is a named family (not a generic CSS one).
   /// Flutter falls back to the platform font when it isn't installed.
@@ -170,8 +179,10 @@ class Branding {
       surface: bg,
       onSurface: text,
       onSurfaceVariant: _c('color_text_secondary', b) ?? ramp.textSecondary,
-      surfaceContainerLowest: bg,
-      surfaceContainerLow: _c('color_surface', b) ?? ramp.card,
+      // Web: cards/menus/bottom bar = surface-container-lowest (fixed by the
+      // web's ramp, not an operator token); the header = --color-surface.
+      surfaceContainerLowest: ramp.card,
+      surfaceContainerLow: ramp.card,
       surfaceContainer: ramp.container,
       surfaceContainerHigh: ramp.input,
       surfaceContainerHighest: ramp.container,
@@ -182,7 +193,13 @@ class Branding {
     final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(radius));
     OutlineInputBorder field(Color c, [double w = 1]) =>
         OutlineInputBorder(borderRadius: BorderRadius.circular(radius), borderSide: BorderSide(color: c, width: w));
-    final base = ThemeData(useMaterial3: true, brightness: b, fontFamily: fontFamily);
+    final fam = fontFamily;
+    final base = ThemeData(
+      useMaterial3: true,
+      brightness: b,
+      fontFamily: fam ?? webFonts.first,
+      fontFamilyFallback: fam == null ? webFonts.sublist(1) : webFonts,
+    );
     return base.copyWith(
       colorScheme: scheme,
       visualDensity: density,
@@ -194,13 +211,14 @@ class Branding {
         margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       ),
       appBarTheme: AppBarTheme(
-        backgroundColor: scheme.surface,
+        backgroundColor: _c('color_surface', b) ?? ramp.bg,
+        toolbarHeight: 64,
         foregroundColor: scheme.onSurface,
         surfaceTintColor: Colors.transparent,
         scrolledUnderElevation: 1,
       ),
       navigationBarTheme: NavigationBarThemeData(
-        backgroundColor: scheme.surface,
+        backgroundColor: ramp.card,
         indicatorColor: soft,
         surfaceTintColor: Colors.transparent,
         iconTheme: WidgetStateProperty.resolveWith(
@@ -213,11 +231,23 @@ class Branding {
         selectedIconTheme: IconThemeData(color: primary),
       ),
       floatingActionButtonTheme: FloatingActionButtonThemeData(backgroundColor: primary, foregroundColor: onPrimary),
+      // Web buttons are pills (app.css .btn: radius full, 14/600).
       filledButtonTheme: FilledButtonThemeData(
-        style: FilledButton.styleFrom(shape: shape, backgroundColor: primary, foregroundColor: onPrimary),
+        style: FilledButton.styleFrom(shape: const StadiumBorder(), backgroundColor: primary, foregroundColor: onPrimary),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
-        style: OutlinedButton.styleFrom(shape: shape, side: BorderSide(color: scheme.outline)),
+        style: OutlinedButton.styleFrom(shape: const StadiumBorder(), side: BorderSide(color: scheme.outline)),
+      ),
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: ramp.card,
+        surfaceTintColor: Colors.transparent,
+        showDragHandle: true,
+        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(18))),
+      ),
+      popupMenuTheme: PopupMenuThemeData(
+        color: ramp.card,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: BorderSide(color: scheme.outlineVariant)),
       ),
       inputDecorationTheme: InputDecorationTheme(
         border: field(scheme.outline),
@@ -241,6 +271,9 @@ class Branding {
           warning: _c('color_warning', b) ?? const Color(0xFFF59E0B),
           info: _c('color_info', b) ?? const Color(0xFF3B82F6),
           wash: _c('color_bg_wash', b) ?? (dark ? const Color(0xFF1C1546) : const Color(0xFFF4F1FD)),
+          chip: ramp.chip,
+          textTertiary: ramp.textTertiary,
+          header: _c('color_surface', b) ?? ramp.bg,
         ),
       ],
     );
@@ -262,6 +295,15 @@ class BrandExtras extends ThemeExtension<BrandExtras> {
   final Color link;
   final LinearGradient gradient;
   final Color success, warning, info, wash;
+
+  /// Hashtag chips / active rows (--color-secondary-container).
+  final Color chip;
+
+  /// Meta lines: edited, pinned, trending reason (--color-text-tertiary).
+  final Color textTertiary;
+
+  /// The top bar (--color-surface).
+  final Color header;
   const BrandExtras({
     required this.link,
     required this.gradient,
@@ -269,6 +311,9 @@ class BrandExtras extends ThemeExtension<BrandExtras> {
     this.warning = const Color(0xFFF59E0B),
     this.info = const Color(0xFF3B82F6),
     this.wash = const Color(0xFFF4F1FD),
+    this.chip = const Color(0xFFDDD6FB),
+    this.textTertiary = const Color(0xFF6B7A79),
+    this.header = const Color(0xFFF8FAFB),
   });
 
   static BrandExtras of(BuildContext c) =>
@@ -276,7 +321,17 @@ class BrandExtras extends ThemeExtension<BrandExtras> {
       BrandExtras(link: Theme.of(c).colorScheme.primary, gradient: const LinearGradient(colors: [defaultPrimary, Color(0xFF7183DA)]));
 
   @override
-  BrandExtras copyWith({Color? link, LinearGradient? gradient, Color? success, Color? warning, Color? info, Color? wash}) =>
+  BrandExtras copyWith({
+    Color? link,
+    LinearGradient? gradient,
+    Color? success,
+    Color? warning,
+    Color? info,
+    Color? wash,
+    Color? chip,
+    Color? textTertiary,
+    Color? header,
+  }) =>
       BrandExtras(
         link: link ?? this.link,
         gradient: gradient ?? this.gradient,
@@ -284,6 +339,9 @@ class BrandExtras extends ThemeExtension<BrandExtras> {
         warning: warning ?? this.warning,
         info: info ?? this.info,
         wash: wash ?? this.wash,
+        chip: chip ?? this.chip,
+        textTertiary: textTertiary ?? this.textTertiary,
+        header: header ?? this.header,
       );
 
   @override
@@ -296,6 +354,9 @@ class BrandExtras extends ThemeExtension<BrandExtras> {
       warning: Color.lerp(warning, other.warning, t)!,
       info: Color.lerp(info, other.info, t)!,
       wash: Color.lerp(wash, other.wash, t)!,
+      chip: Color.lerp(chip, other.chip, t)!,
+      textTertiary: Color.lerp(textTertiary, other.textTertiary, t)!,
+      header: Color.lerp(header, other.header, t)!,
     );
   }
 }
