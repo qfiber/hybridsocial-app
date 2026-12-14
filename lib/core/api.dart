@@ -253,25 +253,85 @@ class Api {
     return (ancestors: parse(j['ancestors']), descendants: parse(j['descendants']));
   }
 
-  Future<Post> createPost({
+  /// A new post, as the web composer sends it (PostComposer.svelte):
+  /// a poll is `post_type: poll` with `options`, `multiple_choice` and
+  /// `expires_at`, not Mastodon's `poll {}`. Returns null for a scheduled
+  /// post, which the server answers with a scheduled-status object.
+  Future<Post?> createPost({
     required String content,
     String visibility = 'public',
     String? spoiler,
+    bool sensitive = false,
     String? parentId,
     String? quoteId,
     List<String> mediaIds = const [],
+    List<String>? pollOptions,
+    bool pollMultiple = false,
+    Duration? pollDuration,
+    DateTime? scheduledAt,
+    Duration? expiresIn,
+    bool? markdown,
   }) async {
     final j = await post('/api/v1/statuses', {
       'content': content,
       'status': content, // Mastodon name, harmless if ignored
       'visibility': visibility,
-      if (spoiler != null && spoiler.isNotEmpty) ...{'spoiler_text': spoiler, 'sensitive': true},
+      if (sensitive || (spoiler != null && spoiler.isNotEmpty)) 'sensitive': true,
+      if (spoiler != null && spoiler.isNotEmpty) 'spoiler_text': spoiler,
       if (parentId != null) ...{'parent_id': parentId, 'in_reply_to_id': parentId},
       if (mediaIds.isNotEmpty) 'media_ids': mediaIds,
       if (quoteId != null) 'quote_id': quoteId,
+      if (pollOptions != null) ...{
+        'post_type': 'poll',
+        'options': pollOptions,
+        'multiple_choice': pollMultiple,
+        'expires_at': DateTime.now().add(pollDuration ?? const Duration(days: 1)).toUtc().toIso8601String(),
+      },
+      if (scheduledAt != null) 'scheduled_at': scheduledAt.toUtc().toIso8601String(),
+      if (expiresIn != null) 'expires_in': expiresIn.inSeconds,
+      if (markdown == false) 'markdown': false,
     });
-    return Post.fromJson((j as Map).cast());
+    if (j is Map && j['account'] is Map) return Post.fromJson(j.cast());
+    return null;
   }
+
+  /// What this account may do when posting (its tier), from /auth/me.
+  Future<ComposeLimits> composeLimits() async {
+    final j = await get('/api/v1/auth/me');
+    return ComposeLimits.fromJson(j is Map ? j.cast() : const {});
+  }
+
+  /// Accounts or hashtags for the composer's @ and # suggestions.
+  Future<List<String>> suggest(String q, {required bool accounts}) async {
+    final j = await get('/api/v1/search', {
+      'q': q,
+      'type': accounts ? 'accounts' : 'hashtags',
+      'limit': accounts ? '4' : '6',
+      if (accounts) 'resolve': 'true',
+    });
+    final m = j is Map ? j : const {};
+    if (accounts) {
+      return [for (final a in (m['accounts'] as List?) ?? const []) if (a is Map) Account.fromJson(a.cast()).acct];
+    }
+    return [for (final t in (m['hashtags'] as List?) ?? const []) t is Map ? '#${t['name']}' : '#$t'];
+  }
+
+  /// The server's own emojis: (shortcode, image url).
+  Future<List<(String, String)>> customEmojis() async {
+    final j = await get('/api/v1/custom_emojis');
+    return [
+      for (final e in (j is List ? j : const []))
+        if (e is Map && e['shortcode'] != null) ('${e['shortcode']}', '${e['url'] ?? e['image_url'] ?? ''}'),
+    ];
+  }
+
+  /// Saves the composer's text as a server draft (new, or [id] updated).
+  Future<String?> saveDraft(Map<String, dynamic> body, {String? id}) async {
+    final j = id == null ? await post('/api/v1/drafts', body) : await put('/api/v1/drafts/$id', body);
+    return j is Map ? j['id']?.toString() : null;
+  }
+
+  Future<void> setMediaDescription(String id, String alt) => put('/api/v1/media/$id', {'alt_text': alt, 'description': alt});
 
   Future<void> deletePost(String id) => delete('/api/v1/statuses/$id');
 

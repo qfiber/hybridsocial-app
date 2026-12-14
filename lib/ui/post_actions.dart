@@ -625,7 +625,7 @@ class _CommentsSheetState extends State<_CommentsSheet> {
       final made = await api.createPost(content: '$mention$text', parentId: parent.id, visibility: vis);
       if (!mounted) return;
       setState(() {
-        _replies = [...?_replies, made];
+        _replies = [...?_replies, ?made];
         _text.clear();
         _replyTo = null;
         widget.post.replyCount++;

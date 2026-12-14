@@ -17,6 +17,12 @@ Phase 2 of matching the web app (interactions):
 - Profile as on the web: banner, round avatar over it, follow / message / ⋯ (mute, block,
   report), location, join date, profile fields, compact counts; tabs Posts (pinned first) /
   Replies / Media, and Direct / Reactions on your own profile.
+- Composer rebuilt after the web's: your avatar beside the text, @ and # suggestions, media
+  with ALT text dialog and upload on pick, polls (2 up to your tier's limit, duration,
+  multiple choice), schedule and self-delete when your tier allows them, emoji picker with
+  the server's own emojis, MD and NSFW toggles, visibility menu, save draft, character count
+  from your tier, and a "discard this post?" check on close. Polls are sent as the server
+  expects (`post_type: poll`).
 
 ## 0.1.0-alpha.3 — 2026-12-14 (test build, unstable)
 

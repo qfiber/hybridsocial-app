@@ -1,10 +1,13 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:html/parser.dart' as html;
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../core/branding.dart';
 import '../core/models.dart';
 import '../l10n/strings.dart';
 import '../state/app_state.dart';
@@ -15,9 +18,19 @@ class _Attachment {
   Media? uploaded;
   String alt = '';
   Object? error;
+  bool uploading = false;
   _Attachment(this.path);
+
+  bool get isVideo => RegExp(r'\.(mp4|mov|webm|mkv|m4v)$', caseSensitive: false).hasMatch(path);
 }
 
+/// The account tier's limits, fetched once per account.
+final _limitsCache = <String, ComposeLimits>{};
+
+/// The composer, laid out like the web's PostComposer.svelte: context rows,
+/// your avatar beside the text, media with alt text, poll, schedule and
+/// self-delete; the toolbar media · poll · schedule · self-delete · emoji ·
+/// MD · visibility · NSFW; then the count, "save draft" and Post.
 class ComposeScreen extends StatefulWidget {
   final Post? replyTo;
 
@@ -30,6 +43,13 @@ class ComposeScreen extends StatefulWidget {
   /// Text to start with, such as "@someone ".
   final String? initialText;
   const ComposeScreen({super.key, this.replyTo, this.quote, this.editing, this.initialText});
+
+  /// The text of a post's HTML, with paragraphs and line breaks kept.
+  static String plainText(String h) {
+    final doc = html.parseFragment(h.replaceAll(RegExp(r'<br\s*/?>'), '\n').replaceAll('</p>', '</p>\n\n'));
+    return doc.text?.trim() ?? '';
+  }
+
   @override
   State<ComposeScreen> createState() => _ComposeScreenState();
 }
@@ -37,21 +57,43 @@ class ComposeScreen extends StatefulWidget {
 class _ComposeScreenState extends State<ComposeScreen> {
   final _text = TextEditingController();
   final _cw = TextEditingController();
-  bool _useCw = false;
+  final _focus = FocusNode();
+  bool _nsfw = false;
   bool _sending = false;
   late String _vis;
   final _files = <_Attachment>[];
+  ComposeLimits _limits = const ComposeLimits();
+
+  // Poll: null while there is none.
+  List<TextEditingController>? _poll;
+  bool _pollMultiple = false;
+  Duration _pollDuration = const Duration(days: 1);
+
+  DateTime? _scheduledAt;
+  Duration? _expiresIn;
+  bool _markdown = true;
+  String? _draftId;
+
+  // @ and # suggestions.
+  List<String> _suggestions = const [];
+  Timer? _suggestTimer;
+  int _suggestSeq = 0;
+
+  static const _pollDurations = [Duration(hours: 1), Duration(hours: 6), Duration(days: 1), Duration(days: 3), Duration(days: 7)];
+  static const _expiryChoices = [Duration(hours: 1), Duration(hours: 6), Duration(days: 1), Duration(days: 3), Duration(days: 7), Duration(days: 30)];
+
+  bool get _editing => widget.editing != null;
 
   @override
   void initState() {
     super.initState();
     final r = widget.replyTo;
-    _vis = r == null ? 'public' : (r.visibility == 'public' ? 'public' : r.visibility);
+    _vis = r == null ? 'public' : (r.visibility == 'public' || r.visibility == 'unlisted' ? 'public' : r.visibility);
     if (r != null) {
       final me = context.read<AppState>().active?.accountId;
       if (r.account.id != me) _text.text = '${r.account.acct} ';
       if (r.spoilerText != null) {
-        _useCw = true;
+        _nsfw = true;
         _cw.text = r.spoilerText!;
       }
     }
@@ -59,168 +101,775 @@ class _ComposeScreenState extends State<ComposeScreen> {
     final e = widget.editing;
     if (e != null) {
       _vis = e.visibility;
-      _text.text = plainText(e.contentHtml);
-      if (e.spoilerText != null) {
-        _useCw = true;
-        _cw.text = e.spoilerText!;
+      _text.text = ComposeScreen.plainText(e.contentHtml);
+      if (e.sensitive || e.spoilerText != null) {
+        _nsfw = true;
+        _cw.text = e.spoilerText ?? '';
       }
     }
-    _text.addListener(() => setState(() {}));
+    _text.addListener(_onText);
+    _loadLimits();
   }
 
-  /// The text of a post's HTML, with paragraphs and line breaks kept.
-  static String plainText(String h) {
-    final doc = html.parseFragment(h.replaceAll(RegExp(r'<br\s*/?>'), '\n').replaceAll('</p>', '</p>\n\n'));
-    return (doc.text ?? '').trim();
+  @override
+  void dispose() {
+    _suggestTimer?.cancel();
+    _text.dispose();
+    _cw.dispose();
+    _focus.dispose();
+    for (final c in _poll ?? const <TextEditingController>[]) {
+      c.dispose();
+    }
+    super.dispose();
   }
 
-  int get _limit => context.read<AppState>().server?.maxPostLength ?? 500;
+  Future<void> _loadLimits() async {
+    final app = context.read<AppState>();
+    final key = app.active!.key;
+    final cached = _limitsCache[key];
+    if (cached != null) {
+      _limits = cached;
+      return;
+    }
+    try {
+      final l = await app.api.composeLimits();
+      _limitsCache[key] = l;
+      if (mounted) setState(() => _limits = l);
+    } catch (_) {
+      // Keep the defaults: the server still enforces its own limits.
+    }
+  }
+
+  // ---- Suggestions ----------------------------------------------------------
+
+  static final _token = RegExp(r'(?:^|\s)([@#][\p{L}\p{N}_.@-]*)$', unicode: true);
+
+  String? _currentToken() {
+    final sel = _text.selection;
+    if (!sel.isValid || !sel.isCollapsed) return null;
+    final m = _token.firstMatch(_text.text.substring(0, sel.baseOffset));
+    final t = m?.group(1);
+    return t == null || t.length < 2 ? null : t;
+  }
+
+  void _onText() {
+    setState(() {});
+    _suggestTimer?.cancel();
+    final t = _currentToken();
+    if (t == null) {
+      if (_suggestions.isNotEmpty) setState(() => _suggestions = const []);
+      return;
+    }
+    _suggestTimer = Timer(const Duration(milliseconds: 250), () async {
+      final seq = ++_suggestSeq;
+      try {
+        final res = await context.read<AppState>().api.suggest(t.substring(1), accounts: t.startsWith('@'));
+        if (mounted && seq == _suggestSeq && _currentToken() == t) setState(() => _suggestions = res);
+      } catch (_) {}
+    });
+  }
+
+  void _applySuggestion(String value) {
+    final t = _currentToken();
+    if (t == null) return;
+    final end = _text.selection.baseOffset;
+    final start = end - t.length;
+    final v = value.startsWith('@') || value.startsWith('#') ? value : '${t[0]}$value';
+    final text = '${_text.text.substring(0, start)}$v ${_text.text.substring(end)}';
+    _text.value = TextEditingValue(text: text, selection: TextSelection.collapsed(offset: start + v.length + 1));
+    setState(() => _suggestions = const []);
+  }
+
+  void _insert(String s) {
+    final sel = _text.selection;
+    final at = sel.isValid ? sel.baseOffset : _text.text.length;
+    final end = sel.isValid ? sel.extentOffset : _text.text.length;
+    final text = _text.text.replaceRange(at, end, s);
+    _text.value = TextEditingValue(text: text, selection: TextSelection.collapsed(offset: at + s.length));
+  }
+
+  // ---- Media ------------------------------------------------------------------
 
   Future<void> _pick() async {
+    final s = S.of(context);
+    if (_poll != null) return toast(context, s('pollsMediaExclusive'));
     final res = await FilePicker.pickFiles(type: FileType.media);
+    final room = _limits.media - _files.length;
+    final picked = [for (final f in res) if (f.path != null) _Attachment(f.path!)];
+    if (picked.length > room && mounted) toast(context, s.f('maxMedia', {'max': _limits.media}));
+    final add = picked.take(room.clamp(0, picked.length)).toList();
+    setState(() => _files.addAll(add));
+    for (final a in add) {
+      _upload(a);
+    }
+  }
+
+  Future<void> _upload(_Attachment a) async {
+    final api = context.read<AppState>().api;
     setState(() {
-      for (final f in res) {
-        if (f.path != null && _files.length < 4) _files.add(_Attachment(f.path!));
-      }
+      a.uploading = true;
+      a.error = null;
     });
+    try {
+      final m = await api.uploadMedia(a.path, description: a.alt);
+      if (mounted) setState(() => a.uploaded = m);
+    } catch (e) {
+      if (mounted) setState(() => a.error = e);
+    } finally {
+      if (mounted) setState(() => a.uploading = false);
+    }
+  }
+
+  Future<void> _editAlt(_Attachment a) async {
+    final s = S.of(context);
+    final c = TextEditingController(text: a.alt);
+    final v = await showDialog<String>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: Text(s('describeImage')),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          ClipRRect(borderRadius: BorderRadius.circular(10), child: Image.file(File(a.path), height: 140, fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox())),
+          const SizedBox(height: 12),
+          TextField(controller: c, autofocus: true, maxLines: 4, minLines: 2, maxLength: 1500),
+          Text(s('altHint'), style: Theme.of(d).textTheme.bodySmall),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d), child: Text(s('cancel'))),
+          FilledButton(onPressed: () => Navigator.pop(d, c.text.trim()), child: Text(s('done'))),
+        ],
+      ),
+    );
+    if (v == null || !mounted) return;
+    setState(() => a.alt = v);
+    final id = a.uploaded?.id;
+    if (id != null) context.read<AppState>().api.setMediaDescription(id, v).catchError((_) {});
+  }
+
+  // ---- Poll, schedule, expiry ---------------------------------------------
+
+  void _togglePoll() {
+    final s = S.of(context);
+    if (_poll != null) {
+      for (final c in _poll!) {
+        c.dispose();
+      }
+      return setState(() => _poll = null);
+    }
+    if (_files.isNotEmpty) return toast(context, s('pollsMediaExclusive'));
+    setState(() => _poll = [TextEditingController(), TextEditingController()]);
+  }
+
+  Future<void> _pickSchedule() async {
+    final s = S.of(context);
+    if (_scheduledAt != null) {
+      final keep = await showModalBottomSheet<bool>(
+        context: context,
+        builder: (c) => SafeArea(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            ListTile(leading: const Icon(Symbols.edit_calendar), title: Text(s('schedulePost')), onTap: () => Navigator.pop(c, true)),
+            ListTile(leading: const Icon(Symbols.send), title: Text(s('cancelSchedule')), onTap: () => Navigator.pop(c, false)),
+          ]),
+        ),
+      );
+      if (keep == false) return setState(() => _scheduledAt = null);
+      if (keep == null) return;
+    }
+    if (!mounted) return;
+    final now = DateTime.now();
+    final day = await showDatePicker(
+      context: context,
+      firstDate: now,
+      lastDate: now.add(const Duration(days: 365)),
+      initialDate: _scheduledAt ?? now.add(const Duration(hours: 1)),
+    );
+    if (day == null || !mounted) return;
+    final time = await showTimePicker(context: context, initialTime: TimeOfDay.fromDateTime(_scheduledAt ?? now.add(const Duration(hours: 1))));
+    if (time == null) return;
+    final at = DateTime(day.year, day.month, day.day, time.hour, time.minute);
+    // The server wants it at least a few minutes ahead.
+    setState(() => _scheduledAt = at.isBefore(now.add(const Duration(minutes: 5))) ? now.add(const Duration(minutes: 6)) : at);
+  }
+
+  Future<void> _pickExpiry() async {
+    final s = S.of(context);
+    final allowed = _expiryChoices.where((d) => d >= _limits.expiryMin && d <= _limits.expiryMax).toList();
+    final v = await showModalBottomSheet<Duration?>(
+      context: context,
+      showDragHandle: true,
+      builder: (c) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Text(s('selfDelete'), style: Theme.of(c).textTheme.titleMedium),
+          ListTile(
+            leading: Icon(_expiresIn == null ? Symbols.radio_button_checked : Symbols.radio_button_unchecked),
+            title: Text(s('noSelfDelete')),
+            onTap: () => Navigator.pop(c, Duration.zero),
+          ),
+          for (final d in allowed)
+            ListTile(
+              leading: Icon(_expiresIn == d ? Symbols.radio_button_checked : Symbols.radio_button_unchecked),
+              title: Text(_durLabel(s, d)),
+              onTap: () => Navigator.pop(c, d),
+            ),
+        ]),
+      ),
+    );
+    if (v == null) return;
+    setState(() => _expiresIn = v == Duration.zero ? null : v);
+  }
+
+  static String _durLabel(S s, Duration d) => switch (d.inHours) {
+        1 => s('dur_1h'),
+        6 => s('dur_6h'),
+        24 => s('dur_1d'),
+        72 => s('dur_3d'),
+        168 => s('dur_7d'),
+        720 => s('dur_30d'),
+        _ => '${d.inHours}${s('hour')}',
+      };
+
+  Future<void> _emoji() async {
+    final picked = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .6),
+      builder: (c) => const _EmojiPicker(),
+    );
+    if (picked != null) _insert(picked);
+    _focus.requestFocus();
+  }
+
+  // ---- Sending ----------------------------------------------------------------
+
+  bool get _hasContent => _text.text.trim().isNotEmpty || _files.isNotEmpty;
+
+  List<String> get _pollOptions => [for (final c in _poll ?? const <TextEditingController>[]) if (c.text.trim().isNotEmpty) c.text.trim()];
+
+  Future<List<String>> _mediaIds() async {
+    final ids = <String>[];
+    for (final a in _files) {
+      if (a.uploaded == null) await _upload(a);
+      if (a.uploaded == null) throw a.error ?? Exception('upload');
+      ids.add(a.uploaded!.id);
+    }
+    return ids;
   }
 
   Future<void> _send() async {
     final s = S.of(context);
     final app = context.read<AppState>();
     final text = _text.text.trim();
-    if (text.isEmpty && _files.isEmpty) return;
+    if (!_hasContent) return;
+    if (_vis == 'direct' && !text.contains('@')) return toast(context, s('directNeedsMention'));
+    if (_poll != null && _pollOptions.length < 2) return;
     setState(() => _sending = true);
     try {
-      final ids = <String>[];
-      for (final a in _files) {
-        a.uploaded ??= await app.api.uploadMedia(a.path, description: a.alt);
-        ids.add(a.uploaded!.id);
-      }
+      final ids = await _mediaIds();
       final e = widget.editing;
       if (e != null) {
-        await app.api.editPost(e.id, content: text, spoiler: _useCw ? _cw.text.trim() : null,
-            mediaIds: [...e.media.map((m) => m.id), ...ids]);
+        await app.api.editPost(e.id, content: text, spoiler: _nsfw ? _cw.text.trim() : null, mediaIds: [...e.media.map((m) => m.id), ...ids]);
         if (mounted) Navigator.pop(context, true);
         return;
       }
       await app.api.createPost(
-        quoteId: widget.quote?.id,
         content: text,
         visibility: _vis,
-        spoiler: _useCw ? _cw.text.trim() : null,
+        sensitive: _nsfw,
+        spoiler: _nsfw ? _cw.text.trim() : null,
         parentId: widget.replyTo?.id,
+        quoteId: widget.quote?.id,
         mediaIds: ids,
+        pollOptions: _poll == null ? null : _pollOptions,
+        pollMultiple: _pollMultiple,
+        pollDuration: _pollDuration,
+        scheduledAt: _scheduledAt,
+        expiresIn: _expiresIn,
+        markdown: _limits.markdown == 'none' ? null : _markdown,
       );
-      if (mounted) Navigator.pop(context, true);
+      if (!mounted) return;
+      toast(context, _scheduledAt != null ? s('postScheduled') : s('postPublished'));
+      Navigator.pop(context, true);
     } catch (e) {
-      if (mounted) toast(context, '${s('error')}: $e');
+      if (mounted) toast(context, '${s('publishFailed')}\n$e');
     } finally {
       if (mounted) setState(() => _sending = false);
     }
   }
 
+  Future<bool> _saveDraft() async {
+    final s = S.of(context);
+    final api = context.read<AppState>().api;
+    if (!_hasContent) {
+      toast(context, s('draftNeedsContent'));
+      return false;
+    }
+    try {
+      final ids = <String>[for (final a in _files) if (a.uploaded != null) a.uploaded!.id];
+      _draftId = await api.saveDraft({
+        'content': _text.text.trim(),
+        'spoiler_text': _nsfw ? _cw.text.trim() : null,
+        'sensitive': _nsfw,
+        'visibility': _vis,
+        'media_ids': ids,
+        'parent_id': widget.replyTo?.id,
+        'quote_id': widget.quote?.id,
+        'scheduled_at': _scheduledAt?.toUtc().toIso8601String(),
+        if (_poll != null) ...{
+          'poll_options': _pollOptions,
+          'poll_multiple': _pollMultiple,
+          'poll_expires_at': DateTime.now().add(_pollDuration).toUtc().toIso8601String(),
+        },
+      }, id: _draftId);
+      if (mounted) toast(context, s('draftSaved'));
+      return true;
+    } catch (e) {
+      if (mounted) toast(context, '$e');
+      return false;
+    }
+  }
+
+  /// Closing with unsaved text asks first: keep writing, save, or discard.
+  Future<bool> _confirmClose() async {
+    if (!_hasContent || _editing) return true;
+    final s = S.of(context);
+    final v = await showDialog<String>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text(s('discardTitle')),
+        content: Text(s('discardBody')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, 'keep'), child: Text(s('keepWriting'))),
+          TextButton(onPressed: () => Navigator.pop(c, 'draft'), child: Text(s('saveDraft'))),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Theme.of(c).colorScheme.error, foregroundColor: Theme.of(c).colorScheme.onError),
+            onPressed: () => Navigator.pop(c, 'discard'),
+            child: Text(s('discardClose')),
+          ),
+        ],
+      ),
+    );
+    if (v == 'draft') return _saveDraft();
+    return v == 'discard';
+  }
+
+  // ---- Build ------------------------------------------------------------------
+
+  IconData _visIcon(String v) => switch (v) {
+        'followers' || 'private' => Symbols.lock,
+        'direct' => Symbols.mail,
+        _ => Symbols.public,
+      };
+
   @override
   Widget build(BuildContext context) {
     final s = S.of(context);
     final cs = Theme.of(context).colorScheme;
-    final left = _limit - _text.text.characters.length - (_useCw ? _cw.text.characters.length : 0);
+    final ex = BrandExtras.of(context);
+    final app = context.read<AppState>();
+    final me = app.active!;
     final r = widget.replyTo;
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(widget.editing != null
-            ? s('editPost')
-            : widget.quote != null
-                ? s('quotePost')
-                : r == null
-                    ? s('compose')
-                    : s.f('replyTo', {'name': r.account.name})),
-        actions: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: FilledButton(
-              onPressed: _sending || left < 0 || (_text.text.trim().isEmpty && _files.isEmpty) ? null : _send,
-              child: _sending ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : Text(r == null ? s('post') : s('reply')),
-            ),
-          ),
-        ],
-      ),
-      body: ContentWidth(
-        child: ListView(padding: const EdgeInsets.all(16), children: [
-          if (_useCw)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: TextField(controller: _cw, decoration: InputDecoration(labelText: s('cw'), hintText: s('cwHint')), onChanged: (_) => setState(() {})),
-            ),
-          TextField(
-            controller: _text,
-            autofocus: true,
-            maxLines: null,
-            minLines: 6,
-            keyboardType: TextInputType.multiline,
-            decoration: InputDecoration(hintText: s('whatsNew')),
-          ),
-          if (widget.quote != null)
-            Container(
-              margin: const EdgeInsets.only(top: 12),
-              padding: const EdgeInsets.all(12),
+    final used = _text.text.characters.length + (_nsfw ? _cw.text.characters.length : 0);
+    final left = _limits.chars - used;
+    final canSend = !_sending && left >= 0 && _hasContent && !_files.any((a) => a.uploading) && (_poll == null || _pollOptions.length >= 2);
+    final hint = _editing
+        ? s('whatsNew')
+        : widget.quote != null
+            ? s('quotePlaceholder')
+            : r != null
+                ? s.f('replyPlaceholder', {'handle': r.account.acct})
+                : s('whatsNew');
+
+    Widget tool(IconData icon, String tip, VoidCallback? onTap, {bool on = false}) => IconButton(
+          tooltip: tip,
+          onPressed: onTap,
+          isSelected: on,
+          icon: Icon(icon, size: 22),
+          selectedIcon: Icon(icon, size: 22, fill: 1),
+          color: on ? cs.primary : cs.onSurfaceVariant,
+          visualDensity: VisualDensity.compact,
+        );
+    Widget textTool(String label, String tip, VoidCallback onTap, {required bool on}) => Tooltip(
+          message: tip,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(8),
+            onTap: onTap,
+            child: Container(
+              margin: const EdgeInsets.symmetric(horizontal: 2),
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
               decoration: BoxDecoration(
-                border: Border.all(color: cs.outlineVariant),
-                borderRadius: BorderRadius.circular(12),
+                color: on ? cs.primary.withValues(alpha: .14) : null,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: on ? cs.primary : cs.outlineVariant),
               ),
+              child: Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: on ? cs.primary : cs.onSurfaceVariant)),
+            ),
+          ),
+        );
+
+    final body = ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 16), children: [
+      if (r != null)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Row(children: [
+            Icon(Symbols.reply, size: 16, color: cs.onSurfaceVariant),
+            const SizedBox(width: 6),
+            Flexible(child: Text('${s('replyingTo')} ${r.account.acct}', style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant), overflow: TextOverflow.ellipsis)),
+          ]),
+        ),
+      Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Avatar(me.avatarUrl, size: 40, fallback: me.displayName ?? me.handle),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            if (_nsfw)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: TextField(
+                  controller: _cw,
+                  onChanged: (_) => setState(() {}),
+                  decoration: InputDecoration(hintText: s('cwPlaceholder'), prefixIcon: Icon(Symbols.warning, color: ex.warning), isDense: true),
+                ),
+              ),
+            TextField(
+              controller: _text,
+              focusNode: _focus,
+              autofocus: true,
+              maxLines: null,
+              minLines: 5,
+              keyboardType: TextInputType.multiline,
+              style: const TextStyle(fontSize: 17, height: 1.5),
+              decoration: InputDecoration(
+                hintText: hint,
+                border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+                filled: false,
+                contentPadding: const EdgeInsets.only(top: 8),
+              ),
+            ),
+          ]),
+        ),
+      ]),
+      if (widget.quote != null)
+        Container(
+          margin: const EdgeInsets.only(top: 12),
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(border: Border.all(color: cs.outlineVariant), borderRadius: BorderRadius.circular(12)),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Icon(Symbols.format_quote, size: 18, color: cs.primary),
+            const SizedBox(width: 8),
+            Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(widget.quote!.account.name, style: const TextStyle(fontWeight: FontWeight.w700)),
                 const SizedBox(height: 4),
-                Text(plainText(widget.quote!.contentHtml), maxLines: 4, overflow: TextOverflow.ellipsis),
+                Text(ComposeScreen.plainText(widget.quote!.contentHtml), maxLines: 4, overflow: TextOverflow.ellipsis),
               ]),
             ),
-          if (_files.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            for (final a in _files)
-              Card(
-                child: ListTile(
-                  leading: ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
-                    child: Image.file(File(a.path), width: 56, height: 56, fit: BoxFit.cover, errorBuilder: (_, _, _) => const Icon(Icons.movie_outlined)),
+          ]),
+        ),
+      if (_files.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: Wrap(spacing: 8, runSpacing: 8, children: [for (final a in _files) _mediaTile(a, cs, s)]),
+        ),
+      if (_poll != null) _pollEditor(cs, s),
+      if (_scheduledAt != null)
+        _infoRow(Symbols.schedule, s.f('willPublish', {'date': _fmt(context, _scheduledAt!)}), () => setState(() => _scheduledAt = null), cs),
+      if (_expiresIn != null)
+        _infoRow(Symbols.auto_delete, s.f('selfDeleteAfter', {'d': _durLabel(s, _expiresIn!)}), () => setState(() => _expiresIn = null), cs),
+    ]);
+
+    final toolbar = Container(
+      decoration: BoxDecoration(color: cs.surfaceContainerLowest, border: Border(top: BorderSide(color: cs.outlineVariant))),
+      child: SafeArea(
+        top: false,
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          if (_suggestions.isNotEmpty)
+            SizedBox(
+              height: 48,
+              child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6), children: [
+                for (final v in _suggestions)
+                  Padding(
+                    padding: const EdgeInsetsDirectional.only(end: 6),
+                    child: ActionChip(label: Text(v, textDirection: TextDirection.ltr), onPressed: () => _applySuggestion(v)),
                   ),
-                  title: TextField(
-                    decoration: InputDecoration(hintText: s('altText'), isDense: true),
-                    onChanged: (v) => a.alt = v,
+              ]),
+            ),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Row(children: [
+              tool(Symbols.image, s('addMedia'), _files.length >= _limits.media || _editing ? null : _pick),
+              if (!_editing) tool(Symbols.bar_chart, _poll == null ? s('addPoll') : s('removePoll'), _togglePoll, on: _poll != null),
+              if (!_editing && _limits.schedule) tool(Symbols.schedule, s('schedulePost'), _pickSchedule, on: _scheduledAt != null),
+              if (!_editing && _limits.expiry) tool(Symbols.auto_delete, s('selfDelete'), _pickExpiry, on: _expiresIn != null),
+              tool(Symbols.mood, s('insertEmoji'), _emoji),
+              if (_limits.markdown != 'none') textTool('MD', _markdown ? s('markdownOn') : s('markdownOff'), () => setState(() => _markdown = !_markdown), on: _markdown),
+              if (!_editing)
+                PopupMenuButton<String>(
+                  tooltip: s('visibility'),
+                  initialValue: _vis,
+                  onSelected: (v) => setState(() => _vis = v),
+                  itemBuilder: (_) => [
+                    for (final v in const ['public', 'followers', 'direct'])
+                      PopupMenuItem(value: v, child: Row(children: [Icon(_visIcon(v), size: 20), const SizedBox(width: 10), Text(s('vis_$v'))])),
+                  ],
+                  child: Padding(padding: const EdgeInsets.all(8), child: Icon(_visIcon(_vis), size: 22, color: cs.onSurfaceVariant)),
+                ),
+              textTool('NSFW', _nsfw ? s('removeNsfw') : s('addNsfw'), () => setState(() => _nsfw = !_nsfw), on: _nsfw),
+            ]),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+            child: Row(children: [
+              Text('$left', style: TextStyle(fontWeight: FontWeight.w600, color: left < 0 ? cs.error : cs.onSurfaceVariant)),
+              const Spacer(),
+              if (!_editing)
+                TextButton(onPressed: _sending ? null : _saveDraft, child: Text(_draftId == null ? s('saveDraft') : s('updateDraft'))),
+              const SizedBox(width: 6),
+              Opacity(
+                opacity: canSend ? 1 : .5,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(gradient: ex.gradient, borderRadius: BorderRadius.circular(99)),
+                  child: FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: Colors.transparent,
+                      disabledBackgroundColor: Colors.transparent,
+                      foregroundColor: Colors.white,
+                      disabledForegroundColor: Colors.white,
+                      shadowColor: Colors.transparent,
+                      padding: const EdgeInsets.symmetric(horizontal: 22),
+                    ),
+                    onPressed: canSend ? _send : null,
+                    child: _sending
+                        ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                        : Text(_editing ? s('editPost') : (r == null ? s('post') : s('reply'))),
                   ),
-                  trailing: IconButton(icon: const Icon(Icons.close), onPressed: () => setState(() => _files.remove(a))),
                 ),
               ),
-          ],
-          const SizedBox(height: 8),
-          Row(children: [
-            IconButton(tooltip: s('addMedia'), onPressed: _files.length >= 4 ? null : _pick, icon: const Icon(Icons.add_photo_alternate_outlined)),
-            IconButton(
-              tooltip: s('cw'),
-              isSelected: _useCw,
-              onPressed: () => setState(() => _useCw = !_useCw),
-              icon: const Icon(Icons.warning_amber_outlined),
-            ),
-            PopupMenuButton<String>(
-              tooltip: s('visibility'),
-              initialValue: _vis,
-              onSelected: (v) => setState(() => _vis = v),
-              itemBuilder: (_) => [
-                for (final v in const ['public', 'followers', 'direct'])
-                  PopupMenuItem(value: v, child: ListTile(leading: Icon(_visIcon(v)), title: Text(s('vis_$v')))),
-              ],
-              child: Padding(padding: const EdgeInsets.all(8), child: Icon(_visIcon(_vis))),
-            ),
-            const Spacer(),
-            Text(left < 0 ? s.f('tooLong', {'n': _limit}) : '$left', style: TextStyle(color: left < 0 ? cs.error : cs.onSurfaceVariant)),
-          ]),
+            ]),
+          ),
         ]),
+      ),
+    );
+
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        if (await _confirmClose() && context.mounted) Navigator.pop(context);
+      },
+      child: Scaffold(
+        backgroundColor: cs.surfaceContainerLowest,
+        appBar: AppBar(
+          backgroundColor: cs.surfaceContainerLowest,
+          leading: IconButton(
+            tooltip: s('closeComposer'),
+            icon: const Icon(Symbols.close),
+            onPressed: () async {
+              if (await _confirmClose() && context.mounted) Navigator.pop(context);
+            },
+          ),
+          title: Text(_editing
+              ? s('editPost')
+              : widget.quote != null
+                  ? s('quotePost')
+                  : r == null
+                      ? s('compose')
+                      : s.f('replyTo', {'name': r.account.name})),
+        ),
+        body: Column(children: [Expanded(child: ContentWidth(child: body)), toolbar]),
       ),
     );
   }
 
-  IconData _visIcon(String v) => switch (v) {
-        'followers' => Icons.lock_outline,
-        'direct' => Icons.mail_outline,
-        _ => Icons.public,
-      };
+  Widget _mediaTile(_Attachment a, ColorScheme cs, S s) => SizedBox(
+        width: 104,
+        height: 104,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(12),
+          child: Stack(fit: StackFit.expand, children: [
+            a.isVideo
+                ? ColoredBox(color: cs.surfaceContainerHigh, child: Icon(Symbols.movie, color: cs.onSurfaceVariant, size: 36))
+                : Image.file(File(a.path), fit: BoxFit.cover, errorBuilder: (_, _, _) => ColoredBox(color: cs.surfaceContainerHigh)),
+            if (a.uploading) const ColoredBox(color: Color(0x66000000), child: Center(child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))),
+            if (a.error != null)
+              ColoredBox(
+                color: const Color(0x99000000),
+                child: IconButton(onPressed: () => _upload(a), icon: const Icon(Symbols.refresh, color: Colors.white), tooltip: s('retry')),
+              ),
+            PositionedDirectional(
+              top: 4,
+              end: 4,
+              child: _round(Symbols.close, () => setState(() => _files.remove(a)), s('delete')),
+            ),
+            if (!a.isVideo)
+              PositionedDirectional(
+                bottom: 4,
+                start: 4,
+                child: GestureDetector(
+                  onTap: () => _editAlt(a),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    decoration: BoxDecoration(color: a.alt.isEmpty ? const Color(0xAA000000) : cs.primary, borderRadius: BorderRadius.circular(6)),
+                    child: const Text('ALT', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800)),
+                  ),
+                ),
+              ),
+          ]),
+        ),
+      );
+
+  Widget _round(IconData icon, VoidCallback onTap, String tip) => Tooltip(
+        message: tip,
+        child: GestureDetector(
+          onTap: onTap,
+          child: Container(
+            width: 26,
+            height: 26,
+            decoration: const BoxDecoration(color: Color(0xAA000000), shape: BoxShape.circle),
+            child: Icon(icon, size: 16, color: Colors.white),
+          ),
+        ),
+      );
+
+  Widget _pollEditor(ColorScheme cs, S s) {
+    final opts = _poll!;
+    return Container(
+      margin: const EdgeInsets.only(top: 12),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(border: Border.all(color: cs.outlineVariant), borderRadius: BorderRadius.circular(12)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        for (var i = 0; i < opts.length; i++)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Row(children: [
+              Expanded(
+                child: TextField(
+                  controller: opts[i],
+                  maxLength: 100,
+                  onChanged: (_) => setState(() {}),
+                  decoration: InputDecoration(hintText: s.f('pollOption', {'n': i + 1}), counterText: '', isDense: true),
+                ),
+              ),
+              if (opts.length > 2)
+                IconButton(
+                  onPressed: () => setState(() => opts.removeAt(i).dispose()),
+                  icon: const Icon(Symbols.close, size: 18),
+                  visualDensity: VisualDensity.compact,
+                ),
+            ]),
+          ),
+        if (opts.length < _limits.pollOptions)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton.icon(
+              onPressed: () => setState(() => opts.add(TextEditingController())),
+              icon: const Icon(Symbols.add, size: 18),
+              label: Text(s('addOption')),
+            ),
+          ),
+        Row(children: [
+          Text('${s('duration')}: ', style: TextStyle(color: cs.onSurfaceVariant)),
+          DropdownButton<Duration>(
+            value: _pollDuration,
+            underline: const SizedBox(),
+            onChanged: (v) => setState(() => _pollDuration = v ?? _pollDuration),
+            items: [for (final d in _pollDurations) DropdownMenuItem(value: d, child: Text(_durLabel(s, d)))],
+          ),
+          const Spacer(),
+          Text(s('multipleChoice')),
+          Checkbox(value: _pollMultiple, onChanged: (v) => setState(() => _pollMultiple = v ?? false)),
+        ]),
+      ]),
+    );
+  }
+
+  Widget _infoRow(IconData icon, String text, VoidCallback onClear, ColorScheme cs) => Padding(
+        padding: const EdgeInsets.only(top: 10),
+        child: Row(children: [
+          Icon(icon, size: 18, color: cs.primary),
+          const SizedBox(width: 8),
+          Expanded(child: Text(text, style: TextStyle(color: cs.primary, fontWeight: FontWeight.w600))),
+          IconButton(onPressed: onClear, icon: const Icon(Symbols.close, size: 18), visualDensity: VisualDensity.compact),
+        ]),
+      );
+
+  static String _fmt(BuildContext context, DateTime t) {
+    final l = MaterialLocalizations.of(context);
+    return '${l.formatMediumDate(t)} ${l.formatTimeOfDay(TimeOfDay.fromDateTime(t))}';
+  }
+}
+
+/// Common emojis, then the server's own (inserted as :shortcode:).
+class _EmojiPicker extends StatefulWidget {
+  const _EmojiPicker();
+  @override
+  State<_EmojiPicker> createState() => _EmojiPickerState();
+}
+
+class _EmojiPickerState extends State<_EmojiPicker> {
+  static const _common = [
+    '😀', '😃', '😄', '😁', '😆', '😅', '😂', '🤣', '😊', '😇', '🙂', '😉', '😍', '🥰', '😘', '😋', '😜', '🤪', '🤗', '🤔', //
+    '🤭', '🤫', '😐', '😏', '😒', '🙄', '😬', '😌', '😔', '😴', '😷', '🤒', '🥵', '🥶', '😎', '🤓', '🧐', '😕', '😟', '😮', //
+    '😲', '😳', '🥺', '😢', '😭', '😱', '😖', '😣', '😞', '😩', '😫', '😤', '😡', '🤬', '💀', '🤡', '👻', '👽', '🤖', '💩', //
+    '👍', '👎', '👏', '🙌', '👐', '🤝', '🙏', '✌️', '🤞', '👌', '🤌', '👋', '💪', '👀', '🫶', '❤️', '🧡', '💛', '💚', '💙', //
+    '💜', '🖤', '🤍', '💔', '❣️', '💯', '✨', '🔥', '⭐', '🌟', '🎉', '🎊', '🎁', '🌹', '🌸', '🌙', '☀️', '🌍', '☕', '🍵', //
+    '📌', '📷', '🎵', '📚', '💡', '✅', '❌', '⚠️', '❓', '❗', //
+  ];
+
+  Future<List<(String, String)>>? _custom;
+
+  @override
+  void initState() {
+    super.initState();
+    _custom = context.read<AppState>().api.customEmojis().catchError((_) => <(String, String)>[]);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = S.of(context);
+    return FutureBuilder<List<(String, String)>>(
+      future: _custom,
+      builder: (c, snap) {
+        final custom = snap.data ?? const [];
+        Widget grid(List<Widget> items) => GridView.extent(
+              maxCrossAxisExtent: 48,
+              padding: const EdgeInsets.all(8),
+              children: items,
+            );
+        final common = grid([
+          for (final e in _common)
+            InkWell(
+              borderRadius: BorderRadius.circular(8),
+              onTap: () => Navigator.pop(context, e),
+              child: Center(child: Text(e, style: const TextStyle(fontSize: 26))),
+            ),
+        ]);
+        if (custom.isEmpty) return Column(children: [Text(s('insertEmoji'), style: Theme.of(context).textTheme.titleMedium), Expanded(child: common)]);
+        return DefaultTabController(
+          length: 2,
+          child: Column(children: [
+            TabBar(tabs: [Tab(text: s('emojiCommon')), Tab(text: s('emojiCustom'))]),
+            Expanded(
+              child: TabBarView(children: [
+                common,
+                grid([
+                  for (final (code, url) in custom)
+                    Tooltip(
+                      message: ':$code:',
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(8),
+                        onTap: () => Navigator.pop(context, ':$code: '),
+                        child: Padding(padding: const EdgeInsets.all(6), child: NetImage(url, fit: BoxFit.contain)),
+                      ),
+                    ),
+                ]),
+              ]),
+            ),
+          ]),
+        );
+      },
+    );
+  }
 }

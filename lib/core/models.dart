@@ -583,6 +583,42 @@ class ServerInfo {
 }
 
 /// One page of results plus the cursor for the next one (from the Link header).
+/// The account tier's posting limits (`limits` in /api/v1/auth/me).
+class ComposeLimits {
+  final int chars, media, pollOptions;
+  final bool schedule, expiry;
+
+  /// "none", "basic" or "full": whether the MD toggle shows.
+  final String markdown;
+  final Duration expiryMin, expiryMax;
+
+  const ComposeLimits({
+    this.chars = 5000,
+    this.media = 4,
+    this.pollOptions = 4,
+    this.schedule = false,
+    this.expiry = false,
+    this.markdown = 'basic',
+    this.expiryMin = const Duration(minutes: 5),
+    this.expiryMax = const Duration(days: 365),
+  });
+
+  factory ComposeLimits.fromJson(Map<String, dynamic> j) {
+    final l = j['limits'] is Map ? (j['limits'] as Map).cast<String, dynamic>() : const <String, dynamic>{};
+    final b = j['post_expiry_bounds'] is Map ? j['post_expiry_bounds'] as Map : const {};
+    return ComposeLimits(
+      chars: l['char_limit'] == null ? 5000 : _i(l['char_limit']),
+      media: l['media_per_post'] == null ? 4 : _i(l['media_per_post']),
+      pollOptions: l['poll_options'] == null ? 4 : _i(l['poll_options']),
+      schedule: _b(l['scheduled_posts']),
+      expiry: _b(l['post_expiry']),
+      markdown: _s(l['markdown']) ?? 'basic',
+      expiryMin: Duration(seconds: b['min'] == null ? 300 : _i(b['min'])),
+      expiryMax: Duration(seconds: b['max'] == null ? 365 * 86400 : _i(b['max'])),
+    );
+  }
+}
+
 class ResultPage<T> {
   final List<T> items;
   final String? nextMaxId;
