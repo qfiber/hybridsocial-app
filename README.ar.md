@@ -85,6 +85,11 @@ flutter build linux --release    # حاسوب لينكس
 افتح طلب دمج (Pull Request) يضيف خادمك إلى [`servers.json`](servers.json)، أو افتح Issue بعنوانه.
 لا يُدرج إلا الخادم الذي يوافق مديره. وحين يوجد دليل الخوادم الاختياري للمشروع سيقرأ التطبيق منه.
 
+## المساهمون
+
+- [qfiber](https://github.com/qfiber)
+- [SalehGNUTUX](https://github.com/SalehGNUTUX)
+
 ## الرخصة
 
 [AGPL-3.0](LICENSE)، مثل المنصة.

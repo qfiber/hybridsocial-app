@@ -93,6 +93,11 @@ Open a pull request adding your server to [`servers.json`](servers.json), or an 
 address. Only servers whose admins agree are listed. When the project's opt-in server directory
 exists, the app will read it instead.
 
+## Contributors
+
+- [qfiber](https://github.com/qfiber)
+- [SalehGNUTUX](https://github.com/SalehGNUTUX)
+
 ## License
 
 [AGPL-3.0](LICENSE), like the platform.
