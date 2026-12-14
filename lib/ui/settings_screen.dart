@@ -10,7 +10,7 @@ import 'timeline.dart';
 import 'welcome_screen.dart';
 import 'widgets.dart';
 
-const appVersion = '0.1.0-alpha.3';
+const appVersion = '0.1.0-alpha.4';
 const repoUrl = 'https://github.com/qfiber/hybridsocial-app';
 
 /// Settings home: a grid of coloured tiles, each opening its own page.

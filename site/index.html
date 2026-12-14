@@ -9,6 +9,10 @@
 <meta property="og:description" content="Android, iOS and desktop. Real notifications. Your server's own look.">
 <meta property="og:image" content="assets/icon.png">
 <link rel="icon" href="assets/favicon.png">
+<!-- Font Awesome Free 7.3.1, served from this site (no third-party requests). -->
+<link rel="stylesheet" href="assets/fontawesome/css/fontawesome.min.css">
+<link rel="stylesheet" href="assets/fontawesome/css/solid.min.css">
+<link rel="stylesheet" href="assets/fontawesome/css/brands.min.css">
 <style>
 :root{
   --p:#6c3edd; --p2:#7183da; --teal:#134e4a; --bg:#ffffff; --wash:#f4f1fd; --surface:#f8fafc;
@@ -43,7 +47,7 @@ h1 span{background:linear-gradient(135deg,var(--p),var(--p2));-webkit-background
 .phone{margin:0 auto;width:270px;height:540px;border-radius:40px;background:#111;padding:12px;box-shadow:0 30px 60px -20px rgba(60,30,140,.45)}
 .screen{height:100%;border-radius:30px;overflow:hidden;background:var(--bg);display:flex;flex-direction:column;transition:background .4s}
 .bar{height:54px;display:flex;align-items:center;gap:8px;padding:0 14px;color:#fff;font-weight:700;font-size:.9rem;transition:background .4s}
-.bar i{width:22px;height:22px;border-radius:7px;background:rgba(255,255,255,.85);display:inline-block}
+.bar .dot{width:22px;height:22px;border-radius:7px;background:rgba(255,255,255,.85);display:inline-block}
 .feed{flex:1;padding:10px;display:flex;flex-direction:column;gap:9px}
 .post{border:1px solid var(--border);border-radius:14px;padding:10px;background:var(--surface)}
 .post .h{display:flex;gap:8px;align-items:center}
@@ -69,7 +73,19 @@ h2{font-size:clamp(1.5rem,3vw,2.1rem);margin:0 0 8px}
 .step p,.card p{margin:0;color:var(--muted)}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:16px}
 .card{border:1px solid var(--border);border-radius:var(--r);padding:20px;background:var(--surface)}
-.card .ic{font-size:1.6rem}
+.card .ic{display:grid;place-items:center;width:46px;height:46px;border-radius:14px;margin-bottom:12px;font-size:1.25rem;color:var(--p);background:color-mix(in srgb,var(--p) 13%,transparent)}
+.dl .ic{width:54px;height:54px;font-size:1.6rem}
+.dl h3{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.dl h3 code{white-space:nowrap}
+.dl h3 .fa-android{color:#3ddc84}
+.sha{direction:ltr;text-align:right}html[lang=en] .sha{text-align:left}
+.sha .fa-fingerprint{color:var(--muted);margin-inline-end:4px}
+.warn .fa-triangle-exclamation{color:#d97706;margin-inline-end:6px}
+td .fa-brands{width:1.4em;text-align:center;margin-inline-end:6px;color:var(--muted)}
+td .fa-solid{margin-inline-end:6px}
+summary .fa-circle-question{color:var(--p);margin-inline-end:8px}
+footer .fa-solid,footer .fa-brands{margin-inline-end:5px}
+.lang .fa-language{margin-inline-end:6px}
 table{width:100%;border-collapse:collapse;background:var(--bg);border-radius:var(--r);overflow:hidden;border:1px solid var(--border)}
 th,td{padding:12px 16px;text-align:start;border-bottom:1px solid var(--border);vertical-align:top}
 th{background:var(--surface)}
@@ -101,7 +117,7 @@ html[lang=en] [data-en]{display:revert}
       <a href="#download"><span data-ar>التنزيل</span><span data-en>Download</span></a>
       <a href="#platforms"><span data-ar>المنصات</span><span data-en>Platforms</span></a>
       <a href="#faq"><span data-ar>أسئلة</span><span data-en>FAQ</span></a>
-      <button class="lang" id="lang" type="button">English</button>
+      <button class="lang" id="lang" type="button"><i class="fa-solid fa-language" aria-hidden="true"></i><span id="langLabel">English</span></button>
     </nav>
   </div>
 </header>
@@ -115,17 +131,17 @@ html[lang=en] [data-en]{display:revert}
       <h1 data-en>The official <span>HybridSocial</span> app</h1>
       <p class="lead" data-ar>منصة تواصل اجتماعي لامركزية، في تطبيق واحد لأندرويد وآيفون والحاسوب. اختر خادمك، سجّل الدخول، ويرتدي التطبيق ألوان خادمك وشعاره، مع تنبيهات حقيقية تصلك فوراً.</p>
       <p class="lead" data-en>A decentralized social platform in one app for Android, iOS and desktop. Pick your server, sign in, and the app wears your server's colours and logo — with real notifications that arrive instantly.</p>
-      <p class="warn" data-ar>⚠️ الحزم المتاحة حالياً <b>اختبارية وغير مستقرة</b>: للتجربة فقط، وقد تحتوي أخطاء أو تتغيّر بياناتها.</p>
-      <p class="warn" data-en>⚠️ The packages available now are <b>test builds and not stable</b>: for trying out only; they may have bugs or change.</p>
+      <p class="warn" data-ar><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>الحزم المتاحة حالياً <b>اختبارية وغير مستقرة</b>: للتجربة فقط، وقد تحتوي أخطاء أو تتغيّر بياناتها.</p>
+      <p class="warn" data-en><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>The packages available now are <b>test builds and not stable</b>: for trying out only; they may have bugs or change.</p>
       <div class="btns">
-        <a class="btn primary" href="#download"><span data-ar>⬇ تنزيل نسخة اختبارية</span><span data-en>⬇ Download test build</span></a>
-        <a class="btn" href="https://github.com/qfiber/hybridsocial-app"><span data-ar>الشيفرة المصدرية</span><span data-en>Source code</span></a>
+        <a class="btn primary" href="#download"><i class="fa-solid fa-download" aria-hidden="true"></i><span data-ar>تنزيل نسخة اختبارية</span><span data-en>Download test build</span></a>
+        <a class="btn" href="https://github.com/qfiber/hybridsocial-app"><i class="fa-brands fa-github" aria-hidden="true"></i><span data-ar>الشيفرة المصدرية</span><span data-en>Source code</span></a>
       </div>
     </div>
     <div>
       <div class="phone" aria-hidden="true">
         <div class="screen">
-          <div class="bar" id="mbar"><i></i><span id="mname">bassam.social</span></div>
+          <div class="bar" id="mbar"><span class="dot"></span><span id="mname">bassam.social</span></div>
           <div class="feed">
             <div class="post"><div class="h"><span class="av"></span><div style="flex:1"><div class="ln" style="width:50%;margin:0"></div></div></div><div class="ln"></div><div class="ln" style="width:80%"></div><div class="acts"><b></b><b></b><b></b></div></div>
             <div class="post"><div class="h"><span class="av"></span><div style="flex:1"><div class="ln" style="width:35%;margin:0"></div></div></div><div class="ln"></div><div class="ln" style="width:65%"></div><div class="ln" style="width:90%"></div><div class="acts"><b></b><b></b><b></b></div></div>
@@ -172,16 +188,19 @@ html[lang=en] [data-en]{display:revert}
 <section id="features">
   <div class="wrap">
     <h2><span data-ar>الميزات</span><span data-en>Features</span></h2>
-    <p class="sub"><span data-ar>ما في نسخة 0.1 ألفا.</span><span data-en>What's in 0.1 alpha.</span></p>
+    <p class="sub"><span data-ar>ما في نسخة 0.1 ألفا 4.</span><span data-en>What's in 0.1 alpha 4.</span></p>
     <div class="grid">
-      <div class="card"><div class="ic">🔔</div><h3><span data-ar>تنبيهات حقيقية</span><span data-en>Real notifications</span></h3><p data-ar>فورية عبر UnifiedPush دون خدمات Google، أو فحص دوري كل 15 دقيقة.</p><p data-en>Instant through UnifiedPush without Google services, or a check every 15 minutes.</p></div>
-      <div class="card"><div class="ic">🎨</div><h3><span data-ar>هوية الخادم</span><span data-en>Server branding</span></h3><p data-ar>شعار الخادم وألوانه وخطوطه وأيقوناته ووضعه الداكن — بشكل موقعه نفسه.</p><p data-en>The server's logo, colours, fonts, icons and dark mode — laid out like its website.</p></div>
-      <div class="card"><div class="ic">👥</div><h3><span data-ar>عدة حسابات</span><span data-en>Multiple accounts</span></h3><p data-ar>حسابات على خوادم مختلفة، وتبديل بلمسة؛ الرموز محفوظة في خزنة النظام.</p><p data-en>Accounts on different servers, one tap to switch; tokens kept in the system keychain.</p></div>
-      <div class="card"><div class="ic">😍</div><h3><span data-ar>سبعة تفاعلات</span><span data-en>Seven reactions</span></h3><p data-ar>👍 ❤️ 🤯 🥰 😡 😢 😂 — مع الرد وإعادة النشر والحفظ.</p><p data-en>👍 ❤️ 🤯 🥰 😡 😢 😂 — plus reply, boost and bookmark.</p></div>
-      <div class="card"><div class="ic">📰</div><h3><span data-ar>الخطوط الزمنية</span><span data-en>Timelines</span></h3><p data-ar>الأحدث، لك، الأبرز، المحلي، العالمي، الرائج، الوسوم، المحادثات والملفات الشخصية.</p><p data-en>Latest, For You, Top, Local, Global, Trending, hashtags, threads and profiles.</p></div>
-      <div class="card"><div class="ic">✍️</div><h3><span data-ar>الكتابة</span><span data-en>Compose</span></h3><p data-ar>حتى أربع وسائط مع وصفها، تحذير المحتوى، واختيار من يرى المنشور.</p><p data-en>Up to four media with descriptions, content warnings, and who can see it.</p></div>
-      <div class="card"><div class="ic">🌍</div><h3><span data-ar>عربي وإنجليزي</span><span data-en>Arabic & English</span></h3><p data-ar>واجهة كاملة من اليمين لليسار، وتتبع لغة جهازك.</p><p data-en>Full right-to-left interface, following your device language.</p></div>
-      <div class="card"><div class="ic">🔓</div><h3><span data-ar>حر ومفتوح</span><span data-en>Free and open</span></h3><p data-ar>رخصة AGPL-3.0 مثل المنصة، ولا متتبعات.</p><p data-en>AGPL-3.0 like the platform, and no trackers.</p></div>
+      <div class="card"><div class="ic"><i class="fa-solid fa-bell" aria-hidden="true"></i></div><h3><span data-ar>تنبيهات حقيقية</span><span data-en>Real notifications</span></h3><p data-ar>فورية عبر UnifiedPush دون خدمات Google، أو فحص دوري كل 15 دقيقة. وتبويبات للإشارات والردود والمتابعات والتفاعلات.</p><p data-en>Instant through UnifiedPush without Google services, or a check every 15 minutes. Tabs for mentions, replies, follows and reactions.</p></div>
+      <div class="card"><div class="ic"><i class="fa-solid fa-palette" aria-hidden="true"></i></div><h3><span data-ar>هوية الخادم</span><span data-en>Server branding</span></h3><p data-ar>شعار الخادم وألوانه وخطوطه وأيقوناته ووضعه الداكن — بشكل موقعه نفسه.</p><p data-en>The server's logo, colours, fonts, icons and dark mode — laid out like its website.</p></div>
+      <div class="card"><div class="ic"><i class="fa-solid fa-face-grin-hearts" aria-hidden="true"></i></div><h3><span data-ar>سبعة تفاعلات</span><span data-en>Seven reactions</span></h3><p data-ar>👍 ❤️ 🤯 🥰 😡 😢 😂 — اضغط مطوّلًا على الإعجاب واسحب إلى ما تريد، وانظر من تفاعل.</p><p data-en>👍 ❤️ 🤯 🥰 😡 😢 😂 — long-press like and slide to one, and see who reacted.</p></div>
+      <div class="card"><div class="ic"><i class="fa-solid fa-comments" aria-hidden="true"></i></div><h3><span data-ar>التعليقات والمنشورات</span><span data-en>Comments and posts</span></h3><p data-ar>لوحة تعليقات للرد السريع، وقائمة المنشور كاملة: ترجمة، تعديل وسجل التعديلات، تثبيت، كتم، حظر وإبلاغ.</p><p data-en>A comments sheet for quick replies, and the full post menu: translate, edit and edit history, pin, mute, block and report.</p></div>
+      <div class="card"><div class="ic"><i class="fa-solid fa-square-poll-vertical" aria-hidden="true"></i></div><h3><span data-ar>الاستطلاعات</span><span data-en>Polls</span></h3><p data-ar>أنشئ استطلاعًا وصوّت مع مهلة للتراجع، وشاهد النتائج ومن صوّت.</p><p data-en>Create polls and vote with a moment to undo; see the results and who voted.</p></div>
+      <div class="card"><div class="ic"><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i></div><h3><span data-ar>الكتابة</span><span data-en>Compose</span></h3><p data-ar>وسائط مع وصفها، اقتراح @ و#، جدولة النشر، حذف تلقائي، رموز الخادم التعبيرية، ومسودات.</p><p data-en>Media with descriptions, @ and # suggestions, scheduled posts, self-deleting posts, the server's emoji, and drafts.</p></div>
+      <div class="card"><div class="ic"><i class="fa-solid fa-newspaper" aria-hidden="true"></i></div><h3><span data-ar>الخطوط الزمنية</span><span data-en>Timelines</span></h3><p data-ar>الأحدث، لك، الأبرز، المحلي، العالمي، الرائج، الوسوم والمحادثات — والشريط السفلي يبقى معك.</p><p data-en>Latest, For You, Top, Local, Global, Trending, hashtags and threads — with the bottom bar always at hand.</p></div>
+      <div class="card"><div class="ic"><i class="fa-solid fa-user" aria-hidden="true"></i></div><h3><span data-ar>الملف الشخصي</span><span data-en>Profiles</span></h3><p data-ar>بتصميم الموقع، مع تبويبات المنشورات والردود وإعادات النشر والوسائط.</p><p data-en>Laid out like the website, with Posts, Replies, Boosts and Media tabs.</p></div>
+      <div class="card"><div class="ic"><i class="fa-solid fa-users" aria-hidden="true"></i></div><h3><span data-ar>عدة حسابات</span><span data-en>Multiple accounts</span></h3><p data-ar>حسابات على خوادم مختلفة، وتبديل بلمسة؛ الرموز محفوظة في خزنة النظام.</p><p data-en>Accounts on different servers, one tap to switch; tokens kept in the system keychain.</p></div>
+      <div class="card"><div class="ic"><i class="fa-solid fa-language" aria-hidden="true"></i></div><h3><span data-ar>عربي وإنجليزي</span><span data-en>Arabic & English</span></h3><p data-ar>واجهة كاملة من اليمين لليسار، وتتبع لغة جهازك.</p><p data-en>Full right-to-left interface, following your device language.</p></div>
+      <div class="card"><div class="ic"><i class="fa-solid fa-lock-open" aria-hidden="true"></i></div><h3><span data-ar>حر ومفتوح</span><span data-en>Free and open</span></h3><p data-ar>رخصة AGPL-3.0 مثل المنصة، ولا متتبعات.</p><p data-en>AGPL-3.0 like the platform, and no trackers.</p></div>
     </div>
   </div>
 </section>
@@ -189,27 +208,30 @@ html[lang=en] [data-en]{display:revert}
 <section id="download">
   <div class="wrap">
     <h2><span data-ar>التنزيل</span><span data-en>Download</span></h2>
-    <p class="sub"><span data-ar>الإصدار 0.1.0-alpha.3 · 2026-12-14</span><span data-en>Version 0.1.0-alpha.3 · 2026-12-14</span></p>
-    <p class="warn" data-ar>⚠️ <b>نسخة اختبارية غير مستقرة.</b> للتجربة فقط: قد تحتوي أخطاء، وقد تتغيّر أو تتوقف. موقّعة بمفتاح اختبار، فالنسخة المستقرة الرسمية لاحقاً قد تتطلب إزالة هذه النسخة أولاً.</p>
-    <p class="warn" data-en>⚠️ <b>Unstable test build.</b> For trying out only: it may have bugs, change or stop working. Signed with a test key, so the later official stable version may require uninstalling this one first.</p>
+    <p class="sub"><span data-ar>الإصدار <bdi dir="ltr">0.1.0-alpha.4</bdi> · <bdi dir="ltr">2026-12-14</bdi></span><span data-en>Version 0.1.0-alpha.4 · 2026-12-14</span></p>
+    <p class="warn" data-ar><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i><b>نسخة اختبارية غير مستقرة.</b> للتجربة فقط: قد تحتوي أخطاء، وقد تتغيّر أو تتوقف. موقّعة بمفتاح اختبار، فالنسخة المستقرة الرسمية لاحقاً قد تتطلب إزالة هذه النسخة أولاً.</p>
+    <p class="warn" data-en><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i><b>Unstable test build.</b> For trying out only: it may have bugs, change or stop working. Signed with a test key, so the later official stable version may require uninstalling this one first.</p>
     <div class="grid" style="margin-top:24px">
       <div class="card dl rec">
-        <h3>Android · <code>arm64-v8a</code></h3>
+        <div class="ic"><i class="fa-solid fa-mobile-screen-button" aria-hidden="true"></i></div>
+        <h3><i class="fa-brands fa-android" aria-hidden="true"></i>Android · <code>arm64-v8a</code></h3>
         <p data-ar>لمعظم الهواتف الحديثة (اختر هذه إن لم تكن متأكداً).</p><p data-en>For most modern phones (pick this one if unsure).</p>
-        <a class="btn primary" href="https://github.com/qfiber/hybridsocial-app/releases/download/v0.1.0-alpha.3/HybridSocial-0.1.0-alpha.3-arm64-v8a.apk">⬇ APK</a>
-        <p class="sha">SHA-256: <code>bc330be88a2e7bbb80de7f1d73c989b099a8d9d5ec95cc9ff52b253070d2b0a1</code></p>
+        <a class="btn primary" href="https://github.com/qfiber/hybridsocial-app/releases/download/v0.1.0-alpha.4/HybridSocial-0.1.0-alpha.4-arm64-v8a.apk"><i class="fa-solid fa-download" aria-hidden="true"></i>APK</a>
+        <p class="sha"><i class="fa-solid fa-fingerprint" aria-hidden="true"></i>SHA-256: <code>c02d9ba2e81366b87f96ccc5cc1b781ae2ec2068c50abf6186f8c0ec6f960ab4</code></p>
       </div>
       <div class="card dl">
-        <h3>Android · <code>armeabi-v7a</code></h3>
+        <div class="ic"><i class="fa-solid fa-mobile-retro" aria-hidden="true"></i></div>
+        <h3><i class="fa-brands fa-android" aria-hidden="true"></i>Android · <code>armeabi-v7a</code></h3>
         <p data-ar>للهواتف القديمة (32 بت).</p><p data-en>For older phones (32-bit).</p>
-        <a class="btn" href="https://github.com/qfiber/hybridsocial-app/releases/download/v0.1.0-alpha.3/HybridSocial-0.1.0-alpha.3-armeabi-v7a.apk">⬇ APK</a>
-        <p class="sha">SHA-256: <code>4580592a949671d3fde72c4e19160597202d64b7ebd7532b40a44ffbf05f7c70</code></p>
+        <a class="btn" href="https://github.com/qfiber/hybridsocial-app/releases/download/v0.1.0-alpha.4/HybridSocial-0.1.0-alpha.4-armeabi-v7a.apk"><i class="fa-solid fa-download" aria-hidden="true"></i>APK</a>
+        <p class="sha"><i class="fa-solid fa-fingerprint" aria-hidden="true"></i>SHA-256: <code>408aaa992cbed03fb4762772f7649a538566874fb29e261e5240c14b7650a62d</code></p>
       </div>
       <div class="card dl">
-        <h3>Android · <code>x86_64</code></h3>
+        <div class="ic"><i class="fa-solid fa-laptop" aria-hidden="true"></i></div>
+        <h3><i class="fa-brands fa-android" aria-hidden="true"></i>Android · <code>x86_64</code></h3>
         <p data-ar>للمحاكيات وأجهزة Chromebook.</p><p data-en>For emulators and Chromebooks.</p>
-        <a class="btn" href="https://github.com/qfiber/hybridsocial-app/releases/download/v0.1.0-alpha.3/HybridSocial-0.1.0-alpha.3-x86_64.apk">⬇ APK</a>
-        <p class="sha">SHA-256: <code>73805aed302a2b904755a286518876d18cd942e274f6e5442d03c05a90d91a5d</code></p>
+        <a class="btn" href="https://github.com/qfiber/hybridsocial-app/releases/download/v0.1.0-alpha.4/HybridSocial-0.1.0-alpha.4-x86_64.apk"><i class="fa-solid fa-download" aria-hidden="true"></i>APK</a>
+        <p class="sha"><i class="fa-solid fa-fingerprint" aria-hidden="true"></i>SHA-256: <code>3593455b9491cc5c02aed516e89c2c09103475d5774c6090a7843637a2f0257d</code></p>
       </div>
     </div>
     <p class="sub" style="margin-top:20px"><span data-ar>للتنبيهات الفورية ثبّت <a href="https://ntfy.sh">ntfy</a> (موزّع UnifiedPush). كل الإصدارات وملف SHA256SUMS في <a href="https://github.com/qfiber/hybridsocial-app/releases">صفحة الإصدارات</a>.</span><span data-en>For instant notifications install <a href="https://ntfy.sh">ntfy</a> (a UnifiedPush distributor). All versions and the SHA256SUMS file are on the <a href="https://github.com/qfiber/hybridsocial-app/releases">releases page</a>.</span></p>
@@ -222,10 +244,10 @@ html[lang=en] [data-en]{display:revert}
     <p class="sub"><span data-ar>شيفرة Flutter واحدة لكل الأجهزة.</span><span data-en>One Flutter codebase for every device.</span></p>
     <table>
       <tr><th><span data-ar>المنصة</span><span data-en>Platform</span></th><th><span data-ar>الحالة</span><span data-en>Status</span></th><th><span data-ar>التنبيهات</span><span data-en>Notifications</span></th></tr>
-      <tr><td>Android</td><td class="wait"><span data-ar>نسخة اختبارية غير مستقرة (APK)</span><span data-en>Unstable test build (APK)</span></td><td><span data-ar>UnifiedPush فوري، أو فحص كل 15 د</span><span data-en>UnifiedPush instant, or check every 15 min</span></td></tr>
-      <tr><td>GNU/Linux</td><td class="wait"><span data-ar>نسخة اختبارية قريباً</span><span data-en>Test build soon</span></td><td><span data-ar>أثناء التشغيل، كل دقيقتين</span><span data-en>While running, every 2 min</span></td></tr>
-      <tr><td>Windows</td><td class="wait"><span data-ar>قريباً</span><span data-en>Coming soon</span></td><td><span data-ar>أثناء التشغيل</span><span data-en>While running</span></td></tr>
-      <tr><td>iOS · macOS</td><td class="wait"><span data-ar>قيد التحضير</span><span data-en>In preparation</span></td><td><span data-ar>تحتاج APNs (لاحقاً)</span><span data-en>Needs APNs (later)</span></td></tr>
+      <tr><td><i class="fa-brands fa-android" aria-hidden="true"></i>Android</td><td class="wait"><i class="fa-solid fa-flask" aria-hidden="true"></i><span data-ar>نسخة اختبارية غير مستقرة (APK)</span><span data-en>Unstable test build (APK)</span></td><td><span data-ar>UnifiedPush فوري، أو فحص كل 15 د</span><span data-en>UnifiedPush instant, or check every 15 min</span></td></tr>
+      <tr><td><i class="fa-brands fa-linux" aria-hidden="true"></i>GNU/Linux</td><td class="wait"><i class="fa-solid fa-hourglass-half" aria-hidden="true"></i><span data-ar>نسخة اختبارية قريباً</span><span data-en>Test build soon</span></td><td><span data-ar>أثناء التشغيل، كل دقيقتين</span><span data-en>While running, every 2 min</span></td></tr>
+      <tr><td><i class="fa-brands fa-windows" aria-hidden="true"></i>Windows</td><td class="wait"><i class="fa-solid fa-hourglass-half" aria-hidden="true"></i><span data-ar>قريباً</span><span data-en>Coming soon</span></td><td><span data-ar>أثناء التشغيل</span><span data-en>While running</span></td></tr>
+      <tr><td><i class="fa-brands fa-apple" aria-hidden="true"></i>iOS · macOS</td><td class="wait"><i class="fa-solid fa-hourglass-half" aria-hidden="true"></i><span data-ar>قيد التحضير</span><span data-en>In preparation</span></td><td><span data-ar>تحتاج APNs (لاحقاً)</span><span data-en>Needs APNs (later)</span></td></tr>
     </table>
   </div>
 </section>
@@ -233,16 +255,16 @@ html[lang=en] [data-en]{display:revert}
 <section id="faq">
   <div class="wrap">
     <h2><span data-ar>أسئلة شائعة</span><span data-en>FAQ</span></h2>
-    <details><summary><span data-ar>ما هو UnifiedPush ولماذا أحتاجه؟</span><span data-en>What is UnifiedPush and why would I need it?</span></summary>
+    <details><summary><i class="fa-solid fa-circle-question" aria-hidden="true"></i><span data-ar>ما هو UnifiedPush ولماذا أحتاجه؟</span><span data-en>What is UnifiedPush and why would I need it?</span></summary>
       <p data-ar>تطبيق صغير مجاني (مثل ntfy) يوصل التنبيهات فوراً دون خدمات Google. إن لم يكن مثبّتاً، يفحص التطبيق التنبيهات كل 15 دقيقة تقريباً.</p>
       <p data-en>A small free app (such as ntfy) that delivers notifications instantly without Google services. Without one, the app checks for notifications about every 15 minutes.</p></details>
-    <details><summary><span data-ar>هل يعمل مع خادمي؟</span><span data-en>Does it work with my server?</span></summary>
+    <details><summary><i class="fa-solid fa-circle-question" aria-hidden="true"></i><span data-ar>هل يعمل مع خادمي؟</span><span data-en>Does it work with my server?</span></summary>
       <p data-ar>نعم، مع أي خادم HybridSocial: اختر «خادم آخر» واكتب عنوانه. الخوادم المتوافقة مع ماستدون قد تعمل جزئياً، ويحذّرك التطبيق من ذلك.</p>
       <p data-en>Yes, with any HybridSocial server: choose "Other server" and type its address. Mastodon-compatible servers may partly work; the app warns you.</p></details>
-    <details><summary><span data-ar>كيف أضيف خادمي إلى القائمة؟</span><span data-en>How do I add my server to the list?</span></summary>
+    <details><summary><i class="fa-solid fa-circle-question" aria-hidden="true"></i><span data-ar>كيف أضيف خادمي إلى القائمة؟</span><span data-en>How do I add my server to the list?</span></summary>
       <p data-ar>افتح طلب دمج يضيفه إلى <code>servers.json</code> في المستودع، أو افتح Issue بعنوانه. تظهر الإضافة في التطبيق دون تحديث.</p>
       <p data-en>Open a pull request adding it to <code>servers.json</code> in the repository, or an issue with its address. It shows up in the app without an update.</p></details>
-    <details><summary><span data-ar>ماذا تعني «ألفا»؟</span><span data-en>What does "alpha" mean?</span></summary>
+    <details><summary><i class="fa-solid fa-circle-question" aria-hidden="true"></i><span data-ar>ماذا تعني «ألفا»؟</span><span data-en>What does "alpha" mean?</span></summary>
       <p data-ar>نسخة مبكرة للتجربة: الأساسيات تعمل، وقد تجد أخطاء. أبلغنا عنها في صفحة Issues لنصلحها.</p>
       <p data-en>An early test version: the basics work and you may find bugs. Report them on the Issues page so we can fix them.</p></details>
   </div>
@@ -251,21 +273,21 @@ html[lang=en] [data-en]{display:revert}
 
 <footer>
   <div class="wrap">
-    <span>HybridSocial · AGPL-3.0</span>
+    <span><i class="fa-solid fa-scale-balanced" aria-hidden="true"></i>HybridSocial · AGPL-3.0</span>
     <span>
-      <a href="https://github.com/qfiber/hybridsocial-app">GitHub</a> ·
+      <a href="https://github.com/qfiber/hybridsocial-app"><i class="fa-brands fa-github" aria-hidden="true"></i>GitHub</a> ·
       <a href="https://github.com/qfiber/hybridsocial">HybridSocial</a> ·
-      <a href="https://github.com/qfiber/hybridsocial-app/issues"><span data-ar>الإبلاغ عن خطأ</span><span data-en>Report a bug</span></a>
+      <a href="https://github.com/qfiber/hybridsocial-app/issues"><i class="fa-solid fa-bug" aria-hidden="true"></i><span data-ar>الإبلاغ عن خطأ</span><span data-en>Report a bug</span></a>
     </span>
   </div>
 </footer>
 
 <script>
 // Language: Arabic by default, English on request or from the browser; remembered.
-const html = document.documentElement, btn = document.getElementById('lang');
+const html = document.documentElement, btn = document.getElementById('lang'), btnLabel = document.getElementById('langLabel');
 function setLang(l){
   html.lang = l; html.dir = l === 'ar' ? 'rtl' : 'ltr';
-  btn.textContent = l === 'ar' ? 'English' : 'العربية';
+  btnLabel.textContent = l === 'ar' ? 'English' : 'العربية';
   document.title = l === 'ar' ? 'HybridSocial — التطبيق الرسمي' : 'HybridSocial — the official app';
   try { localStorage.setItem('lang', l); } catch(e) {}
 }

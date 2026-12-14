@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.0-alpha.4 — 2026-12-14 (test build, unstable)
 
 Phase 2 of matching the web app (interactions):
 - Long-press like opens the web's radial reaction dial: slide to an emoji and lift.
