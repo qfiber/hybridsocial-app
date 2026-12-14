@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.0-alpha.2 — 2026-12-14 (test build, unstable)
 
 - Server look matches its web app: the web's "hybrid dark model" (brand colours lifted for
   dark, the designed dark surfaces, `dark_*` overrides win), the web's light defaults for
