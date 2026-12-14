@@ -94,6 +94,7 @@ class _ProfileViewState extends State<ProfileView> {
     final remote = a.domain != null && a.domain != app.active?.domain;
     final choice = await showModalBottomSheet<String>(
       context: context,
+      useRootNavigator: true,
       showDragHandle: true,
       builder: (c) => SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -166,8 +167,8 @@ class _ProfileViewState extends State<ProfileView> {
     launchUrl(Uri.https(domain, path), mode: LaunchMode.externalApplication);
   }
 
-  void _view(String url) => Navigator.push(
-      context, MaterialPageRoute(builder: (_) => MediaViewer(media: [Media(id: url, type: 'image', url: url)]), fullscreenDialog: true));
+  void _view(String url) => Navigator.of(context, rootNavigator: true).push(
+      MaterialPageRoute(builder: (_) => MediaViewer(media: [Media(id: url, type: 'image', url: url)]), fullscreenDialog: true));
 
   static String _compact(int? n) {
     if (n == null) return '–';

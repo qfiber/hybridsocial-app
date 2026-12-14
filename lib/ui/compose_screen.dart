@@ -264,6 +264,7 @@ class _ComposeScreenState extends State<ComposeScreen> {
     if (_scheduledAt != null) {
       final keep = await showModalBottomSheet<bool>(
         context: context,
+        useRootNavigator: true,
         builder: (c) => SafeArea(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             ListTile(leading: const Icon(Symbols.edit_calendar), title: Text(s('schedulePost')), onTap: () => Navigator.pop(c, true)),
@@ -295,6 +296,7 @@ class _ComposeScreenState extends State<ComposeScreen> {
     final allowed = _expiryChoices.where((d) => d >= _limits.expiryMin && d <= _limits.expiryMax).toList();
     final v = await showModalBottomSheet<Duration?>(
       context: context,
+      useRootNavigator: true,
       showDragHandle: true,
       builder: (c) => SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -330,6 +332,7 @@ class _ComposeScreenState extends State<ComposeScreen> {
   Future<void> _emoji() async {
     final picked = await showModalBottomSheet<String>(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
       showDragHandle: true,
       constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .6),

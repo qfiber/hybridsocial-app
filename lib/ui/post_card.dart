@@ -250,6 +250,7 @@ class _PostCardState extends State<PostCard> {
     ];
     final choice = await showModalBottomSheet<String>(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
       showDragHandle: true,
       constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .8),
@@ -274,7 +275,7 @@ class _PostCardState extends State<PostCard> {
       case 'origin':
         launchUrl(Uri.parse(p.url!), mode: LaunchMode.externalApplication);
       case 'quote':
-        Navigator.push(context, MaterialPageRoute(builder: (_) => ComposeScreen(quote: p), fullscreenDialog: true));
+        Navigator.of(context, rootNavigator: true).push(MaterialPageRoute(builder: (_) => ComposeScreen(quote: p), fullscreenDialog: true));
       case 'share':
         SharePlus.instance.share(ShareParams(text: p.url!));
       case 'copy':
@@ -291,7 +292,7 @@ class _PostCardState extends State<PostCard> {
         final on = !p.isPinned;
         _run(() => api.pinPost(p.id, on), after: () => p.isPinned = on);
       case 'edit':
-        final ok = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => ComposeScreen(editing: p), fullscreenDialog: true));
+        final ok = await Navigator.of(context, rootNavigator: true).push<bool>(MaterialPageRoute(builder: (_) => ComposeScreen(editing: p), fullscreenDialog: true));
         if (ok == true && mounted) {
           try {
             final fresh = await api.getPost(p.id);
@@ -307,7 +308,7 @@ class _PostCardState extends State<PostCard> {
       case 'history':
         showHistorySheet(context, p);
       case 'mention':
-        Navigator.push(context, MaterialPageRoute(builder: (_) => ComposeScreen(initialText: '$acct '), fullscreenDialog: true));
+        Navigator.of(context, rootNavigator: true).push(MaterialPageRoute(builder: (_) => ComposeScreen(initialText: '$acct '), fullscreenDialog: true));
       case 'muteUser':
         if (await _confirm(s.f('muteConfirm', {'acct': acct}), s('muteUser').split(' ').first)) _run(() => api.muteAccount(p.account.id, true));
       case 'blockUser':
@@ -334,7 +335,7 @@ class _PostCardState extends State<PostCard> {
   void _openPost() => Navigator.push(context, MaterialPageRoute(builder: (_) => PostScreen(postId: p.id, initial: p)));
 
   void _reply() =>
-      Navigator.push(context, MaterialPageRoute(builder: (_) => ComposeScreen(replyTo: p), fullscreenDialog: true));
+      Navigator.of(context, rootNavigator: true).push(MaterialPageRoute(builder: (_) => ComposeScreen(replyTo: p), fullscreenDialog: true));
 
   @override
   Widget build(BuildContext context) {
@@ -829,7 +830,7 @@ class _MediaGrid extends StatelessWidget {
       final it = m[i];
       final img = it.previewUrl ?? it.url;
       return GestureDetector(
-        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => MediaViewer(media: m, index: i))),
+        onTap: () => Navigator.of(context, rootNavigator: true).push(MaterialPageRoute(builder: (_) => MediaViewer(media: m, index: i))),
         child: Stack(fit: StackFit.expand, children: [
           if (it.isImage || it.type == 'video' || it.type == 'gifv')
             CachedNetworkImage(

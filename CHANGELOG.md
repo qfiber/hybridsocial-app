@@ -28,6 +28,10 @@ Phase 2 of matching the web app (interactions):
   have a fixed height; images and avatars are decoded at the size shown; posts are
   prepared a screen ahead.
 - Profile: Posts shows your posts only (no replies); Replies shows only replies.
+- The bottom bar stays when opening a post, profile, hashtag, notifications or settings, as
+  on the web: each tab keeps its own pages, tapping the open tab goes back to its first page,
+  and Back steps back inside the tab, then to Home. The composer and the media viewer still
+  take the whole screen; the bar hides while the keyboard is open.
 
 ## 0.1.0-alpha.3 — 2026-12-14 (test build, unstable)
 

@@ -90,7 +90,7 @@ class AccountsPage extends StatelessWidget {
           ListTile(
             leading: const Icon(Icons.person_add_alt),
             title: Text(s('addAccount')),
-            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const WelcomeScreen(adding: true))),
+            onTap: () => Navigator.of(context, rootNavigator: true).push(MaterialPageRoute(builder: (_) => const WelcomeScreen(adding: true))),
           ),
         ]),
       ),

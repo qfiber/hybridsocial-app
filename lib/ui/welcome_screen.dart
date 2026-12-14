@@ -79,6 +79,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
 
   void _open(String domain) => showModalBottomSheet(
         context: context,
+        useRootNavigator: true,
         isScrollControlled: true,
         useSafeArea: true,
         builder: (_) => ServerSheet(domain: domain, adding: widget.adding),

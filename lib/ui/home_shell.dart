@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -24,6 +26,9 @@ import 'widgets.dart';
 /// (frontend/src/lib/components/layout/Header.svelte, BottomTabs.svelte):
 ///  * top bar: the server's logo at the start; search, bell, avatar at the end;
 ///  * bottom bar, icons only: Home, Explore, a round "+", Streams, More.
+/// Each tab keeps its own page stack, so a post or profile opened from a
+/// feed shows above the bottom bar, as on the web; the composer and the
+/// media viewer still cover the whole screen.
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key});
   @override
@@ -34,7 +39,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   int _tab = 0; // 0 home, 1 explore, 2 streams
   final _home = GlobalKey<TabbedFeedState>();
   final _explore = GlobalKey<ExploreViewState>();
-  int _unread = 0;
+  final _navs = List.generate(3, (_) => GlobalKey<NavigatorState>());
+  final _unread = ValueNotifier<int>(0);
   Timer? _poll;
 
   @override
@@ -54,18 +60,24 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _poll?.cancel();
+    _unread.dispose();
     super.dispose();
   }
 
   Future<void> _refreshUnread() async {
     try {
       final n = await context.read<AppState>().api.unreadNotifications();
-      if (mounted && n != _unread) setState(() => _unread = n);
+      if (mounted) _unread.value = n;
     } catch (_) {}
   }
 
+  NavigatorState? get _nav => _navs[_tab].currentState;
+
+  /// Tapping the open tab goes back to its first page, then to the top.
   void _select(int i) {
     if (i == _tab) {
+      final nav = _nav;
+      if (nav != null && nav.canPop()) return nav.popUntil((r) => r.isFirst);
       if (i == 0) _home.currentState?.scrollToTop();
       if (i == 1) _explore.currentState?.scrollToTop();
       return;
@@ -73,22 +85,36 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     setState(() => _tab = i);
   }
 
+  /// Back: inside the open tab first, then to Home, then out of the app.
+  void _back() {
+    final nav = _nav;
+    if (nav != null && nav.canPop()) {
+      nav.maybePop();
+    } else if (_tab != 0) {
+      setState(() => _tab = 0);
+    } else {
+      SystemNavigator.pop();
+    }
+  }
+
   Future<void> _compose() async {
-    final posted = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => const ComposeScreen(), fullscreenDialog: true));
+    final posted = await Navigator.of(context, rootNavigator: true).push<bool>(MaterialPageRoute(builder: (_) => const ComposeScreen(), fullscreenDialog: true));
     if (posted == true) _home.currentState?.refresh();
   }
 
   void _search() {
+    _navs[1].currentState?.popUntil((r) => r.isFirst);
     setState(() => _tab = 1);
     WidgetsBinding.instance.addPostFrameCallback((_) => _explore.currentState?.openSearch());
   }
 
   Future<void> _openNotifications() async {
-    await Navigator.push(context, MaterialPageRoute(builder: (_) => const NotificationsScreen()));
+    await _push(const NotificationsScreen());
     _refreshUnread();
   }
 
-  void _push(Widget page) => Navigator.push(context, MaterialPageRoute(builder: (_) => page));
+  /// Opens a page inside the current tab, above the bottom bar.
+  Future<void> _push(Widget page) async => _nav?.push(MaterialPageRoute(builder: (_) => page));
 
   void _openOnWeb(String path) {
     final app = context.read<AppState>();
@@ -125,7 +151,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       (WebIcons.lists, s('lists'), 0, () => _openOnWeb('/lists')),
       (WebIcons.groups, s('groups'), 0, () => _openOnWeb('/groups')),
       (WebIcons.pages, s('pages'), 0, () => _openOnWeb('/pages')),
-      (WebIcons.notifications, s('notifications'), _unread, _openNotifications),
+      (WebIcons.notifications, s('notifications'), _unread.value, _openNotifications),
       (WebIcons.bookmarks, s('bookmarks'), 0, () => _push(const BookmarksScreen())),
       (WebIcons.scheduled, s('scheduled'), 0, () => _openOnWeb('/scheduled')),
       (WebIcons.drafts, s('drafts'), 0, () => _openOnWeb('/drafts')),
@@ -133,6 +159,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     ];
     final picked = await showModalBottomSheet<VoidCallback>(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
       constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .7),
       builder: (c) => SafeArea(
@@ -196,13 +223,92 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       case 'settings':
         _push(const SettingsScreen());
       case 'add':
-        _push(const WelcomeScreen(adding: true));
+        Navigator.of(context, rootNavigator: true).push(MaterialPageRoute(builder: (_) => const WelcomeScreen(adding: true)));
       case 'signout':
         _signOut();
       case Session x:
         app.switchTo(x);
     }
   }
+
+  /// The first page of tab [i], under the top bar.
+  Widget _root(BuildContext context, int i) {
+    final s = S.of(context);
+    final session = context.read<AppState>().active!;
+    final page = switch (i) {
+      0 => TabbedFeed(
+          key: _home,
+          tabs: [
+            (kind: 'home', label: s('tabLatest'), icon: null),
+            (kind: 'foryou', label: s('tabForYou'), icon: null),
+            (kind: 'top', label: s('tabTop'), icon: null),
+          ],
+        ),
+      1 => ExploreView(key: _explore),
+      _ => _StreamsPlaceholder(onOpen: () => launchUrl(Uri.https(session.domain, '/streams'), mode: LaunchMode.externalApplication)),
+    };
+    return Scaffold(
+      appBar: _TopBar(
+        unread: _unread,
+        onLogo: () => _select(0),
+        onSearch: _search,
+        onBell: _openNotifications,
+        onAvatar: _accountMenu,
+      ),
+      body: page,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final session = context.watch<AppState>().active!;
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _back();
+      },
+      child: Scaffold(
+        // A new set of page stacks for each account.
+        body: KeyedSubtree(
+          key: ValueKey(session.key),
+          child: IndexedStack(index: _tab, children: [
+            for (var i = 0; i < _navs.length; i++)
+              HeroControllerScope.none(
+                child: Navigator(
+                  key: _navs[i],
+                  onGenerateInitialRoutes: (_, _) => [MaterialPageRoute(builder: (c) => _root(c, i))],
+                ),
+              ),
+          ]),
+        ),
+        // Hidden while typing, so it doesn't ride up over the keyboard.
+        bottomNavigationBar: MediaQuery.viewInsetsOf(context).bottom > 0
+            ? null
+            : ValueListenableBuilder<int>(
+          valueListenable: _unread,
+          builder: (_, unread, _) => _BottomBar(
+            index: _tab,
+            moreBadge: unread,
+            onSelect: _select,
+            onCompose: _compose,
+            onMore: _more,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The web's header: the server's logo at the start; search, the bell with
+/// the unread count and your avatar at the end.
+class _TopBar extends StatelessWidget implements PreferredSizeWidget {
+  final ValueListenable<int> unread;
+  final VoidCallback onLogo, onSearch, onBell;
+  final void Function(BuildContext anchor) onAvatar;
+  const _TopBar({required this.unread, required this.onLogo, required this.onSearch, required this.onBell, required this.onAvatar});
+
+  @override
+  Size get preferredSize => const Size.fromHeight(65);
 
   @override
   Widget build(BuildContext context) {
@@ -228,60 +334,40 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
           ),
         );
 
-    final pages = [
-      TabbedFeed(
-        key: _home,
-        tabs: [
-          (kind: 'home', label: s('tabLatest'), icon: null),
-          (kind: 'foryou', label: s('tabForYou'), icon: null),
-          (kind: 'top', label: s('tabTop'), icon: null),
-        ],
+    return AppBar(
+      toolbarHeight: 64,
+      automaticallyImplyLeading: false,
+      backgroundColor: ex.header,
+      titleSpacing: 12,
+      shape: Border(bottom: BorderSide(color: cs.outlineVariant)),
+      title: GestureDetector(
+        onTap: onLogo,
+        child: logo != null
+            ? NetImage(logo, height: 34, width: 170, fit: BoxFit.contain, alignment: AlignmentDirectional.centerStart, fallback: Text(title))
+            : Text(title, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: cs.primary), overflow: TextOverflow.ellipsis),
       ),
-      ExploreView(key: _explore),
-      _StreamsPlaceholder(onOpen: () => launchUrl(Uri.https(session.domain, '/streams'), mode: LaunchMode.externalApplication)),
-    ];
-
-    return Scaffold(
-      appBar: AppBar(
-        key: ValueKey(session.key), // rebuild everything when the account changes
-        toolbarHeight: 64,
-        backgroundColor: ex.header,
-        titleSpacing: 12,
-        shape: Border(bottom: BorderSide(color: cs.outlineVariant)),
-        title: GestureDetector(
-          onTap: () => _select(0),
-          child: logo != null
-              ? NetImage(logo, height: 34, width: 170, fit: BoxFit.contain, alignment: AlignmentDirectional.centerStart, fallback: Text(title))
-              : Text(title, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: cs.primary), overflow: TextOverflow.ellipsis),
-        ),
-        actions: [
-          roundButton(icon: Icon(Symbols.search, color: cs.onSurfaceVariant), tip: s('search'), onTap: _search),
-          const SizedBox(width: 4),
-          roundButton(
+      actions: [
+        roundButton(icon: Icon(Symbols.search, color: cs.onSurfaceVariant), tip: s('search'), onTap: onSearch),
+        const SizedBox(width: 4),
+        ValueListenableBuilder<int>(
+          valueListenable: unread,
+          builder: (_, n, _) => roundButton(
             icon: WebIcon(WebIcons.bell, size: 20, color: cs.onSurfaceVariant),
             tip: s('notifications'),
-            onTap: _openNotifications,
-            badge: _unread,
+            onTap: onBell,
+            badge: n,
           ),
-          const SizedBox(width: 4),
-          Builder(
-            builder: (b) => roundButton(
-              icon: Avatar(session.avatarUrl, size: 28, fallback: session.displayName ?? session.handle),
-              tip: session.label,
-              onTap: () => _accountMenu(b),
-            ),
+        ),
+        const SizedBox(width: 4),
+        Builder(
+          builder: (b) => roundButton(
+            icon: Avatar(session.avatarUrl, size: 28, fallback: session.displayName ?? session.handle),
+            tip: session.label,
+            onTap: () => onAvatar(b),
           ),
-          const SizedBox(width: 8),
-        ],
-      ),
-      body: KeyedSubtree(key: ValueKey(session.key), child: IndexedStack(index: _tab, children: pages)),
-      bottomNavigationBar: _BottomBar(
-        index: _tab,
-        moreBadge: _unread,
-        onSelect: _select,
-        onCompose: _compose,
-        onMore: _more,
-      ),
+        ),
+        const SizedBox(width: 8),
+      ],
     );
   }
 }

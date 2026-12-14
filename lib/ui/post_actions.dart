@@ -176,6 +176,8 @@ Future<void> showReactionsSheet(BuildContext context, Post p) {
   final api = context.read<AppState>().api;
   return showModalBottomSheet(
     context: context,
+    // Inside the tab: pages opened from here keep the bottom bar.
+    useRootNavigator: false,
     isScrollControlled: true,
     showDragHandle: true,
     constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .75),
@@ -238,6 +240,8 @@ class _AccountRow extends StatelessWidget {
 
 Future<void> showAccountsSheet(BuildContext context, String title, Future<List<Account>> load) => showModalBottomSheet(
       context: context,
+      // Inside the tab: pages opened from here keep the bottom bar.
+      useRootNavigator: false,
       isScrollControlled: true,
       showDragHandle: true,
       constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .75),
@@ -454,6 +458,7 @@ Future<void> showReportSheet(BuildContext context, Account account, {Post? post}
   var forward = false, block = false, sending = false;
   final sent = await showModalBottomSheet<bool>(
     context: context,
+    useRootNavigator: true,
     isScrollControlled: true,
     showDragHandle: true,
     builder: (c) => StatefulBuilder(
@@ -530,6 +535,7 @@ Future<void> showHistorySheet(BuildContext context, Post p) {
   final s = S.of(context);
   return showModalBottomSheet(
     context: context,
+    useRootNavigator: true,
     isScrollControlled: true,
     showDragHandle: true,
     constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .8),
@@ -567,6 +573,8 @@ String _date(DateTime t) =>
 
 Future<void> showCommentsSheet(BuildContext context, Post p, {VoidCallback? onChanged}) => showModalBottomSheet(
       context: context,
+      // Inside the tab: pages opened from here keep the bottom bar.
+      useRootNavigator: false,
       isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: true,
@@ -643,9 +651,9 @@ class _CommentsSheetState extends State<_CommentsSheet> {
 
   Future<void> _full() async {
     final parent = _replyTo ?? widget.post;
-    final nav = Navigator.of(context);
-    nav.pop();
-    final ok = await nav.push<bool>(MaterialPageRoute(builder: (_) => ComposeScreen(replyTo: parent), fullscreenDialog: true));
+    final root = Navigator.of(context, rootNavigator: true);
+    Navigator.of(context).pop();
+    final ok = await root.push<bool>(MaterialPageRoute(builder: (_) => ComposeScreen(replyTo: parent), fullscreenDialog: true));
     if (ok == true) {
       widget.post.replyCount++;
       widget.onChanged?.call();
