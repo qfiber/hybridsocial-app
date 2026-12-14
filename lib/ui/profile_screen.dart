@@ -2,6 +2,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../core/image_cache.dart';
 import '../core/models.dart';
 import '../l10n/strings.dart';
 import '../state/app_state.dart';
@@ -93,7 +94,7 @@ class _ProfileViewState extends State<ProfileView> {
           Positioned.fill(
             bottom: 40,
             child: a.headerUrl != null
-                ? CachedNetworkImage(imageUrl: a.headerUrl!, fit: BoxFit.cover, errorWidget: (_, _, _) => ColoredBox(color: cs.primaryContainer))
+                ? CachedNetworkImage(cacheManager: AppImageCache.instance, imageUrl: a.headerUrl!, fit: BoxFit.cover, errorWidget: (_, _, _) => ColoredBox(color: cs.primaryContainer))
                 : ColoredBox(color: cs.primaryContainer),
           ),
           PositionedDirectional(

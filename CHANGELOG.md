@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- Server look matches its web app: the web's "hybrid dark model" (brand colours lifted for
+  dark, the designed dark surfaces, `dark_*` overrides win), the web's light defaults for
+  unset tokens, font, gradient angle, and status colours (a boost now uses `color_success`).
+- Post text takes the direction of its own words per paragraph (like `dir="auto"`), so
+  Latin-script posts no longer show mirrored punctuation and hashtags in the Arabic UI.
+- Long posts fold at ~10 lines with "show more", like the web.
+- Feeds (home, local, federated) are kept in a local SQLite database: the app opens on the
+  last timeline at the same scroll position; newer posts wait behind a "new posts" button.
+  Feeds unused for 7 days are dropped; cleared on sign-out.
+- Image cache: at most 7 days or 500 MB, whichever comes first.
+
 ## 0.1.0-alpha.1 — 2026-12-13 (test build, unstable)
 
 First version of the official app (Flutter: Android, iOS, Linux, Windows, macOS).

@@ -129,8 +129,8 @@ class _ExploreViewState extends State<ExploreView> {
         TabBar(tabs: [Tab(text: s('local')), Tab(text: s('federated'))]),
         Expanded(
           child: TabBarView(children: [
-            PostList(load: (m) => api.timeline('local', maxId: m)),
-            PostList(load: (m) => api.timeline('public', maxId: m)),
+            PostList(storeAs: 'local', load: (m) => api.timeline('local', maxId: m)),
+            PostList(storeAs: 'public', load: (m) => api.timeline('public', maxId: m)),
           ]),
         ),
       ]),

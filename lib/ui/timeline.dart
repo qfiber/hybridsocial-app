@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../core/api.dart';
+import '../core/feed_db.dart';
 import '../core/models.dart';
 import '../l10n/strings.dart';
 import '../state/app_state.dart';
@@ -10,47 +13,186 @@ import 'widgets.dart';
 
 typedef PageLoader<T> = Future<ResultPage<T>> Function(String? maxId);
 
+/// How a [PagedList] keeps its rows in the local database: under [key],
+/// with each row's id and JSON, parsed back with [decode].
+class FeedStore<T> {
+  final String key;
+  final (String, Map<String, dynamic>)? Function(T item) encode;
+  final T Function(Map<String, dynamic> json) decode;
+  final String Function(T item) idOf;
+  const FeedStore({required this.key, required this.encode, required this.decode, required this.idOf});
+}
+
 /// Pull-to-refresh list that loads the next page near the end.
 class PagedList<T> extends StatefulWidget {
   final PageLoader<T> load;
   final Widget Function(BuildContext, T item, void Function() remove) itemBuilder;
   final Widget? header;
   final void Function(List<T> items)? onLoaded;
-  const PagedList({super.key, required this.load, required this.itemBuilder, this.header, this.onLoaded});
+
+  /// When set, the list starts from its stored copy at the stored scroll
+  /// position, and newer rows wait behind a "new posts" button.
+  final FeedStore<T>? store;
+  const PagedList({super.key, required this.load, required this.itemBuilder, this.header, this.onLoaded, this.store});
 
   @override
   State<PagedList<T>> createState() => PagedListState<T>();
 }
 
-class PagedListState<T> extends State<PagedList<T>> {
+class PagedListState<T> extends State<PagedList<T>> with WidgetsBindingObserver {
   final _items = <T>[];
   String? _next;
   bool _loading = false, _done = false;
   Object? _error;
   final _scroll = ScrollController();
+  Timer? _saveTimer;
+
+  /// Newer rows fetched while the reader is down the list.
+  List<T> _pending = const [];
+
+  /// True when [_pending] doesn't reach the stored rows (a gap), so taking
+  /// them replaces the list instead of prepending.
+  bool _pendingGap = false;
+
+  FeedStore<T>? get _store => widget.store;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _scroll.addListener(() {
       if (_scroll.position.extentAfter < 800) _more();
+      if (_store != null) {
+        _saveTimer?.cancel();
+        _saveTimer = Timer(const Duration(milliseconds: 600), () => FeedDb.saveOffset(_store!.key, _scroll.offset));
+      }
     });
-    refresh();
+    if (!_restore()) refresh();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // The OS may end the app from the background without dispose().
+    if (state == AppLifecycleState.paused || state == AppLifecycleState.inactive) _save();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _saveTimer?.cancel();
+    _save();
     _scroll.dispose();
     super.dispose();
   }
 
+  /// Shows the stored copy, back at its scroll position, then looks for
+  /// newer rows. False when there is nothing stored.
+  bool _restore() {
+    final st = _store;
+    if (st == null) return false;
+    final stored = FeedDb.load(st.key);
+    if (stored == null || stored.items.isEmpty) return false;
+    for (final j in stored.items) {
+      try {
+        _items.add(st.decode(j));
+      } catch (_) {}
+    }
+    if (_items.isEmpty) return false;
+    _next = stored.nextMaxId;
+    _done = _next == null;
+    _jumpTo(stored.offset);
+    widget.onLoaded?.call(_items);
+    _checkNew();
+    return true;
+  }
+
+  /// Scrolls to [offset] once the list is laid out; rows below the fold are
+  /// built lazily, so this may take a few frames to reach.
+  void _jumpTo(double offset, [int tries = 8]) {
+    if (offset <= 0) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scroll.hasClients) return;
+      final max = _scroll.position.maxScrollExtent;
+      _scroll.jumpTo(offset.clamp(0, max));
+      if (offset > max && tries > 0) _jumpTo(offset, tries - 1);
+    });
+  }
+
+  void _save() {
+    final st = _store;
+    if (st == null || _items.isEmpty) return;
+    final rows = <(String, Map<String, dynamic>)>[];
+    for (final it in _items) {
+      final e = st.encode(it);
+      if (e != null) rows.add(e);
+    }
+    FeedDb.save(st.key, rows, _next, _scroll.hasClients ? _scroll.offset : 0);
+  }
+
+  /// Fetches the newest page behind the stored rows. Rows already shown get
+  /// their fresh counts; new ones wait for the reader (unless at the top).
+  Future<void> _checkNew() async {
+    final st = _store!;
+    try {
+      final page = await widget.load(null);
+      if (!mounted || page.items.isEmpty) return;
+      final index = {for (var i = 0; i < _items.length; i++) st.idOf(_items[i]): i};
+      final fresh = <T>[];
+      var overlap = false;
+      for (final it in page.items) {
+        final at = index[st.idOf(it)];
+        if (at != null) {
+          overlap = true;
+          _items[at] = it;
+        } else if (!overlap) {
+          fresh.add(it);
+        }
+      }
+      setState(() {
+        _pending = fresh;
+        _pendingGap = !overlap;
+        if (!overlap) _pendingNext = page.nextMaxId;
+      });
+      final atTop = !_scroll.hasClients || _scroll.offset < 24;
+      if (fresh.isNotEmpty && atTop) _takePending();
+      _save();
+    } on ApiException catch (e) {
+      if (e.unauthorized && mounted) await context.read<AppState>().handleUnauthorized();
+    } catch (_) {
+      // Offline: the stored copy is what there is.
+    }
+  }
+
+  String? _pendingNext;
+
+  void _takePending() {
+    setState(() {
+      if (_pendingGap) {
+        _items
+          ..clear()
+          ..addAll(_pending);
+        _next = _pendingNext;
+        _done = _next == null;
+      } else {
+        _items.insertAll(0, _pending);
+      }
+      _pending = const [];
+      _pendingGap = false;
+    });
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+    widget.onLoaded?.call(_items);
+    _save();
+  }
+
   void scrollToTop() {
+    if (_pending.isNotEmpty) return _takePending();
     if (_scroll.hasClients) _scroll.animateTo(0, duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
   }
 
   Future<void> refresh() async {
     _next = null;
     _done = false;
+    _pending = const [];
     await _fetch(reset: true);
   }
 
@@ -74,6 +216,7 @@ class PagedListState<T> extends State<PagedList<T>> {
         _done = page.nextMaxId == null;
       });
       widget.onLoaded?.call(_items);
+      _save();
     } on ApiException catch (e) {
       if (e.unauthorized && mounted) {
         final ok = await context.read<AppState>().handleUnauthorized();
@@ -117,7 +260,23 @@ class PagedListState<T> extends State<PagedList<T>> {
         },
       );
     }
-    return RefreshIndicator(onRefresh: refresh, child: ContentWidth(child: body));
+    final list = RefreshIndicator(onRefresh: refresh, child: ContentWidth(child: body));
+    if (_pending.isEmpty) return list;
+    return Stack(children: [
+      list,
+      PositionedDirectional(
+        top: 8,
+        start: 0,
+        end: 0,
+        child: Center(
+          child: FilledButton.icon(
+            onPressed: _takePending,
+            icon: const Icon(Icons.arrow_upward, size: 18),
+            label: Text(_pendingGap ? s('newPosts') : '${s('newPosts')} (${_pending.length})'),
+          ),
+        ),
+      ),
+    ]);
   }
 }
 
@@ -126,13 +285,28 @@ class PostList extends StatelessWidget {
   final PageLoader<Post> load;
   final Widget? header;
   final GlobalKey<PagedListState<Post>>? listKey;
-  const PostList({super.key, required this.load, this.header, this.listKey});
+
+  /// Feed name to keep in the local database ('home', 'local' …), or null.
+  final String? storeAs;
+  const PostList({super.key, required this.load, this.header, this.listKey, this.storeAs});
 
   @override
   Widget build(BuildContext context) => PagedList<Post>(
         key: listKey,
         load: load,
         header: header,
+        store: storeAs == null
+            ? null
+            : FeedStore<Post>(
+                key: '${context.read<AppState>().active!.key}|$storeAs',
+                encode: (p) {
+                  final j = p.toCache();
+                  // The row's own id (a boost's wrapper), which max_id pages by.
+                  return j == null ? null : ('${j['id'] ?? p.id}', j);
+                },
+                decode: Post.fromJson,
+                idOf: (p) => p.boostedBy == null ? p.id : '${p.id}@${p.boostedBy!.id}',
+              ),
         itemBuilder: (c, p, remove) => PostCard(key: ValueKey(p.id), post: p, onDeleted: remove),
       );
 }

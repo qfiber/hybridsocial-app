@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import 'models.dart';
@@ -20,10 +22,77 @@ Color? parseColor(String? v) {
   return n == null ? null : Color(n);
 }
 
+/// Lifts a brand colour for dark mode the way the web app does
+/// (frontend/src/lib/stores/theme.ts `liftForDark`): +0.13 lightness, capped
+/// at 0.82, and +0.05 saturation (#6c3edd becomes #9572eb).
+Color liftForDark(Color c, [double deltaL = 0.13]) {
+  final h = HSLColor.fromColor(c);
+  return h
+      .withLightness((h.lightness + deltaL).clamp(0.0, 0.82))
+      .withSaturation((h.saturation + 0.05).clamp(0.0, 1.0))
+      .toColor();
+}
+
+/// [target] recoloured to [source]'s hue, keeping its own saturation and
+/// lightness (web `withHueOf`); a near-grey source turns the result grey.
+Color withHueOf(Color target, Color source) {
+  final t = HSLColor.fromColor(target);
+  final src = HSLColor.fromColor(source);
+  return HSLColor.fromAHSL(1, src.hue, src.saturation < 0.08 ? src.saturation : t.saturation, t.lightness).toColor();
+}
+
+/// The web app's designed palettes (frontend/src/app.css). Used for every
+/// token the operator has not set, so an unconfigured server still looks
+/// like its own web app rather than like stock Material.
+class _Ramp {
+  final Color bg, card, container, input, text, textSecondary, outline, border, error, secondary;
+  const _Ramp({
+    required this.bg,
+    required this.card,
+    required this.container,
+    required this.input,
+    required this.text,
+    required this.textSecondary,
+    required this.outline,
+    required this.border,
+    required this.error,
+    required this.secondary,
+  });
+
+  static const light = _Ramp(
+    bg: Color(0xFFF8FAFB),
+    card: Color(0xFFFFFFFF),
+    container: Color(0xFFECEEEF),
+    input: Color(0xFFF2F4F5),
+    text: Color(0xFF191C1D),
+    textSecondary: Color(0xFF3D4949),
+    outline: Color(0xFFBCC9C8),
+    border: Color(0xFFE2E8F0),
+    error: Color(0xFFBA1A1A),
+    secondary: Color(0xFF7183DA),
+  );
+
+  static const dark = _Ramp(
+    bg: Color(0xFF0E0F15),
+    card: Color(0xFF1C1D27),
+    container: Color(0xFF131319),
+    input: Color(0xFF0A0A0F),
+    text: Color(0xFFF6F5FB),
+    textSecondary: Color(0xFFAEB0C2),
+    outline: Color(0xFF3A3B48),
+    border: Color(0x24CAC8E6), // rgba(202, 200, 230, 0.14)
+    error: Color(0xFFEF4444),
+    secondary: Color(0xFFA7CBCA),
+  );
+}
+
 /// Builds the app's light and dark themes from the server's published theme,
-/// the same tokens the web app uses (color_primary, color_bg, dark_* …).
-/// The web derives dark from light; we do the same with Material's
-/// ColorScheme.fromSeed, then apply any explicit dark_* overrides.
+/// with the same tokens and the same rules as the web app:
+///  * light: the operator's colours as set, the web's defaults for the rest;
+///  * dark ("hybrid dark model"): only the brand hues (primary, secondary,
+///    accent, gradient) are derived from the light theme, lifted for dark;
+///    everything else comes from the web's designed dark ramp; an explicit
+///    `dark_<key>` always wins.
 class Branding {
   final ServerTheme theme;
   Branding(this.theme);
@@ -49,36 +118,72 @@ class Branding {
         _ => VisualDensity.standard,
       };
 
+  /// The operator's font, if it is a named family (not a generic CSS one).
+  /// Flutter falls back to the platform font when it isn't installed.
+  String? get fontFamily {
+    final v = theme['font_family'];
+    if (v == null) return null;
+    final first = v.split(',').first.trim().replaceAll('"', '').replaceAll("'", '');
+    const generic = {'system-ui', 'sans-serif', 'serif', 'monospace', 'ui-sans-serif', '-apple-system', 'inherit'};
+    return first.isEmpty || generic.contains(first) ? null : first;
+  }
+
   ThemeData light() => _build(Brightness.light);
   ThemeData dark() => _build(Brightness.dark);
 
-  Color? _c(String key, Brightness b) =>
-      b == Brightness.dark ? parseColor(theme['dark_$key']) : parseColor(theme[key]);
+  /// A token for this brightness: in dark only `dark_<key>` (or, for brand
+  /// keys, the lifted light value); in light the plain key.
+  Color? _c(String key, Brightness b) {
+    if (b == Brightness.light) return parseColor(theme[key]);
+    final override = parseColor(theme['dark_$key']);
+    if (override != null) return override;
+    const brand = {'color_primary', 'color_secondary', 'color_accent', 'gradient_start', 'gradient_end'};
+    final light = parseColor(theme[key]);
+    return brand.contains(key) && light != null ? liftForDark(light) : null;
+  }
 
   ThemeData _build(Brightness b) {
     final dark = b == Brightness.dark;
-    final primary = _c('color_primary', b) ?? parseColor(theme['color_primary']) ?? defaultPrimary;
-    var scheme = ColorScheme.fromSeed(seedColor: primary, brightness: b);
+    final ramp = dark ? _Ramp.dark : _Ramp.light;
+    final primary = _c('color_primary', b) ?? (dark ? const Color(0xFF8B5CF6) : defaultPrimary);
+    final secondary = _c('color_secondary', b) ?? ramp.secondary;
+    final accent = _c('color_accent', b) ?? secondary;
+    final onPrimary = _c('color_primary_contrast', b) ?? Colors.white;
+    final bg = _c('color_bg', b) ?? ramp.bg;
+    final text = _c('color_text', b) ?? ramp.text;
+    // Dark soft = a 16% tint of the brand over the page, as the web does.
+    final soft = _c('color_primary_soft', b) ??
+        (dark ? Color.alphaBlend(primary.withValues(alpha: .16), bg) : const Color(0xFFE6DDFB));
+    final hover = _c('color_primary_hover', b) ??
+        (dark ? withHueOf(const Color(0xFFA78BFA), primary) : const Color(0xFF5A2FC4));
 
-    // Light side: the operator's exact colours. Dark side: only explicit
-    // dark_* values, plus the primary — light backgrounds must not leak in.
-    scheme = scheme.copyWith(
-      primary: dark ? (_c('color_primary', b) ?? scheme.primary) : primary,
-      onPrimary: _c('color_primary_contrast', b) ?? (dark ? scheme.onPrimary : Colors.white),
-      primaryContainer: _c('color_primary_soft', b) ?? scheme.primaryContainer,
-      secondary: _c('color_secondary', b) ?? scheme.secondary,
-      tertiary: _c('color_accent', b) ?? scheme.tertiary,
-      error: _c('color_danger', b) ?? scheme.error,
-      surface: _c('color_bg', b) ?? scheme.surface,
-      surfaceContainerLow: _c('color_surface', b) ?? scheme.surfaceContainerLow,
-      onSurface: _c('color_text', b) ?? scheme.onSurface,
-      onSurfaceVariant: _c('color_text_secondary', b) ?? scheme.onSurfaceVariant,
-      outlineVariant: _c('color_border', b) ?? scheme.outlineVariant,
+    final scheme = ColorScheme.fromSeed(seedColor: primary, brightness: b).copyWith(
+      primary: primary,
+      onPrimary: onPrimary,
+      primaryContainer: soft,
+      onPrimaryContainer: dark ? text : hover,
+      secondary: secondary,
+      secondaryContainer: soft,
+      onSecondaryContainer: dark ? text : hover,
+      tertiary: accent,
+      error: _c('color_danger', b) ?? ramp.error,
+      surface: bg,
+      onSurface: text,
+      onSurfaceVariant: _c('color_text_secondary', b) ?? ramp.textSecondary,
+      surfaceContainerLowest: bg,
+      surfaceContainerLow: _c('color_surface', b) ?? ramp.card,
+      surfaceContainer: ramp.container,
+      surfaceContainerHigh: ramp.input,
+      surfaceContainerHighest: ramp.container,
+      outline: ramp.outline,
+      outlineVariant: _c('color_border', b) ?? ramp.border,
     );
 
     final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(radius));
-    return ThemeData(
-      useMaterial3: true,
+    OutlineInputBorder field(Color c, [double w = 1]) =>
+        OutlineInputBorder(borderRadius: BorderRadius.circular(radius), borderSide: BorderSide(color: c, width: w));
+    final base = ThemeData(useMaterial3: true, brightness: b, fontFamily: fontFamily);
+    return base.copyWith(
       colorScheme: scheme,
       visualDensity: density,
       scaffoldBackgroundColor: scheme.surface,
@@ -88,23 +193,67 @@ class Branding {
         elevation: 0,
         margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       ),
-      appBarTheme: AppBarTheme(backgroundColor: scheme.surface, foregroundColor: scheme.onSurface, scrolledUnderElevation: 1),
-      filledButtonTheme: FilledButtonThemeData(style: FilledButton.styleFrom(shape: shape)),
-      outlinedButtonTheme: OutlinedButtonThemeData(style: OutlinedButton.styleFrom(shape: shape)),
+      appBarTheme: AppBarTheme(
+        backgroundColor: scheme.surface,
+        foregroundColor: scheme.onSurface,
+        surfaceTintColor: Colors.transparent,
+        scrolledUnderElevation: 1,
+      ),
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: scheme.surface,
+        indicatorColor: soft,
+        surfaceTintColor: Colors.transparent,
+        iconTheme: WidgetStateProperty.resolveWith(
+          (s) => IconThemeData(color: s.contains(WidgetState.selected) ? primary : scheme.onSurfaceVariant),
+        ),
+      ),
+      navigationRailTheme: NavigationRailThemeData(
+        backgroundColor: scheme.surface,
+        indicatorColor: soft,
+        selectedIconTheme: IconThemeData(color: primary),
+      ),
+      floatingActionButtonTheme: FloatingActionButtonThemeData(backgroundColor: primary, foregroundColor: onPrimary),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(shape: shape, backgroundColor: primary, foregroundColor: onPrimary),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(shape: shape, side: BorderSide(color: scheme.outline)),
+      ),
       inputDecorationTheme: InputDecorationTheme(
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(radius)),
+        border: field(scheme.outline),
+        enabledBorder: field(scheme.outline),
+        focusedBorder: field(primary, 2),
         filled: true,
-        fillColor: scheme.surfaceContainerLow,
+        fillColor: scheme.surfaceContainerHigh,
       ),
       dividerTheme: DividerThemeData(color: scheme.outlineVariant, space: 1),
-      extensions: [BrandExtras(link: _c('color_text_link', b) ?? scheme.primary, gradient: _gradient(b, scheme))],
+      progressIndicatorTheme: ProgressIndicatorThemeData(color: primary),
+      textSelectionTheme: TextSelectionThemeData(
+        cursorColor: primary,
+        selectionColor: primary.withValues(alpha: .3),
+        selectionHandleColor: primary,
+      ),
+      extensions: [
+        BrandExtras(
+          link: _c('color_text_link', b) ?? primary,
+          gradient: _gradient(b, scheme),
+          success: _c('color_success', b) ?? const Color(0xFF22C55E),
+          warning: _c('color_warning', b) ?? const Color(0xFFF59E0B),
+          info: _c('color_info', b) ?? const Color(0xFF3B82F6),
+          wash: _c('color_bg_wash', b) ?? (dark ? const Color(0xFF1C1546) : const Color(0xFFF4F1FD)),
+        ),
+      ],
     );
   }
 
+  /// CSS angle → Flutter alignments (0deg = to top, 90deg = to right).
   LinearGradient _gradient(Brightness b, ColorScheme s) {
-    final start = _c('gradient_start', b) ?? parseColor(theme['gradient_start']) ?? s.primary;
-    final end = _c('gradient_end', b) ?? parseColor(theme['gradient_end']) ?? s.secondary;
-    return LinearGradient(colors: [start, end], begin: Alignment.topLeft, end: Alignment.bottomRight);
+    final start = _c('gradient_start', b) ?? s.primary;
+    final end = _c('gradient_end', b) ?? s.secondary;
+    final deg = double.tryParse((theme['gradient_direction'] ?? '135deg').replaceAll('deg', '').trim()) ?? 135;
+    final r = deg * math.pi / 180;
+    final to = Alignment(math.sin(r), -math.cos(r));
+    return LinearGradient(colors: [start, end], begin: -to, end: to);
   }
 }
 
@@ -112,19 +261,41 @@ class Branding {
 class BrandExtras extends ThemeExtension<BrandExtras> {
   final Color link;
   final LinearGradient gradient;
-  const BrandExtras({required this.link, required this.gradient});
+  final Color success, warning, info, wash;
+  const BrandExtras({
+    required this.link,
+    required this.gradient,
+    this.success = const Color(0xFF22C55E),
+    this.warning = const Color(0xFFF59E0B),
+    this.info = const Color(0xFF3B82F6),
+    this.wash = const Color(0xFFF4F1FD),
+  });
 
   static BrandExtras of(BuildContext c) =>
       Theme.of(c).extension<BrandExtras>() ??
       BrandExtras(link: Theme.of(c).colorScheme.primary, gradient: const LinearGradient(colors: [defaultPrimary, Color(0xFF7183DA)]));
 
   @override
-  BrandExtras copyWith({Color? link, LinearGradient? gradient}) =>
-      BrandExtras(link: link ?? this.link, gradient: gradient ?? this.gradient);
+  BrandExtras copyWith({Color? link, LinearGradient? gradient, Color? success, Color? warning, Color? info, Color? wash}) =>
+      BrandExtras(
+        link: link ?? this.link,
+        gradient: gradient ?? this.gradient,
+        success: success ?? this.success,
+        warning: warning ?? this.warning,
+        info: info ?? this.info,
+        wash: wash ?? this.wash,
+      );
 
   @override
   BrandExtras lerp(ThemeExtension<BrandExtras>? other, double t) {
     if (other is! BrandExtras) return this;
-    return BrandExtras(link: Color.lerp(link, other.link, t)!, gradient: LinearGradient.lerp(gradient, other.gradient, t)!);
+    return BrandExtras(
+      link: Color.lerp(link, other.link, t)!,
+      gradient: LinearGradient.lerp(gradient, other.gradient, t)!,
+      success: Color.lerp(success, other.success, t)!,
+      warning: Color.lerp(warning, other.warning, t)!,
+      info: Color.lerp(info, other.info, t)!,
+      wash: Color.lerp(wash, other.wash, t)!,
+    );
   }
 }

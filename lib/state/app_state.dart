@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../core/api.dart';
 import '../core/auth.dart';
 import '../core/branding.dart';
+import '../core/feed_db.dart';
 import '../core/models.dart';
 import '../core/notify.dart';
 
@@ -135,6 +136,7 @@ class AppState extends ChangeNotifier {
   Future<void> signOut(Session s, {bool revoke = true}) async {
     await Notify.unregisterPush(s);
     if (revoke) await OAuth.revoke(s);
+    FeedDb.clearAccount(s.key);
     sessions = sessions.where((x) => x.key != s.key).toList();
     await SessionStore.save(sessions);
     if (active?.key == s.key) {

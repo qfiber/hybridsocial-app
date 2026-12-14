@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../core/image_cache.dart';
+import '../core/branding.dart';
 import '../core/models.dart';
 import '../l10n/strings.dart';
 import '../state/app_state.dart';
@@ -245,7 +247,10 @@ class _PostCardState extends State<PostCard> {
                 ]),
               ),
             if (!hideBody) ...[
-              if (p.contentHtml.isNotEmpty) HtmlBody(p.contentHtml, onLink: (u) => openLink(context, u)),
+              if (p.contentHtml.isNotEmpty)
+                widget.expanded
+                    ? HtmlBody(p.contentHtml, onLink: (u) => openLink(context, u))
+                    : Collapsible(child: HtmlBody(p.contentHtml, onLink: (u) => openLink(context, u))),
               if (p.media.isNotEmpty) _MediaGrid(media: p.media, sensitive: p.sensitive && !hasCw),
               if (p.quote != null)
                 Padding(
@@ -277,7 +282,7 @@ class _PostCardState extends State<PostCard> {
         message: p.isBoosted ? s('unboost') : s('boost'),
         child: TextButton.icon(
           onPressed: p.visibility == 'public' || p.visibility == 'unlisted' ? _boost : null,
-          icon: Icon(Icons.repeat, size: 20, color: p.isBoosted ? Colors.green : null),
+          icon: Icon(Icons.repeat, size: 20, color: p.isBoosted ? BrandExtras.of(context).success : null),
           label: count(p.boostCount),
           style: TextButton.styleFrom(foregroundColor: cs.onSurfaceVariant),
         ),
@@ -336,7 +341,7 @@ class _MediaGridState extends State<_MediaGrid> {
         onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => MediaViewer(media: m, index: i))),
         child: Stack(fit: StackFit.expand, children: [
           if (it.isImage || it.type == 'video')
-            CachedNetworkImage(imageUrl: img, fit: BoxFit.cover, errorWidget: (_, _, _) => const Icon(Icons.broken_image_outlined))
+            CachedNetworkImage(cacheManager: AppImageCache.instance, imageUrl: img, fit: BoxFit.cover, errorWidget: (_, _, _) => const Icon(Icons.broken_image_outlined))
           else
             const ColoredBox(color: Colors.black12, child: Icon(Icons.audiotrack)),
           if (it.type == 'video' || it.type == 'gifv')

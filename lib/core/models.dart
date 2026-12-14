@@ -147,7 +147,39 @@ class Post {
     this.boostedBy,
   });
 
-  factory Post.fromJson(Map<String, dynamic> j) {
+  /// The JSON this post was parsed from, kept so the feed can be stored
+  /// in the local database and parsed again the same way.
+  Map<String, dynamic>? raw;
+
+  factory Post.fromJson(Map<String, dynamic> j) => _parse(j)..raw = j;
+
+  /// [raw] with the counters and toggles the user may have changed since.
+  Map<String, dynamic>? toCache() {
+    final r = raw;
+    if (r == null) return null;
+    final out = Map<String, dynamic>.of(r);
+    var target = out;
+    if (out['reblog'] is Map) {
+      target = Map<String, dynamic>.of((out['reblog'] as Map).cast());
+      out['reblog'] = target;
+    }
+    target
+      ..['reply_count'] = replyCount
+      ..['replies_count'] = replyCount
+      ..['boost_count'] = boostCount
+      ..['reblogs_count'] = boostCount
+      ..['reaction_count'] = reactionCount
+      ..['favourites_count'] = reactionCount
+      ..['is_boosted'] = isBoosted
+      ..['reblogged'] = isBoosted
+      ..['is_bookmarked'] = isBookmarked
+      ..['bookmarked'] = isBookmarked
+      ..['current_user_reaction'] = myReaction
+      ..['favourited'] = myReaction != null;
+    return out;
+  }
+
+  static Post _parse(Map<String, dynamic> j) {
     // Mastodon-style boost: the row wraps the original in `reblog`.
     final reblog = j['reblog'];
     if (reblog is Map<String, dynamic>) {

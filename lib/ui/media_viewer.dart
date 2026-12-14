@@ -2,6 +2,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../core/image_cache.dart';
 import '../core/models.dart';
 import '../l10n/strings.dart';
 
@@ -56,7 +57,7 @@ class _MediaViewerState extends State<MediaViewer> {
               }
               return InteractiveViewer(
                 maxScale: 5,
-                child: Center(child: CachedNetworkImage(imageUrl: m.url, fit: BoxFit.contain, placeholder: (_, _) => const CircularProgressIndicator())),
+                child: Center(child: CachedNetworkImage(cacheManager: AppImageCache.instance, imageUrl: m.url, fit: BoxFit.contain, placeholder: (_, _) => const CircularProgressIndicator())),
               );
             },
           ),

@@ -4,6 +4,7 @@ import 'package:flutter_widget_from_html_core/flutter_widget_from_html_core.dart
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../core/image_cache.dart';
 import '../core/branding.dart';
 import '../l10n/strings.dart';
 
@@ -28,6 +29,7 @@ class Avatar extends StatelessWidget {
         child: url == null
             ? letter
             : CachedNetworkImage(
+                cacheManager: AppImageCache.instance,
                 imageUrl: url!,
                 width: size,
                 height: size,
@@ -56,6 +58,7 @@ class NetImage extends StatelessWidget {
       return SvgPicture.network(url, height: height, width: width, fit: fit, placeholderBuilder: (_) => SizedBox(height: height, width: width));
     }
     return CachedNetworkImage(
+      cacheManager: AppImageCache.instance,
       imageUrl: url,
       height: height,
       width: width,
@@ -63,6 +66,26 @@ class NetImage extends StatelessWidget {
       errorWidget: (_, _, _) => SvgPicture.network(url, height: height, width: width, fit: fit, errorBuilder: (_, _, _) => fb),
     );
   }
+}
+
+const _blocks = {'p', 'li', 'blockquote', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'pre'};
+
+final _rtlChar = RegExp(r'[֐-ࣿיִ-﷿ﹰ-﻿]');
+final _ltrChar = RegExp(r'[A-Za-zÀ-ɏͰ-ϿЀ-ӿ]');
+final _skip = RegExp(r'(https?://\S+)|([#@]\S+)');
+
+/// The direction of [text]'s first strong letter (Unicode's "first strong"
+/// rule, as dir="auto" uses), or null if it has none. Links, hashtags and
+/// mentions are skipped so "#غزة …" or "https://… نص" go by their words.
+TextDirection? textDirectionOf(String text) {
+  var t = text.replaceAll(_skip, ' ');
+  if (t.trim().isEmpty) t = text;
+  for (final r in t.runes) {
+    final c = String.fromCharCode(r);
+    if (_rtlChar.hasMatch(c)) return TextDirection.rtl;
+    if (_ltrChar.hasMatch(c)) return TextDirection.ltr;
+  }
+  return null;
 }
 
 /// Renders post/bio HTML with links in the server's link colour.
@@ -75,10 +98,19 @@ class HtmlBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final link = BrandExtras.of(context).link;
-    return HtmlWidget(
+    final dir = textDirectionOf(html.replaceAll(RegExp(r'<[^>]*>'), ' '));
+    final body = HtmlWidget(
       html,
       textStyle: style ?? Theme.of(context).textTheme.bodyLarge,
       customStylesBuilder: (e) {
+        // Like the web's dir="auto": each paragraph takes the direction of
+        // its own first strong letter, so a German or English post reads
+        // left-to-right inside the Arabic UI with its punctuation and
+        // hashtags in place.
+        if (_blocks.contains(e.localName)) {
+          final dir = textDirectionOf(e.text);
+          if (dir != null) return {'direction': dir == TextDirection.rtl ? 'rtl' : 'ltr', 'text-align': 'start'};
+        }
         if (e.localName == 'a') return {'color': '#${link.toARGB32().toRadixString(16).substring(2)}', 'text-decoration': 'none'};
         if (e.classes.contains('invisible')) return {'display': 'none'};
         if (e.classes.contains('ellipsis')) return {'text-overflow': 'ellipsis'};
@@ -95,6 +127,7 @@ class HtmlBody extends StatelessWidget {
         return true;
       },
     );
+    return dir == null ? body : Directionality(textDirection: dir, child: body);
   }
 }
 
@@ -136,4 +169,63 @@ class ContentWidth extends StatelessWidget {
   @override
   Widget build(BuildContext context) =>
       Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 680), child: child));
+}
+
+/// Caps a long post body at [maxHeight] with a fade and a "show more"
+/// toggle, like the web's post card (collapsedHeight = 248).
+class Collapsible extends StatefulWidget {
+  final Widget child;
+  final double maxHeight;
+  const Collapsible({super.key, required this.child, this.maxHeight = 248});
+  @override
+  State<Collapsible> createState() => _CollapsibleState();
+}
+
+class _CollapsibleState extends State<Collapsible> {
+  final _key = GlobalKey();
+  bool _overflows = false;
+  bool _open = false;
+
+  void _measure() {
+    final h = _key.currentContext?.size?.height ?? 0;
+    final o = h > widget.maxHeight + 24; // don't fold for a line or so
+    if (o != _overflows && mounted) setState(() => _overflows = o);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
+    final s = S.of(context);
+    final bg = Theme.of(context).cardTheme.color ?? Theme.of(context).colorScheme.surface;
+    final inner = KeyedSubtree(key: _key, child: widget.child);
+    if (_open || !_overflows) {
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        inner,
+        if (_open)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton(onPressed: () => setState(() => _open = false), child: Text(s('showLess'))),
+          ),
+      ]);
+    }
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      SizedBox(
+        height: widget.maxHeight,
+        child: ShaderMask(
+          shaderCallback: (r) => LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [bg, bg, bg.withValues(alpha: 0)],
+            stops: const [0, .8, 1],
+          ).createShader(r),
+          blendMode: BlendMode.dstIn,
+          child: SingleChildScrollView(physics: const NeverScrollableScrollPhysics(), child: inner),
+        ),
+      ),
+      Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: TextButton(onPressed: () => setState(() => _open = true), child: Text(s('showMore'))),
+      ),
+    ]);
+  }
 }

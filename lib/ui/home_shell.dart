@@ -57,7 +57,7 @@ class _HomeShellState extends State<HomeShell> {
     ];
 
     final pages = [
-      PostList(listKey: _homeKey, load: (m) => app.api.timeline('home', maxId: m)),
+      PostList(listKey: _homeKey, storeAs: 'home', load: (m) => app.api.timeline('home', maxId: m)),
       const ExploreView(),
       NotificationsView(listKey: _notifKey),
       ProfileScreen(key: ValueKey(session.key), accountId: session.accountId, asTab: true),
