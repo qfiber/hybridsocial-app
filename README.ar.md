@@ -12,6 +12,7 @@
 <p align="center">
   <a href="README.md">English</a> ·
   <a href="https://qfiber.github.io/hybridsocial-app/">الموقع</a> ·
+  <a href="docs/ROADMAP.ar.md">خطة التطوير</a> ·
   <a href="https://github.com/qfiber/hybridsocial">المنصة</a>
 </p>
 
