@@ -22,6 +22,35 @@ class ThreadRow {
   const ThreadRow(this.post, {this.depth = 0, this.more = false, this.through = const [], this.hidden = 0});
 }
 
+/// The conversation seen from [post]: what it answers, from the first post
+/// down to its parent, and every reply under it at any depth. [all] is the
+/// rest of the conversation in any order.
+({List<Post> ancestors, List<Post> descendants}) threadAround(Post post, Iterable<Post> all) {
+  final byId = {for (final p in all) p.id: p}..remove(post.id);
+  final up = <Post>[];
+  for (var p = byId.remove(post.parentId); p != null; p = byId.remove(p.parentId)) {
+    up.add(p);
+  }
+  // A deleted post in between breaks the chain: still start from the first.
+  final root = byId.remove(post.rootId);
+  if (root != null) up.add(root);
+  final under = {post.id};
+  final down = <Post>[];
+  for (var found = true; found;) {
+    found = false;
+    for (final p in byId.values) {
+      if (!under.contains(p.id) && under.contains(p.parentId)) {
+        under.add(p.id);
+        found = true;
+      }
+    }
+  }
+  for (final p in byId.values) {
+    if (under.contains(p.id)) down.add(p);
+  }
+  return (ancestors: up.reversed.toList(), descendants: down);
+}
+
 /// Levels shown before "show more replies", and how many each tap adds.
 const threadDepth = 4, threadStep = 5;
 

@@ -90,7 +90,7 @@ class _NotificationRowState extends State<NotificationRow> {
       context.read<AppState>().api.markRead(n.id).catchError((_) {});
     }
     if (n.post != null) {
-      Navigator.push(context, MaterialPageRoute(builder: (_) => PostScreen(postId: n.post!.id)));
+      Navigator.push(context, PostScreen.route(n.post!.id));
     } else if (n.account != null) {
       Navigator.push(context, MaterialPageRoute(builder: (_) => ProfileScreen(accountId: n.account!.id, initial: n.account)));
     }

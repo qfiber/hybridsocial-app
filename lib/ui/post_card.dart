@@ -46,7 +46,7 @@ void openLink(BuildContext context, Uri u) {
     return;
   }
   if (u.host == domain && seg.length == 2 && (seg[0] == 'post' || seg[0] == 'posts')) {
-    Navigator.push(context, MaterialPageRoute(builder: (_) => PostScreen(postId: seg[1])));
+    Navigator.push(context, PostScreen.route(seg[1]));
     return;
   }
   launchUrl(u, mode: LaunchMode.externalApplication);
@@ -397,7 +397,7 @@ class _PostCardState extends State<PostCard> {
   void _openProfile(Account a) =>
       Navigator.push(context, MaterialPageRoute(builder: (_) => ProfileScreen(accountId: a.id, initial: a)));
 
-  void _openPost() => Navigator.push(context, MaterialPageRoute(builder: (_) => PostScreen(postId: p.id, initial: p)));
+  void _openPost() => Navigator.push(context, PostScreen.route(p.id, initial: p));
 
   Future<void> _reply() async {
     final sent = await Navigator.of(context, rootNavigator: true)
@@ -795,7 +795,7 @@ class _QuoteCard extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     return InkWell(
       borderRadius: BorderRadius.circular(12),
-      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => PostScreen(postId: post.id, initial: post))),
+      onTap: () => Navigator.push(context, PostScreen.route(post.id, initial: post)),
       child: Container(
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(border: Border.all(color: cs.outlineVariant), borderRadius: BorderRadius.circular(12)),

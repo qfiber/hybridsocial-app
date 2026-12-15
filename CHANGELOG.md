@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.0-beta.1 — unreleased
+
+Fixed:
+- The comment count on a post that started a conversation counts all of it, not only the
+  direct replies (the server's `thread_reply_count`).
+- Opening a reply shows the replies under it at every depth, and what it answers in order,
+  from the original post down. The page opens at the reply itself; scroll up for the rest.
+- A bar on a reply's page leads straight back to the original post; Back from there leaves
+  the conversation instead of going through every reply opened on the way.
+
 ## 0.1.0-alpha.5 — 2026-12-15 (test build, unstable)
 
 Phase 2b of matching the web app:

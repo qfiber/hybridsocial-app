@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:http/http.dart' as http;
 
 import 'models.dart';
+import 'thread.dart';
 
 /// Thrown for any non-2xx answer. [message] is the server's own text when it
 /// sent one, so the UI can show it as is.
@@ -275,6 +276,23 @@ class Api {
             if (e is Map && e['tombstone'] == null && e['account'] is Map) Post.fromJson(e.cast()),
         ];
     return (ancestors: parse(j['ancestors']), descendants: parse(j['descendants']));
+  }
+
+  /// The whole conversation around [post]. Asked about a reply, the server
+  /// sends only its direct replies, and its ancestors nearest first; asked
+  /// about the first post it sends everything, so that is what is loaded.
+  Future<({List<Post> ancestors, List<Post> descendants})> thread(Post post) async {
+    final root = post.rootId;
+    if (root != null && root != post.id) {
+      try {
+        final (first, rest) = await (getPost(root), context(root)).wait;
+        return threadAround(post, [first, ...rest.descendants]);
+      } catch (_) {
+        // The first post is deleted or not ours to read: take what there is.
+      }
+    }
+    final own = await context(post.id);
+    return (ancestors: threadAround(post, own.ancestors).ancestors, descendants: own.descendants);
   }
 
   /// A new post, as the web composer sends it (PostComposer.svelte):

@@ -130,6 +130,11 @@ class Post {
   final List<Media> media;
   final Post? quote;
   final String? parentId;
+
+  /// The post that started the conversation; null when this is that post.
+  final String? rootId;
+
+  /// The whole conversation for a post that started one, else direct replies.
   int replyCount;
   int boostCount;
   int reactionCount;
@@ -164,6 +169,7 @@ class Post {
     this.media = const [],
     this.quote,
     this.parentId,
+    this.rootId,
     this.replyCount = 0,
     this.boostCount = 0,
     this.reactionCount = 0,
@@ -198,6 +204,7 @@ class Post {
       out['reblog'] = target;
     }
     target
+      ..['thread_reply_count'] = replyCount
       ..['reply_count'] = replyCount
       ..['replies_count'] = replyCount
       ..['boost_count'] = boostCount
@@ -241,7 +248,8 @@ class Post {
           .toList(),
       quote: j['quote'] is Map ? Post.fromJson((j['quote'] as Map).cast<String, dynamic>()) : null,
       parentId: _s(j['parent_id']) ?? _s(j['in_reply_to_id']),
-      replyCount: _i(j['reply_count'] ?? j['replies_count']),
+      rootId: _s(j['root_id']),
+      replyCount: _i(j['thread_reply_count'] ?? j['reply_count'] ?? j['replies_count']),
       boostCount: _i(j['boost_count'] ?? j['reblogs_count']),
       reactionCount: _i(j['reaction_count'] ?? j['favourites_count']),
       isBoosted: _b(j['is_boosted']) || _b(j['reblogged']),
@@ -269,6 +277,7 @@ class Post {
         media: media,
         quote: quote,
         parentId: parentId,
+        rootId: rootId,
         replyCount: replyCount,
         boostCount: boostCount,
         reactionCount: reactionCount,

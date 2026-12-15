@@ -730,7 +730,7 @@ class _CommentsSheetState extends State<_CommentsSheet> {
   Future<void> _load() async {
     setState(() => _error = null);
     try {
-      final ctx = await context.read<AppState>().api.context(widget.post.id);
+      final ctx = await context.read<AppState>().api.thread(widget.post);
       if (mounted) setState(() => _replies = ctx.descendants);
     } catch (e) {
       if (mounted) setState(() => _error = e);
