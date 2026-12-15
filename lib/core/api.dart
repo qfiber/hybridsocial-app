@@ -78,6 +78,9 @@ class Api {
   Future<dynamic> put(String path, [Object? body]) async => _json(await _send(() => _http.put(uri(path),
       headers: {..._headers, 'Content-Type': 'application/json'}, body: jsonEncode(body ?? {}))));
 
+  Future<dynamic> patch(String path, [Object? body]) async => _json(await _send(() => _http.patch(uri(path),
+      headers: {..._headers, 'Content-Type': 'application/json'}, body: jsonEncode(body ?? {}))));
+
   Future<dynamic> delete(String path, [Map<String, String>? q]) async =>
       _json(await _send(() => _http.delete(uri(path, q), headers: _headers)));
 
@@ -240,6 +243,31 @@ class Api {
         return list('/api/v1/timelines/home', Post.fromJson, maxId: maxId);
     }
   }
+
+  /// The video feed. [sort]: trending, newest or oldest; [all] adds clips that
+  /// aren't vertical, [federated] those nobody on this server has boosted.
+  Future<ResultPage<Post>> streams({String sort = 'trending', bool all = false, bool federated = false, String query = '', String? maxId}) =>
+      list('/api/v1/timelines/streams', Post.fromJson, maxId: maxId, query: {
+        'orientation': all ? 'all' : 'portrait',
+        if (sort != 'trending') 'sort': sort,
+        if (federated) 'include_federated': 'true',
+        if (query.trim().isNotEmpty) 'q': query.trim(),
+      });
+
+  /// Sent when a clip starts ([watched] 0) and when it ends.
+  Future<void> reportView(String id, {required double watched, required double total, bool completed = false, bool replayed = false}) =>
+      post('/api/v1/statuses/$id/view', {
+        'watch_duration': watched,
+        'total_duration': total,
+        'completed': completed,
+        'replayed': replayed,
+        'source': 'streams_feed',
+      });
+
+  /// Changes one of the account's preferences; the server keeps the others.
+  Future<void> setPreference(String key, Object value) => patch('/api/v1/accounts/update_credentials', {
+        'preferences': {key: value},
+      });
 
   Future<int> unreadNotifications() async {
     final j = await get('/api/v1/notifications/unread_count');

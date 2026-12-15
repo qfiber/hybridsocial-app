@@ -100,6 +100,33 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  /// The account's "autoplay videos" preference, shared with the website.
+  /// Applies at once; taken back when the server refuses it.
+  Future<void> setAutoplay(bool on) async {
+    final s = active;
+    if (s == null || caps.autoplay == on) return;
+    Future<void> apply(bool v) async {
+      final key = 'caps:${s.key}';
+      final raw = (jsonDecode(_prefs.getString(key) ?? '{}') as Map).cast<String, dynamic>();
+      final me = raw['me'] is Map ? raw['me'] as Map : {};
+      final prefs = me['preferences'] is Map ? me['preferences'] as Map : {};
+      raw['me'] = {...me, 'preferences': {...prefs, 'auto_play_media': v}};
+      await _prefs.setString(key, jsonEncode(raw));
+      if (active?.key != s.key) return;
+      caps = _cachedCaps(s);
+      notifyListeners();
+    }
+
+    final client = api;
+    await apply(on);
+    try {
+      await client.setPreference('auto_play_media', on);
+    } catch (_) {
+      await apply(!on);
+      rethrow;
+    }
+  }
+
   Future<void> _refreshServer() async {
     final s = active;
     if (s == null) return;

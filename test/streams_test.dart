@@ -1,0 +1,236 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:hybridsocial/core/api.dart';
+import 'package:hybridsocial/core/auth.dart';
+import 'package:hybridsocial/core/models.dart';
+import 'package:hybridsocial/state/app_state.dart';
+import 'package:hybridsocial/ui/streams_screen.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+// ignore: depend_on_referenced_packages
+import 'package:video_player_platform_interface/video_player_platform_interface.dart';
+
+/// Players that only note what they were told, and end when asked.
+class _Players extends VideoPlayerPlatform {
+  final urls = <int, String>{};
+  final playing = <int>{};
+  final volume = <int, double>{};
+  final position = <int, Duration>{};
+  final _events = <int, StreamController<VideoEvent>>{};
+
+  /// The address of each clip now playing.
+  List<String> get on => [for (final id in playing) urls[id]!.split('/').last];
+  void end(int id) => _events[id]!.add(VideoEvent(eventType: VideoEventType.completed));
+
+  @override
+  Future<void> init() async {}
+  @override
+  Future<int?> createWithOptions(VideoCreationOptions o) async {
+    final id = urls.length;
+    urls[id] = o.dataSource.uri!;
+    position[id] = Duration.zero;
+    (_events[id] = StreamController()).add(VideoEvent(eventType: VideoEventType.initialized, duration: const Duration(seconds: 20), size: const Size(9, 16)));
+    return id;
+  }
+
+  @override
+  Stream<VideoEvent> videoEventsFor(int id) => _events[id]!.stream;
+  @override
+  Future<void> dispose(int id) async => playing.remove(id);
+  @override
+  Future<void> play(int id) async => playing.add(id);
+  @override
+  Future<void> pause(int id) async => playing.remove(id);
+  @override
+  Future<void> setVolume(int id, double v) async => volume[id] = v;
+  @override
+  Future<void> seekTo(int id, Duration p) async => position[id] = p;
+  @override
+  Future<Duration> getPosition(int id) async => position[id] = position[id]! + const Duration(milliseconds: 100);
+  @override
+  Future<void> setLooping(int id, bool v) async {}
+  @override
+  Future<void> setPlaybackSpeed(int id, double v) async {}
+  @override
+  Future<void> setMixWithOthers(bool v) async {}
+  @override
+  Widget buildViewWithOptions(VideoViewOptions o) => const SizedBox.expand();
+}
+
+Map<String, dynamic> _clip(int i) => {
+      'id': 'p$i',
+      'content': 'caption $i',
+      'created_at': '2026-01-01T00:00:00Z',
+      'visibility': 'public',
+      'account': {'id': 'u', 'handle': 'u'},
+      'media_attachments': [
+        {'id': 'm$i', 'type': i == 2 ? 'image' : 'video', 'url': 'https://example.social/$i.mp4', 'meta': {'original': {'width': 9, 'height': 16}}},
+      ],
+    };
+
+class _App extends AppState {
+  final requests = <http.Request>[];
+  @override
+  late final Api api = Api('example.social', token: 't', client: MockClient((r) async {
+    requests.add(r);
+    if (!r.url.path.endsWith('streams')) return http.Response('{}', 200);
+    final from = r.url.queryParameters['max_id'] == null ? 0 : 20;
+    return http.Response(jsonEncode([for (var i = from; i < (from == 0 ? 20 : 23); i++) _clip(i)]), 200);
+  }));
+  Iterable<http.Request> to(String end) => requests.where((r) => r.url.path.endsWith(end));
+}
+
+void main() {
+  late _Players players;
+  late _App app;
+  late ValueNotifier<bool> shown;
+
+  Future<void> open(WidgetTester t, {bool tab = true}) async {
+    t.view.physicalSize = const Size(360, 640);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    SharedPreferences.setMockInitialValues({});
+    VideoPlayerPlatform.instance = players = _Players();
+    app = _App()..active = Session(domain: 'example.social', token: 't', accountId: 'me', handle: 'me');
+    shown = ValueNotifier(tab);
+    await t.pumpWidget(ChangeNotifierProvider<AppState>.value(
+      value: app,
+      child: MaterialApp(
+        supportedLocales: const [Locale('en')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        home: Scaffold(body: ValueListenableBuilder(valueListenable: shown, builder: (_, on, _) => TickerMode(enabled: on, child: const StreamsView()))),
+      ),
+    ));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 50));
+    await t.pump(const Duration(milliseconds: 50));
+  }
+
+  Future<void> close(WidgetTester t) async {
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 4));
+  }
+
+  Future<void> swipe(WidgetTester t) async {
+    await t.fling(find.byType(PageView), const Offset(0, -300), 1500);
+    for (var i = 0; i < 12; i++) {
+      await t.pump(const Duration(milliseconds: 100));
+    }
+  }
+
+  testWidgets('nothing loads before the tab is opened; leaving it pauses the clip', (t) async {
+    await open(t, tab: false);
+    expect(app.requests, isEmpty);
+    shown.value = true;
+    for (var i = 0; i < 4; i++) {
+      await t.pump(const Duration(milliseconds: 50));
+    }
+    expect(app.to('streams').single.url.queryParameters, {'orientation': 'portrait', 'limit': '20'});
+    expect(players.on, ['0.mp4']);
+    shown.value = false;
+    await t.pump();
+    expect(players.on, isEmpty);
+    shown.value = true;
+    await t.pump();
+    expect(players.on, ['0.mp4']);
+    expect(t.takeException(), isNull);
+    await close(t);
+  });
+
+  testWidgets('a swipe moves one clip, plays only that one, and skips posts without a video', (t) async {
+    await open(t);
+    await swipe(t);
+    expect(players.on, ['1.mp4']);
+    await swipe(t);
+    expect(players.on, ['3.mp4']);
+    expect(t.takeException(), isNull);
+    await close(t);
+  });
+
+  testWidgets('a view is sent at the start, at the end, and marked as a replay after that', (t) async {
+    await open(t);
+    await t.pump(const Duration(milliseconds: 600));
+    List<Map> sent() => [for (final r in app.to('view')) jsonDecode(r.body) as Map];
+    expect(sent().single, {'watch_duration': 0, 'total_duration': 20, 'completed': false, 'replayed': false, 'source': 'streams_feed'});
+    players.end(0);
+    await t.pump(const Duration(milliseconds: 50));
+    await t.pump(const Duration(milliseconds: 50));
+    expect(sent(), hasLength(2));
+    expect((sent().last['completed'], sent().last['replayed']), (true, false));
+
+    await t.tapAt(const Offset(180, 320));
+    await t.pump(const Duration(milliseconds: 600));
+    expect(players.on, ['0.mp4']);
+    players.end(0);
+    await t.pump(const Duration(milliseconds: 50));
+    await t.pump(const Duration(milliseconds: 50));
+    expect((sent().last['completed'], sent().last['replayed']), (true, true));
+    await close(t);
+  });
+
+  testWidgets('starts muted; sound is one choice for all clips', (t) async {
+    await open(t);
+    expect(players.volume[0], 0);
+    await t.tap(find.bySemanticsLabel('Unmute'));
+    await t.pump();
+    expect(players.volume[0], 1);
+    await swipe(t);
+    expect(players.volume[1], 1);
+    expect((await SharedPreferences.getInstance()).getBool('streams_muted'), false);
+    await close(t);
+  });
+
+  testWidgets('dragging the ring seeks and does not turn the page', (t) async {
+    await open(t);
+    // Centre of the ring: 12 px inside the frame, 28 to its middle.
+    final box = t.getTopLeft(find.byType(StreamClip));
+    final c = box + const Offset(40, 40);
+    final g = await t.startGesture(c + const Offset(24, 0)); // 3 o'clock
+    expect(players.position[0]!.inSeconds, 5);
+    await g.moveTo(c + const Offset(0, 24)); // 6 o'clock
+    await g.moveTo(c + const Offset(0, 200));
+    await t.pump();
+    expect(players.position[0]!.inSeconds, 10);
+    expect(t.getTopLeft(find.byType(StreamClip).first), box);
+    await g.up();
+    await close(t);
+  });
+
+  testWidgets('filters go to the server as on the web', (t) async {
+    await open(t);
+    await t.tap(find.byTooltip('Vertical only (9:16)'));
+    await t.pump(const Duration(milliseconds: 100));
+    await t.tap(find.byTooltip('Fediverse videos off').first);
+    await t.pump(const Duration(milliseconds: 100));
+    await t.tap(find.byTooltip('Sort clips by').first);
+    await t.pump();
+    await t.tap(find.text('Newest'));
+    await t.pump(const Duration(milliseconds: 100));
+    expect(app.to('streams').last.url.queryParameters, {'orientation': 'all', 'include_federated': 'true', 'sort': 'newest', 'limit': '20'});
+    await t.tap(find.byTooltip('Search streams').first);
+    await t.pump();
+    await t.enterText(find.byType(TextField), '#غزة');
+    await t.pump(const Duration(milliseconds: 400));
+    expect(app.to('streams').last.url.queryParameters['q'], '#غزة');
+    expect(t.takeException(), isNull);
+    await close(t);
+  });
+
+  test('the handle stops at 12 o’clock instead of going round', () {
+    expect(dialProgress(.9, .1), 1);
+    expect(dialProgress(1, .3), 1);
+    expect(dialProgress(1, .8), .8);
+    expect(dialProgress(.1, .9), 0);
+    expect(dialProgress(.4, .6), .6);
+  });
+
+  test('autoplay is on unless the account turned it off', () {
+    expect(Capabilities.fromJson({}).autoplay, true);
+    expect(Capabilities.fromJson({'me': {'preferences': {'auto_play_media': false}}}).autoplay, false);
+  });
+}

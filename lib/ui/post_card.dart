@@ -70,6 +70,10 @@ class PostCard extends StatefulWidget {
   /// A reply inside a thread: smaller avatar, text and margins.
   final bool compact;
 
+  /// Set on a clip in Streams: the card is only its action bar, ending with
+  /// this widget.
+  final Widget? barEnd;
+
   /// Who this answers, in place of what the post says; '' shows nothing.
   final String? replyToAcct;
   const PostCard({
@@ -81,6 +85,7 @@ class PostCard extends StatefulWidget {
     this.onReplied,
     this.compact = false,
     this.replyToAcct,
+    this.barEnd,
   });
 
   @override
@@ -413,6 +418,15 @@ class _PostCardState extends State<PostCard> {
     final replyTo = widget.replyToAcct ?? (p.meta.replyToAcct == null ? '' : '@${p.meta.replyToAcct}');
     final s = S.of(context);
     final cs = Theme.of(context).colorScheme;
+    if (widget.barEnd != null) {
+      // The web scrolls the row inside its pill when the clip is too narrow.
+      return LayoutBuilder(
+        builder: (_, box) => SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: ConstrainedBox(constraints: BoxConstraints(minWidth: box.maxWidth), child: IntrinsicWidth(child: _actions(s, cs))),
+        ),
+      );
+    }
     final ex = BrandExtras.of(context);
     final dark = Theme.of(context).brightness == Brightness.dark;
     final meta = p.meta;
@@ -601,13 +615,14 @@ class _PostCardState extends State<PostCard> {
   Widget _actions(S s, ColorScheme cs) {
     final r = p.myReaction;
     final top = p.meta.reactions.take(3).toList();
+    final bar = widget.barEnd != null;
     Widget count(int n) => n > 0 ? Text('$n', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500)) : const SizedBox.shrink();
     Widget pill({required Widget icon, required int n, VoidCallback? onTap, Color? color, String? tip}) {
       final w = InkWell(
         borderRadius: BorderRadius.circular(99),
         onTap: onTap,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 44, minWidth: 44),
+          constraints: bar ? const BoxConstraints(minHeight: 34, minWidth: 36) : const BoxConstraints(minHeight: 44, minWidth: 44),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 8),
             child: IconTheme.merge(
@@ -685,7 +700,14 @@ class _PostCardState extends State<PostCard> {
             ]),
           ),
         ),
-      IconButton(onPressed: _more, icon: const Icon(Symbols.more_horiz, size: 20), color: cs.onSurfaceVariant, tooltip: s('more')),
+      IconButton(
+        onPressed: _more,
+        icon: const Icon(Symbols.more_horiz, size: 20),
+        color: cs.onSurfaceVariant,
+        tooltip: s('more'),
+        style: bar ? IconButton.styleFrom(minimumSize: const Size(34, 34), padding: EdgeInsets.zero, tapTargetSize: MaterialTapTargetSize.shrinkWrap) : null,
+      ),
+      ?widget.barEnd,
     ]);
   }
 }

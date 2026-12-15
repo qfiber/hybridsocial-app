@@ -2,6 +2,15 @@
 
 ## 0.1.0-beta.1 — unreleased
 
+Phase 3 of matching the web app (media), first part:
+- Streams is now in the app: one vertical clip to a screen, starting by itself and muted as on
+  the web, with the sound choice kept for every clip. The ring around the sound button shows the
+  progress and seeks. Trending / Newest / Oldest, search, clips of every shape, and clips from
+  the fediverse. React, comment, boost and the ⋯ menu are on the clip; its text opens from the bar.
+- Autoplay follows your account's preference on the web, and changes it.
+- A clip pauses when you leave the tab or open a page over it, and the screen stays on only
+  while one plays. Views are counted as on the web.
+
 Fixed:
 - The comment count on a post that started a conversation counts all of it, not only the
   direct replies (the server's `thread_reply_count`).

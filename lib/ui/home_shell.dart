@@ -18,6 +18,7 @@ import 'feed_tabs.dart';
 import 'notifications_screen.dart';
 import 'profile_screen.dart';
 import 'settings_screen.dart';
+import 'streams_screen.dart';
 import 'timeline.dart';
 import 'web_icons.dart';
 import 'welcome_screen.dart';
@@ -40,6 +41,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   int _tab = 0; // 0 home, 1 explore, 2 streams
   final _home = GlobalKey<TabbedFeedState>();
   final _explore = GlobalKey<ExploreViewState>();
+  final _streams = GlobalKey<StreamsViewState>();
   final _navs = List.generate(3, (_) => GlobalKey<NavigatorState>());
   final _unread = ValueNotifier<int>(0);
   Timer? _poll;
@@ -85,6 +87,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       if (nav != null && nav.canPop()) return nav.popUntil((r) => r.isFirst);
       if (i == 0) _home.currentState?.scrollToTop();
       if (i == 1) _explore.currentState?.scrollToTop();
+      if (i == 2) _streams.currentState?.scrollToTop();
       return;
     }
     setState(() => _tab = i);
@@ -239,7 +242,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   /// The first page of tab [i], under the top bar.
   Widget _root(BuildContext context, int i) {
     final s = S.of(context);
-    final session = context.read<AppState>().active!;
     final page = switch (i) {
       0 => TabbedFeed(
           key: _home,
@@ -250,7 +252,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
           ],
         ),
       1 => ExploreView(key: _explore),
-      _ => _StreamsPlaceholder(onOpen: () => launchUrl(Uri.https(session.domain, '/streams'), mode: LaunchMode.externalApplication)),
+      _ => StreamsView(key: _streams),
     };
     return Scaffold(
       appBar: _TopBar(
@@ -278,10 +280,15 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
           key: ValueKey(session.key),
           child: IndexedStack(index: _tab, children: [
             for (var i = 0; i < _navs.length; i++)
-              HeroControllerScope.none(
-                child: Navigator(
-                  key: _navs[i],
-                  onGenerateInitialRoutes: (_, _) => [MaterialPageRoute(builder: (c) => _root(c, i))],
+              // Off in the tabs behind the open one: that is how a clip in
+              // Streams knows it can't be seen and pauses.
+              TickerMode(
+                enabled: i == _tab,
+                child: HeroControllerScope.none(
+                  child: Navigator(
+                    key: _navs[i],
+                    onGenerateInitialRoutes: (_, _) => [MaterialPageRoute(builder: (c) => _root(c, i))],
+                  ),
                 ),
               ),
           ]),
@@ -518,28 +525,6 @@ class _ThemeSwitchState extends State<_ThemeSwitch> {
             ),
           ),
       ]),
-    );
-  }
-}
-
-class _StreamsPlaceholder extends StatelessWidget {
-  final VoidCallback onOpen;
-  const _StreamsPlaceholder({required this.onOpen});
-  @override
-  Widget build(BuildContext context) {
-    final s = S.of(context);
-    final cs = Theme.of(context).colorScheme;
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          WebIcon(WebIcons.streams, size: 56, color: cs.primary),
-          const SizedBox(height: 16),
-          Text(s('streamsSoon'), textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodyLarge),
-          const SizedBox(height: 16),
-          FilledButton(onPressed: onOpen, child: Text(s('openOnWeb'))),
-        ]),
-      ),
     );
   }
 }

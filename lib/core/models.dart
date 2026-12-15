@@ -599,11 +599,14 @@ class Capabilities {
   /// `preferences.reply_layout`: replies as a flat list, not nested.
   final bool flatReplies;
 
+  /// `preferences.auto_play_media`: clips in Streams start by themselves.
+  final bool autoplay;
+
   /// The tier may use premium reactions (`limits.custom_emoji`).
   final bool premiumAllowed;
   final bool translation;
   final List<PremiumReaction> premium;
-  const Capabilities({this.flatReplies = false, this.premiumAllowed = false, this.translation = false, this.premium = const []});
+  const Capabilities({this.flatReplies = false, this.autoplay = true, this.premiumAllowed = false, this.translation = false, this.premium = const []});
 
   /// From the three raw answers; also how they are cached.
   factory Capabilities.fromJson(Map<String, dynamic> j) {
@@ -611,6 +614,7 @@ class Capabilities {
     final list = at(j, 'reactions')['premium'];
     return Capabilities(
       flatReplies: at(j['me'], 'preferences')['reply_layout'] == 'flat',
+      autoplay: at(j['me'], 'preferences')['auto_play_media'] != false,
       premiumAllowed: at(j['me'], 'limits')['custom_emoji'] == true,
       translation: at(j, 'info')['translation_enabled'] == true,
       premium: [
