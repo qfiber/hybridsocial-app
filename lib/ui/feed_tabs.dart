@@ -81,7 +81,13 @@ class FeedPills extends StatelessWidget {
 class TabbedFeed extends StatefulWidget {
   final List<FeedTab> tabs;
   final int initial;
-  const TabbedFeed({super.key, required this.tabs, this.initial = 0});
+
+  /// Shown above the posts of every tab, scrolling away with them.
+  final Widget? header;
+
+  /// Called whenever a tab asks for its newest posts.
+  final VoidCallback? onReload;
+  const TabbedFeed({super.key, required this.tabs, this.initial = 0, this.header, this.onReload});
   @override
   State<TabbedFeed> createState() => TabbedFeedState();
 }
@@ -117,7 +123,11 @@ class TabbedFeedState extends State<TabbedFeed> {
                 ? PostList(
                     listKey: _keys[t],
                     storeAs: widget.tabs[t].kind,
-                    load: (m) => api.timeline(widget.tabs[t].kind, maxId: m),
+                    header: widget.header,
+                    load: (m) {
+                      if (m == null) widget.onReload?.call();
+                      return api.timeline(widget.tabs[t].kind, maxId: m);
+                    },
                   )
                 : const SizedBox.shrink(),
         ]),

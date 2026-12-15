@@ -17,7 +17,7 @@ class ApiException implements Exception {
   String toString() => message;
 }
 
-const appUserAgent = 'HybridSocial-App/0.1.0-alpha';
+const appUserAgent = 'HybridSocial-App/0.1.0-beta';
 
 /// Talks to one HybridSocial server. Pass [token] for authenticated calls.
 ///
@@ -268,6 +268,40 @@ class Api {
   Future<void> setPreference(String key, Object value) => patch('/api/v1/accounts/update_credentials', {
         'preferences': {key: value},
       });
+
+  // ---- Stories ------------------------------------------------------------
+
+  /// The stories of the account and of those it follows, grouped by author.
+  Future<List<StoryGroup>> stories() async {
+    final j = await get('/api/v1/stories');
+    return [
+      for (final g in (j is Map ? j['groups'] as List? : null) ?? const [])
+        if (g is Map && g['identity'] is Map) StoryGroup.fromJson(g.cast()),
+    ];
+  }
+
+  Future<void> createStory({required String mediaId, String caption = '', int hours = 24}) => post('/api/v1/stories', {
+        'media_id': mediaId,
+        if (caption.trim().isNotEmpty) 'caption': caption.trim(),
+        'duration_hours': hours,
+      });
+
+  Future<void> deleteStory(String id) => delete('/api/v1/stories/$id');
+  Future<void> viewStory(String id) => post('/api/v1/stories/$id/view');
+
+  /// One reaction per account; null takes it back.
+  Future<void> reactToStory(String id, String? emoji) =>
+      emoji == null ? delete('/api/v1/stories/$id/reactions') : post('/api/v1/stories/$id/reactions', {'emoji': emoji});
+
+  /// Who saw one of the account's own stories, latest first.
+  Future<List<(Account, DateTime)>> storyViewers(String id) async {
+    final j = await get('/api/v1/stories/$id/viewers');
+    return [
+      for (final v in (j is Map ? j['viewers'] as List? : null) ?? const [])
+        if (v is Map && v['account'] is Map)
+          (Account.fromJson((v['account'] as Map).cast()), DateTime.tryParse('${v['viewed_at']}')?.toLocal() ?? DateTime.now()),
+    ];
+  }
 
   Future<int> unreadNotifications() async {
     final j = await get('/api/v1/notifications/unread_count');

@@ -18,6 +18,7 @@ import 'feed_tabs.dart';
 import 'notifications_screen.dart';
 import 'profile_screen.dart';
 import 'settings_screen.dart';
+import 'stories.dart';
 import 'streams_screen.dart';
 import 'timeline.dart';
 import 'web_icons.dart';
@@ -39,10 +40,25 @@ class HomeShell extends StatefulWidget {
 
 class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   int _tab = 0; // 0 home, 1 explore, 2 streams
-  final _home = GlobalKey<TabbedFeedState>();
-  final _explore = GlobalKey<ExploreViewState>();
-  final _streams = GlobalKey<StreamsViewState>();
-  final _navs = List.generate(3, (_) => GlobalKey<NavigatorState>());
+
+  /// The pages of one account. New keys when it changes ([_keysFor]): Flutter
+  /// would otherwise move the old account's pages under the new one.
+  var _home = GlobalKey<TabbedFeedState>();
+  var _explore = GlobalKey<ExploreViewState>();
+  var _streams = GlobalKey<StreamsViewState>();
+  var _navs = List.generate(3, (_) => GlobalKey<NavigatorState>());
+  String? _account;
+
+  void _keysFor(String account) {
+    if (_account != null && _account != account) {
+      _home = GlobalKey();
+      _explore = GlobalKey();
+      _streams = GlobalKey();
+      _navs = List.generate(3, (_) => GlobalKey());
+    }
+    _account = account;
+  }
+
   final _unread = ValueNotifier<int>(0);
   Timer? _poll;
 
@@ -243,8 +259,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   Widget _root(BuildContext context, int i) {
     final s = S.of(context);
     final page = switch (i) {
-      0 => TabbedFeed(
-          key: _home,
+      0 => HomeFeed(
+          feed: _home,
           tabs: [
             (kind: 'home', label: s('tabLatest'), icon: null),
             (kind: 'foryou', label: s('tabForYou'), icon: null),
@@ -269,6 +285,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final session = context.watch<AppState>().active!;
+    _keysFor(session.key);
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {

@@ -104,7 +104,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                     child: Image.asset('assets/wordmark.png', height: 64),
                   ),
                   const SizedBox(height: 8),
-                  Chip(label: Text(s('alpha')), visualDensity: VisualDensity.compact),
+                  Chip(label: Text(s('channel')), visualDensity: VisualDensity.compact),
                   const SizedBox(height: 16),
                   Text(s('chooseServer'), style: Theme.of(context).textTheme.headlineSmall),
                   const SizedBox(height: 6),

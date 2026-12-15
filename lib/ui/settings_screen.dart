@@ -10,7 +10,7 @@ import 'timeline.dart';
 import 'welcome_screen.dart';
 import 'widgets.dart';
 
-const appVersion = '0.1.0-alpha.5';
+const appVersion = '0.1.0-beta.2';
 const repoUrl = 'https://github.com/qfiber/hybridsocial-app';
 
 /// Settings home: a grid of coloured tiles, each opening its own page.
@@ -128,17 +128,19 @@ class AppearancePage extends StatelessWidget {
       body: ContentWidth(
         child: ListView(padding: const EdgeInsets.all(16), children: [
           Text(s('themeMode'), style: Theme.of(context).textTheme.titleSmall),
-          const SizedBox(height: 8),
-          SegmentedButton<String>(
-            segments: [
-              ButtonSegment(value: 'server', label: Text(s('mode_server')), icon: const Icon(Icons.dns_outlined)),
-              ButtonSegment(value: 'system', label: Text(s('mode_system')), icon: const Icon(Icons.brightness_auto)),
-              ButtonSegment(value: 'light', label: Text(s('mode_light')), icon: const Icon(Icons.light_mode)),
-              ButtonSegment(value: 'dark', label: Text(s('mode_dark')), icon: const Icon(Icons.dark_mode)),
-            ],
-            selected: {app.themePref},
-            showSelectedIcon: false,
-            onSelectionChanged: (v) => app.setTheme(v.first),
+          // One under the other: four side by side broke words on a phone.
+          RadioGroup<String>(
+            groupValue: app.themePref,
+            onChanged: (v) => app.setTheme(v!),
+            child: Column(children: [
+              for (final (value, icon) in const [
+                ('server', Icons.dns_outlined),
+                ('system', Icons.brightness_auto),
+                ('light', Icons.light_mode),
+                ('dark', Icons.dark_mode),
+              ])
+                RadioListTile<String>(value: value, title: Text(s('mode_$value')), secondary: Icon(icon)),
+            ]),
           ),
           const SizedBox(height: 24),
           Text(s('language'), style: Theme.of(context).textTheme.titleSmall),
@@ -268,7 +270,7 @@ class AboutPage extends StatelessWidget {
           Center(child: Image.asset('assets/app-icon.png', height: 96, errorBuilder: (_, _, _) => const Icon(Icons.hub, size: 96))),
           const SizedBox(height: 12),
           Text('HybridSocial', textAlign: TextAlign.center, style: Theme.of(context).textTheme.headlineSmall),
-          Center(child: Chip(label: Text('${s('version')} $appVersion · ${s('alpha')}'))),
+          Center(child: Chip(label: Text('${s('version')} $appVersion · ${s('channel')}'))),
           const SizedBox(height: 8),
           Text(s('aboutText'), textAlign: TextAlign.center),
           const SizedBox(height: 16),

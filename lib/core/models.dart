@@ -117,6 +117,68 @@ class Media {
   }
 }
 
+/// A photo or video followers can see for 8, 16 or 24 hours.
+class Story {
+  final String id;
+  final String? caption;
+  final String mediaUrl;
+  final bool isVideo;
+  final int hours;
+  final DateTime publishedAt, expiresAt;
+  final int viewCount;
+  final bool isOwn;
+
+  /// The account's own reaction; changes as it is given and taken back.
+  String? reaction;
+
+  Story({
+    required this.id,
+    required this.mediaUrl,
+    required this.publishedAt,
+    required this.expiresAt,
+    this.caption,
+    this.isVideo = false,
+    this.hours = 24,
+    this.viewCount = 0,
+    this.isOwn = false,
+    this.reaction,
+  });
+
+  /// How much of its life is left, from 1 to 0.
+  double get left => hours <= 0 ? 0 : (expiresAt.difference(DateTime.now()).inSeconds / (hours * 3600)).clamp(0.0, 1.0);
+
+  factory Story.fromJson(Map<String, dynamic> j) {
+    final m = j['media'] is Map ? j['media'] as Map : const {};
+    return Story(
+      id: '${j['id']}',
+      caption: _s(j['caption']),
+      mediaUrl: _s(m['url']) ?? '',
+      isVideo: '${m['content_type']}'.startsWith('video/'),
+      hours: j['duration_hours'] == null ? 24 : _i(j['duration_hours']),
+      publishedAt: _d(j['published_at']),
+      expiresAt: _d(j['expires_at']),
+      viewCount: _i(j['view_count']),
+      isOwn: _b(j['is_own']),
+      reaction: _s(j['user_reaction']),
+    );
+  }
+}
+
+/// One author's stories, oldest first.
+class StoryGroup {
+  final Account author;
+  final List<Story> stories;
+  final bool allViewed, isSelf;
+  StoryGroup({required this.author, required this.stories, this.allViewed = false, this.isSelf = false});
+
+  factory StoryGroup.fromJson(Map<String, dynamic> j) => StoryGroup(
+        author: Account.fromJson((j['identity'] as Map).cast()),
+        stories: [for (final s in (j['stories'] as List?) ?? const []) if (s is Map) Story.fromJson(s.cast())],
+        allViewed: _b(j['all_viewed']),
+        isSelf: _b(j['is_self']),
+      );
+}
+
 class Post {
   final String id;
   final String? url;
