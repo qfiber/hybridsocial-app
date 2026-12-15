@@ -14,7 +14,7 @@
   <a href="https://github.com/qfiber/hybridsocial">Platform</a>
 </p>
 
-> **Status: 0.1.0-alpha.** Usable for daily reading and posting, but expect rough edges.
+> **Status: 0.1.0-beta.** Usable for daily reading and posting, but expect rough edges.
 > Please report bugs in [Issues](https://github.com/qfiber/hybridsocial-app/issues).
 >
 > **Download:** Android test builds (unstable, signed with a test key) are on the
@@ -42,6 +42,8 @@ federated over ActivityPub. Anyone can run a server. This app works like Mastodo
 | Posts | Rich text, images/video, content warnings, sensitive media, quotes, threads |
 | Actions | Reply, boost, the platform's 7 reactions (👍 ❤️ 🤗 😂 😮 😢 😠), bookmark, delete, copy link |
 | Compose | Text, up to 4 media with descriptions, content warning, visibility, character limit from the server |
+| Streams | Vertical video feed: autoplay, sort, search, clips from the fediverse |
+| Stories | Strip over Home, viewer with reactions and viewers, new stories for 8, 16 or 24 hours |
 | Profiles | Header, bio, counts, follow/unfollow, "follows you" |
 | Search | People, hashtags, posts (remote accounts resolved) |
 | Notifications | List in the app + **real system notifications** (see below) |

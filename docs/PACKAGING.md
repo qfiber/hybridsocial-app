@@ -1,6 +1,6 @@
 # Packaging
 
-Version is set in `pubspec.yaml` (`version: 0.1.0-alpha.1+1` → name `0.1.0-alpha.1`, build `1`).
+Version is set in `pubspec.yaml` (`version: 0.1.0-beta.2+6` → name `0.1.0-beta.2`, build `6`).
 Raise the build number (`+N`) on every store upload.
 
 ## Built and published from Linux (by the contributors)

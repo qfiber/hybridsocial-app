@@ -1,8 +1,10 @@
 # Changelog
 
-## 0.1.0-beta.1 — unreleased
+## 0.1.0-beta.2 — 2026-12-15 (test build, unstable)
 
-Phase 3 of matching the web app (media), first part:
+The first public beta; beta.1 was a build for trying out Streams only.
+
+Phase 3 of matching the web app (media):
 - Streams is now in the app: one vertical clip to a screen, starting by itself and muted as on
   the web, with the sound choice kept for every clip. The ring around the sound button shows the
   progress and seeks. Trending / Newest / Oldest, search, clips of every shape, and clips from
@@ -10,8 +12,14 @@ Phase 3 of matching the web app (media), first part:
 - Autoplay follows your account's preference on the web, and changes it.
 - A clip pauses when you leave the tab or open a page over it, and the screen stays on only
   while one plays. Views are counted as on the web.
+- Stories: a strip of tiles over the Home feed, yours first, with a ring on those not seen yet.
+  Pictures stay for five seconds and videos for their length; tap the sides to go on or back,
+  hold to keep one still. React with six emojis; on your own, see who viewed it or delete it.
+- New story: a photo or video from the phone, a caption, and 8, 16 or 24 hours.
 
 Fixed:
+- Switching accounts kept showing the previous account's pages and posts; it now starts afresh.
+- Settings › Appearance: the names of the modes were broken in the middle of words.
 - The comment count on a post that started a conversation counts all of it, not only the
   direct replies (the server's `thread_reply_count`).
 - Opening a reply shows the replies under it at every depth, and what it answers in order,
