@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0-alpha.5 — unreleased (test build, unstable)
+## 0.1.0-alpha.5 — 2026-12-15 (test build, unstable)
 
 Phase 2b of matching the web app:
 - Replies under a post are nested with connector lines, with "show more replies" below the
