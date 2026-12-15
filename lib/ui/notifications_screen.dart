@@ -7,7 +7,7 @@ import '../core/models.dart';
 import '../core/notify.dart';
 import '../l10n/strings.dart';
 import '../state/app_state.dart';
-import 'post_card.dart';
+import 'post_actions.dart';
 import 'post_screen.dart';
 import 'profile_screen.dart';
 import 'timeline.dart';
@@ -102,7 +102,7 @@ class _NotificationRowState extends State<NotificationRow> {
     final cs = Theme.of(context).colorScheme;
     final ex = BrandExtras.of(context);
     final (icon, color) = _badge(cs, ex);
-    final glyph = n.type == 'reaction' ? reactions[n.reaction] : null;
+    final glyph = n.type == 'reaction' ? n.reaction : null;
 
     // "{name} reacted to your post", with the name in bold.
     final key = 'n_${n.type}';
@@ -178,7 +178,7 @@ class _NotificationRowState extends State<NotificationRow> {
                         border: Border.all(color: Theme.of(context).scaffoldBackgroundColor, width: 2),
                       ),
                       child: glyph != null
-                          ? Text(glyph, style: const TextStyle(fontSize: 11))
+                          ? ReactionGlyph(glyph, size: 11)
                           : Icon(icon, size: 11, fill: 1, color: Colors.white),
                     ),
                   ),

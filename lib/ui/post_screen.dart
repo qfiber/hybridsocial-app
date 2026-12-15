@@ -5,6 +5,7 @@ import '../core/models.dart';
 import '../l10n/strings.dart';
 import '../state/app_state.dart';
 import 'post_card.dart';
+import 'thread_view.dart';
 import 'widgets.dart';
 
 /// A post with the conversation around it.
@@ -59,16 +60,17 @@ class _PostScreenState extends State<PostScreen> {
       body: RefreshIndicator(
         onRefresh: _load,
         child: ContentWidth(
-          child: ListView(padding: const EdgeInsets.only(bottom: 80), children: [
-            for (final p in _before) PostCard(post: p),
-            if (_post != null) PostCard(post: _post!, expanded: true, onDeleted: () => Navigator.pop(context)),
-            if (_loading) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),
-            if (_error != null) Notice(icon: Icons.cloud_off, text: '${s('error')}\n$_error', onRetry: _load),
-            for (final p in _after)
-              Padding(
-                padding: EdgeInsetsDirectional.only(start: p.parentId == widget.postId ? 0 : 16),
-                child: PostCard(post: p),
-              ),
+          child: CustomScrollView(physics: const AlwaysScrollableScrollPhysics(), slivers: [
+            SliverList.list(children: [
+              for (final p in _before) PostCard(key: ValueKey(p.id), post: p, onDeleted: () => setState(() => _before.remove(p))),
+              if (_post != null) PostCard(post: _post!, expanded: true, onDeleted: () => Navigator.pop(context), onReplied: _load),
+              // Reloading (after a reply) keeps the replies on screen.
+              if (_loading && _after.isEmpty) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),
+              if (_error != null) Notice(icon: Icons.cloud_off, text: '${s('error')}\n$_error', onRetry: _load),
+            ]),
+            if (_post != null && _after.isNotEmpty)
+              ThreadReplies(root: _post!, replies: _after, onRemoved: (p) => setState(() => _after.remove(p))),
+            const SliverToBoxAdapter(child: SizedBox(height: 80)),
           ]),
         ),
       ),

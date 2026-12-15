@@ -13,6 +13,7 @@ import '../state/app_state.dart';
 import 'compose_screen.dart';
 import 'post_card.dart';
 import 'profile_screen.dart';
+import 'thread_view.dart';
 import 'widgets.dart';
 
 // The post card's deeper interactions, after the web's PostActions.svelte,
@@ -30,8 +31,14 @@ class ReactionDial {
   late Offset _center;
   late bool _below;
   late List<Offset> _spots;
+  late List<PremiumReaction> _premium;
   void Function(String type)? _onPick;
 
+  List<String> get _types => [...reactions.keys, for (final p in _premium) p.shortcode];
+  double get _reach => _premium.isEmpty ? _radius : _outer;
+
+  /// Premium reactions sit on a second, wider arc; the web stops at 14 too.
+  static const _outer = 162.0, _maxPremium = 7;
   static const _radius = 104.0;
   static const _hit = 34.0;
 
@@ -41,17 +48,29 @@ class ReactionDial {
     close();
     final size = MediaQuery.sizeOf(context);
     _onPick = onPick;
-    _below = global.dy < 170;
-    _center = Offset(global.dx.clamp(_radius + 30, size.width - _radius - 30), global.dy);
-    final types = reactions.keys.toList();
+    final caps = context.read<AppState>().caps;
+    _premium = caps.premiumAllowed ? caps.premium.take(_maxPremium).toList() : const [];
+    _below = global.dy < _reach + 66;
+    // Two arcs need a phone's whole width: there the dial sits in the middle.
+    final side = math.min(_reach + 30, size.width / 2);
+    _center = Offset(global.dx.clamp(side, size.width - side), global.dy);
+    final types = _types;
     final rtl = Directionality.of(context) == TextDirection.rtl;
     _spots = [
-      for (var i = 0; i < types.length; i++)
+      for (var i = 0; i < reactions.length; i++)
         () {
           // From the start side across to the end side, over (or under) the finger.
-          final t = i / (types.length - 1);
+          final t = i / (reactions.length - 1);
           final a = math.pi * (rtl ? t : 1 - t);
           return _center + Offset(math.cos(a) * _radius, (_below ? 1 : -1) * math.sin(a) * _radius);
+        }(),
+      for (var i = 0; i < _premium.length; i++)
+        () {
+          // Centred over the first arc, 25° apart, inside the screen's sides.
+          final off = (i - (_premium.length - 1) / 2) * 25 * math.pi / 180;
+          final a = math.pi / 2 + (rtl ? off : -off);
+          final wide = math.min(_outer, math.min(_center.dx, size.width - _center.dx) - 30);
+          return _center + Offset(math.cos(a) * wide, (_below ? 1 : -1) * math.sin(a) * _outer);
         }(),
     ];
     _hover.value = null;
@@ -92,8 +111,9 @@ class ReactionDial {
 
   void _pick(int i) {
     final f = _onPick;
+    final type = _types[i];
     close();
-    f?.call(reactions.keys.elementAt(i));
+    f?.call(type);
   }
 
   void close() {
@@ -129,12 +149,12 @@ class _DialView extends StatelessWidget {
               Positioned(
                 left: dial._center.dx - 70,
                 width: 140,
-                top: dial._below ? dial._center.dy + ReactionDial._radius + 34 : dial._center.dy - ReactionDial._radius - 62,
+                top: dial._below ? dial._center.dy + dial._reach + 34 : dial._center.dy - dial._reach - 62,
                 child: Center(
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                     decoration: BoxDecoration(color: cs.inverseSurface, borderRadius: BorderRadius.circular(99)),
-                    child: Text(s('react_${types[hover]}'), style: TextStyle(color: cs.onInverseSurface, fontSize: 12, fontWeight: FontWeight.w600)),
+                    child: Text(reactions.containsKey(types[hover]) ? s('react_${types[hover]}') : types[hover], style: TextStyle(color: cs.onInverseSurface, fontSize: 12, fontWeight: FontWeight.w600)),
                   ),
                 ),
               ),
@@ -157,12 +177,100 @@ class _DialView extends StatelessWidget {
                         border: Border.all(color: types[i] == current ? cs.primary : cs.outlineVariant, width: types[i] == current ? 2 : 1),
                         boxShadow: const [BoxShadow(color: Color(0x33000000), blurRadius: 10, offset: Offset(0, 3))],
                       ),
-                      child: Text(reactions[types[i]]!, style: const TextStyle(fontSize: 26)),
+                      child: ReactionGlyph(types[i], size: 26),
                     ),
                   ),
                 ),
               ),
           ]),
+        ),
+      ]),
+    );
+  }
+}
+
+/// A reaction as drawn everywhere: one of the seven, or a premium one by its
+/// emoji or image. One that isn't in the catalog shows its name.
+class ReactionGlyph extends StatelessWidget {
+  final String type;
+  final double size;
+  const ReactionGlyph(this.type, {super.key, required this.size});
+
+  @override
+  Widget build(BuildContext context) {
+    final known = reactions[type];
+    final p = known != null ? null : context.select<AppState, PremiumReaction?>((a) => a.caps.premium.where((r) => r.shortcode == type).firstOrNull);
+    final text = known ?? p?.character;
+    if (text != null) return Text(text, style: TextStyle(fontSize: size));
+    final name = SizedBox(width: size * 1.2, height: size * 1.2, child: FittedBox(child: Text(type)));
+    return p?.imageUrl == null ? name : NetImage(p!.imageUrl!, width: size * 1.2, height: size * 1.2, fallback: name);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Share to a group: pick one of yours, then quote the post there.
+
+Future<void> showShareToGroupSheet(BuildContext context, Post p) async {
+  final root = Navigator.of(context, rootNavigator: true);
+  final load = context.read<AppState>().api.myGroups();
+  final g = await showModalBottomSheet<GroupSummary>(
+    context: context,
+    useRootNavigator: true,
+    isScrollControlled: true,
+    showDragHandle: true,
+    constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .75),
+    builder: (_) => _GroupPicker(load: load),
+  );
+  if (g == null) return;
+  root.push(MaterialPageRoute(builder: (_) => ComposeScreen(quote: p, target: PostTarget.group(g.id, g.name)), fullscreenDialog: true));
+}
+
+class _GroupPicker extends StatefulWidget {
+  final Future<ResultPage<GroupSummary>> load;
+  const _GroupPicker({required this.load});
+  @override
+  State<_GroupPicker> createState() => _GroupPickerState();
+}
+
+class _GroupPickerState extends State<_GroupPicker> {
+  String _query = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final s = S.of(context);
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Text(s('shareToGroup'), style: Theme.of(context).textTheme.titleMedium),
+        Flexible(
+          child: FutureBuilder(
+            future: widget.load,
+            builder: (c, snap) {
+              if (snap.hasError) return Notice(icon: Symbols.cloud_off, text: '${s('error')}\n${snap.error}');
+              if (!snap.hasData) return const SizedBox(height: 160, child: Center(child: CircularProgressIndicator()));
+              final all = snap.data!.items;
+              if (all.isEmpty) return Notice(icon: Symbols.groups, text: '${s('noGroups')}\n${s('noGroupsHint')}');
+              final shown = [for (final g in all) if (g.name.toLowerCase().contains(_query)) g];
+              return ListView(shrinkWrap: true, children: [
+                if (all.length > 6)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                    child: TextField(
+                      decoration: InputDecoration(hintText: s('searchGroups'), prefixIcon: const Icon(Symbols.search), isDense: true),
+                      onChanged: (v) => setState(() => _query = v.trim().toLowerCase()),
+                    ),
+                  ),
+                if (shown.isEmpty) Padding(padding: const EdgeInsets.all(24), child: Center(child: Text(s('empty')))),
+                for (final g in shown)
+                  ListTile(
+                    leading: Avatar(g.avatarUrl, size: 40, fallback: g.name),
+                    title: Text(g.name, overflow: TextOverflow.ellipsis),
+                    subtitle: Text(s.f('members', {'n': g.members})),
+                    onTap: () => Navigator.pop(context, g),
+                  ),
+              ]);
+            },
+          ),
         ),
       ]),
     );
@@ -199,7 +307,7 @@ class _ReactionsSheet extends StatelessWidget {
         if (!snap.hasData) return const SizedBox(height: 200, child: Center(child: CircularProgressIndicator()));
         final groups = snap.data!;
         final all = [for (final g in groups) for (final a in g.accounts) (a, g.type)];
-        final tabs = [(s('all'), all.length, all), for (final g in groups) (reactions[g.type] ?? g.type, g.count, [for (final a in g.accounts) (a, g.type)])];
+        final tabs = [(null, all.length, all), for (final g in groups) (g.type, g.count, [for (final a in g.accounts) (a, g.type)])];
         return DefaultTabController(
           length: tabs.length,
           child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -207,13 +315,21 @@ class _ReactionsSheet extends StatelessWidget {
             TabBar(
               isScrollable: true,
               tabAlignment: TabAlignment.start,
-              tabs: [for (final t in tabs) Tab(text: '${t.$1}  ${t.$2}')],
+              tabs: [
+                for (final t in tabs)
+                  Tab(
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      t.$1 == null ? Text(s('all')) : ReactionGlyph(t.$1!, size: 16),
+                      Text('  ${t.$2}'),
+                    ]),
+                  ),
+              ],
             ),
             Flexible(
               child: TabBarView(children: [
                 for (final t in tabs)
                   ListView(shrinkWrap: true, children: [
-                    for (final (a, type) in t.$3) _AccountRow(account: a, trailing: Text(reactions[type] ?? '', style: const TextStyle(fontSize: 20))),
+                    for (final (a, type) in t.$3) _AccountRow(account: a, trailing: ReactionGlyph(type, size: 20)),
                   ]),
               ]),
             ),
@@ -681,18 +797,15 @@ class _CommentsSheetState extends State<_CommentsSheet> {
         ]),
       );
     } else {
-      body = ListView.builder(
-        controller: _scroll,
-        padding: const EdgeInsets.only(bottom: 8),
-        itemCount: _replies!.length,
-        itemBuilder: (c, i) {
-          final r = _replies![i];
-          return GestureDetector(
-            onLongPress: locked ? null : () => setState(() => _replyTo = r),
-            child: PostCard(key: ValueKey('c${r.id}'), post: r, onDeleted: () => setState(() => _replies!.remove(r))),
-          );
-        },
-      );
+      body = CustomScrollView(controller: _scroll, slivers: [
+        ThreadReplies(
+          root: widget.post,
+          replies: _replies!,
+          onRemoved: (r) => setState(() => _replies!.remove(r)),
+          onLongPress: locked ? null : (r) => setState(() => _replyTo = r),
+        ),
+        const SliverToBoxAdapter(child: SizedBox(height: 8)),
+      ]);
     }
 
     return Column(children: [

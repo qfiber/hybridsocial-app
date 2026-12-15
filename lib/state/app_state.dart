@@ -19,6 +19,9 @@ class AppState extends ChangeNotifier {
   ServerInfo? server;
   bool loading = true;
 
+  /// Preferences, tier and server features of the active account.
+  Capabilities caps = const Capabilities();
+
   /// 'server' (operator default) | 'system' | 'light' | 'dark'
   String themePref = 'server';
 
@@ -49,8 +52,9 @@ class AppState extends ChangeNotifier {
     if (active != null) {
       // Show the server's look at once from the cache, then refresh it.
       server = _cachedServer(active!.domain);
+      caps = _cachedCaps(active!);
       _refreshServer();
-      _refreshTokenIfNeeded();
+      _refreshTokenIfNeeded().then((_) => refreshCaps());
     }
     loading = false;
     notifyListeners();
@@ -64,6 +68,35 @@ class AppState extends ChangeNotifier {
       return ServerInfo.fromJson(domain, (jsonDecode(raw) as Map).cast());
     } catch (_) {
       return null;
+    }
+  }
+
+  Capabilities _cachedCaps(Session s) {
+    try {
+      return Capabilities.fromJson((jsonDecode(_prefs.getString('caps:${s.key}') ?? '{}') as Map).cast());
+    } catch (_) {
+      return const Capabilities();
+    }
+  }
+
+  /// Reads the account's preferences, tier and server features again; what
+  /// can't be fetched keeps its last known value.
+  Future<void> refreshCaps() async {
+    final s = active;
+    if (s == null) return;
+    try {
+      final key = 'caps:${s.key}';
+      final fresh = await api.capabilities();
+      final old = jsonDecode(_prefs.getString(key) ?? '{}') as Map;
+      final raw = jsonEncode({...old, ...fresh});
+      if (raw == _prefs.getString(key) || !sessions.any((x) => x.key == s.key)) return;
+      await _prefs.setString(key, raw);
+      if (active?.key == s.key) {
+        caps = _cachedCaps(s);
+        notifyListeners();
+      }
+    } catch (e) {
+      debugPrint('capabilities: $e');
     }
   }
 
@@ -127,23 +160,30 @@ class AppState extends ChangeNotifier {
   Future<void> switchTo(Session s) async {
     active = s;
     server = _cachedServer(s.domain);
+    caps = _cachedCaps(s);
     await SessionStore.setActive(s.key);
     notifyListeners();
     await _refreshServer();
     await _refreshTokenIfNeeded();
+    await refreshCaps();
   }
 
   Future<void> signOut(Session s, {bool revoke = true}) async {
     await Notify.unregisterPush(s);
     if (revoke) await OAuth.revoke(s);
     FeedDb.clearAccount(s.key);
+    await _prefs.remove('caps:${s.key}');
     sessions = sessions.where((x) => x.key != s.key).toList();
     await SessionStore.save(sessions);
     if (active?.key == s.key) {
       active = sessions.firstOrNull;
       server = active == null ? null : _cachedServer(active!.domain);
+      caps = active == null ? const Capabilities() : _cachedCaps(active!);
       await SessionStore.setActive(active?.key);
-      if (active != null) _refreshServer();
+      if (active != null) {
+        _refreshServer();
+        refreshCaps();
+      }
     }
     if (sessions.isEmpty) await Notify.stopBackground();
     notifyListeners();

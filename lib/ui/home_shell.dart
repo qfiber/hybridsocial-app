@@ -12,6 +12,7 @@ import '../core/branding.dart';
 import '../l10n/strings.dart';
 import '../state/app_state.dart';
 import 'compose_screen.dart';
+import 'drafts_screen.dart';
 import 'explore_screen.dart';
 import 'feed_tabs.dart';
 import 'notifications_screen.dart';
@@ -53,7 +54,11 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _refreshUnread();
+    if (state == AppLifecycleState.resumed) {
+      _refreshUnread();
+      // Preferences may have been changed on the web meanwhile.
+      context.read<AppState>().refreshCaps();
+    }
   }
 
   @override
@@ -153,8 +158,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       (WebIcons.pages, s('pages'), 0, () => _openOnWeb('/pages')),
       (WebIcons.notifications, s('notifications'), _unread.value, _openNotifications),
       (WebIcons.bookmarks, s('bookmarks'), 0, () => _push(const BookmarksScreen())),
-      (WebIcons.scheduled, s('scheduled'), 0, () => _openOnWeb('/scheduled')),
-      (WebIcons.drafts, s('drafts'), 0, () => _openOnWeb('/drafts')),
+      (WebIcons.scheduled, s('scheduled'), 0, () => _push(const ScheduledScreen())),
+      (WebIcons.drafts, s('drafts'), 0, () => _push(const DraftsScreen())),
       (WebIcons.settings, s('settings'), 0, () => _push(const SettingsScreen())),
     ];
     final picked = await showModalBottomSheet<VoidCallback>(

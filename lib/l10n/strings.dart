@@ -301,6 +301,39 @@ class S {
       'noComments': 'لا تعليقات بعد. كن أول من يعلّق.',
       'openFullComposer': 'فتح المحرّر الكامل',
       'repliesLocked': 'الردود مغلقة',
+      'showReplies1': 'عرض ردّ آخر',
+      'showReplies2': 'عرض ردّين آخرين',
+      'showRepliesFew': 'عرض {n} ردود أخرى',
+      'showRepliesMany': 'عرض {n} ردًّا آخر',
+      'showReplies': 'عرض {n} ردّ آخر',
+      'notInterested': 'لا يهمّني',
+      'postHidden': 'أُخفي المنشور',
+      'downloadVideo': 'تنزيل المقطع',
+      'downloading': 'جارٍ التنزيل…',
+      'downloaded': 'حُفظ المقطع',
+      'downloadFallback': 'تعذّر التنزيل مباشرة. سيُفتح المقطع في المتصفح لتحفظه.',
+      'chatWith': 'الدردشة مع {acct}',
+      'shareToGroup': 'مشاركة إلى مجموعة',
+      'noGroups': 'لم تنضمّ إلى أي مجموعة بعد',
+      'noGroupsHint': 'لا يمكنك مشاركة منشور إلا في مجموعة أنت عضو فيها.',
+      'searchGroups': 'ابحث في مجموعاتك…',
+      'members': 'الأعضاء: {n}',
+      'postingTo': 'النشر إلى {name}',
+      'muteTag': 'كتم',
+      'unmuteTag': 'إلغاء الكتم',
+      'noDrafts': 'لا مسودات بعد. استعمل «حفظ المسودة» في شاشة الكتابة لتحفظ منشورًا هنا.',
+      'resume': 'استئناف',
+      'deleteDraftConfirm': 'ستُحذف هذه المسودة نهائيًا، ولا يمكن التراجع عن ذلك.',
+      'draftPartsGone': 'المنشور أو الوسائط المرتبطة بهذه المسودة لم تعد موجودة، ففُتحت دونها',
+      'draftEmpty': '(فارغة)',
+      'draftMedia': 'وسائط: {n}',
+      'poll': 'استطلاع',
+      'noScheduled': 'لا منشورات مجدولة. ما تجدوله لوقت لاحق يظهر هنا.',
+      'editScheduled': 'تعديل المنشور المجدول',
+      'deleteScheduledConfirm': 'سيُحذف هذا المنشور المجدول نهائيًا ولن يُنشر.',
+      'keepIt': 'الإبقاء عليه',
+      'edit': 'تعديل',
+      'save': 'حفظ',
     },
     'en': {
       'app': 'HybridSocial',
@@ -582,8 +615,55 @@ class S {
       'noComments': 'No comments yet. Be the first to comment.',
       'openFullComposer': 'Open full composer',
       'repliesLocked': 'Replies are off',
+      'showReplies1': 'Show 1 more reply',
+      'showReplies': 'Show {n} more replies',
+      'notInterested': 'Not interested',
+      'postHidden': 'Post hidden',
+      'downloadVideo': 'Download video',
+      'downloading': 'Downloading…',
+      'downloaded': 'Video saved',
+      'downloadFallback': "Couldn't download it directly. Opening it in the browser so you can save it.",
+      'chatWith': 'Chat with {acct}',
+      'shareToGroup': 'Share to group',
+      'noGroups': "You haven't joined any groups yet",
+      'noGroupsHint': "You can only share a post into groups you're a member of.",
+      'searchGroups': 'Search your groups…',
+      'members': 'Members: {n}',
+      'postingTo': 'Posting to {name}',
+      'muteTag': 'Mute',
+      'unmuteTag': 'Unmute',
+      'noDrafts': 'No drafts yet. Use "Save draft" in the composer to keep a post here.',
+      'resume': 'Resume',
+      'deleteDraftConfirm': 'This draft will be permanently discarded. This cannot be undone.',
+      'draftPartsGone': 'The post or media attached to this draft no longer exists, so it opened without them',
+      'draftEmpty': '(empty)',
+      'draftMedia': 'Media: {n}',
+      'poll': 'Poll',
+      'noScheduled': 'No scheduled posts. Posts you schedule for later will appear here.',
+      'editScheduled': 'Edit scheduled post',
+      'deleteScheduledConfirm': 'This scheduled post will be permanently deleted and will not be published.',
+      'keepIt': 'Keep it',
+      'edit': 'Edit',
+      'save': 'Save',
     },
   };
+}
+
+/// "Show 3 more replies", with Arabic's plural forms.
+String moreReplies(S s, int n) {
+  final h = n % 100;
+  final key = n == 1
+      ? 'showReplies1'
+      : s.lang != 'ar'
+          ? 'showReplies'
+          : n == 2
+              ? 'showReplies2'
+              : h >= 3 && h <= 10
+                  ? 'showRepliesFew'
+                  : h >= 11
+                      ? 'showRepliesMany'
+                      : 'showReplies';
+  return s.f(key, {'n': n});
 }
 
 /// "5m", "3h", "2d", or a date for older items.

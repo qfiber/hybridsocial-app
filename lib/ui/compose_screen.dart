@@ -16,12 +16,26 @@ import 'widgets.dart';
 class _Attachment {
   final String path;
   Media? uploaded;
-  String alt = '';
+  String alt;
   Object? error;
   bool uploading = false;
-  _Attachment(this.path);
 
-  bool get isVideo => RegExp(r'\.(mp4|mov|webm|mkv|m4v)$', caseSensitive: false).hasMatch(path);
+  Widget image({double? height}) {
+    Widget none(_, _, _) => const ColoredBox(color: Colors.black26);
+    final m = uploaded;
+    return path.isEmpty && m != null
+        ? NetImage(m.previewUrl ?? m.url, height: height, fit: BoxFit.cover, fallback: none(null, null, null))
+        : Image.file(File(path), height: height, fit: BoxFit.cover, errorBuilder: none);
+  }
+
+  _Attachment(this.path) : alt = '';
+
+  /// Media already on the server, from a draft: there is no local file.
+  _Attachment.remote(Media this.uploaded)
+      : path = '',
+        alt = uploaded.description ?? '';
+
+  bool get isVideo => uploaded?.type == 'video' || RegExp(r'\.(mp4|mov|webm|mkv|m4v)$', caseSensitive: false).hasMatch(path);
 }
 
 /// The account tier's limits, fetched once per account.
@@ -42,7 +56,15 @@ class ComposeScreen extends StatefulWidget {
 
   /// Text to start with, such as "@someone ".
   final String? initialText;
-  const ComposeScreen({super.key, this.replyTo, this.quote, this.editing, this.initialText});
+
+  /// A server draft to go on with; what it answers, quotes and attaches comes
+  /// loaded in [replyTo], [quote] and [draftMedia].
+  final Draft? draft;
+  final List<Media> draftMedia;
+
+  /// The group or page to post in, instead of the profile.
+  final PostTarget? target;
+  const ComposeScreen({super.key, this.replyTo, this.quote, this.editing, this.initialText, this.draft, this.draftMedia = const [], this.target});
 
   /// The text of a post's HTML, with paragraphs and line breaks kept.
   static String plainText(String h) {
@@ -106,6 +128,28 @@ class _ComposeScreenState extends State<ComposeScreen> {
         _nsfw = true;
         _cw.text = e.spoilerText ?? '';
       }
+    }
+    final d = widget.draft;
+    if (d != null) {
+      _draftId = d.id;
+      _text.text = d.content;
+      _vis = d.visibility;
+      _nsfw = d.sensitive || d.spoilerText != null;
+      _cw.text = d.spoilerText ?? '';
+      _files.addAll(widget.draftMedia.map(_Attachment.remote));
+      if (d.pollOptions.isNotEmpty) {
+        _poll = [for (final o in d.pollOptions) TextEditingController(text: o)];
+        while (_poll!.length < 2) {
+          _poll!.add(TextEditingController());
+        }
+        _pollMultiple = d.pollMultiple;
+        final left = d.pollExpiresAt?.difference(d.updatedAt);
+        if (left != null) {
+          _pollDuration = _pollDurations.reduce((a, b) => (a - left).abs() <= (b - left).abs() ? a : b);
+        }
+      }
+      // A time that has passed would publish at once: choose a new one.
+      if (d.scheduledAt?.isAfter(DateTime.now()) ?? false) _scheduledAt = d.scheduledAt;
     }
     _text.addListener(_onText);
     _loadLimits();
@@ -228,7 +272,7 @@ class _ComposeScreenState extends State<ComposeScreen> {
       builder: (d) => AlertDialog(
         title: Text(s('describeImage')),
         content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          ClipRRect(borderRadius: BorderRadius.circular(10), child: Image.file(File(a.path), height: 140, fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox())),
+          ClipRRect(borderRadius: BorderRadius.circular(10), child: a.image(height: 140)),
           const SizedBox(height: 12),
           TextField(controller: c, autofocus: true, maxLines: 4, minLines: 2, maxLength: 1500),
           Text(s('altHint'), style: Theme.of(d).textTheme.bodySmall),
@@ -276,19 +320,8 @@ class _ComposeScreenState extends State<ComposeScreen> {
       if (keep == null) return;
     }
     if (!mounted) return;
-    final now = DateTime.now();
-    final day = await showDatePicker(
-      context: context,
-      firstDate: now,
-      lastDate: now.add(const Duration(days: 365)),
-      initialDate: _scheduledAt ?? now.add(const Duration(hours: 1)),
-    );
-    if (day == null || !mounted) return;
-    final time = await showTimePicker(context: context, initialTime: TimeOfDay.fromDateTime(_scheduledAt ?? now.add(const Duration(hours: 1))));
-    if (time == null) return;
-    final at = DateTime(day.year, day.month, day.day, time.hour, time.minute);
-    // The server wants it at least a few minutes ahead.
-    setState(() => _scheduledAt = at.isBefore(now.add(const Duration(minutes: 5))) ? now.add(const Duration(minutes: 6)) : at);
+    final at = await pickScheduleTime(context, _scheduledAt);
+    if (at != null && mounted) setState(() => _scheduledAt = at);
   }
 
   Future<void> _pickExpiry() async {
@@ -382,6 +415,8 @@ class _ComposeScreenState extends State<ComposeScreen> {
         parentId: widget.replyTo?.id,
         quoteId: widget.quote?.id,
         mediaIds: ids,
+        mediaTypes: [for (final a in _files) a.uploaded!.type],
+        target: widget.target,
         pollOptions: _poll == null ? null : _pollOptions,
         pollMultiple: _pollMultiple,
         pollDuration: _pollDuration,
@@ -389,6 +424,9 @@ class _ComposeScreenState extends State<ComposeScreen> {
         expiresIn: _expiresIn,
         markdown: _limits.markdown == 'none' ? null : _markdown,
       );
+      // Published: the draft it came from is done. Failing to delete it must
+      // not look like a failed post.
+      if (_draftId != null) app.api.deleteDraft(_draftId!).catchError((_) {});
       if (!mounted) return;
       toast(context, _scheduledAt != null ? s('postScheduled') : s('postPublished'));
       Navigator.pop(context, true);
@@ -417,11 +455,13 @@ class _ComposeScreenState extends State<ComposeScreen> {
         'parent_id': widget.replyTo?.id,
         'quote_id': widget.quote?.id,
         'scheduled_at': _scheduledAt?.toUtc().toIso8601String(),
-        if (_poll != null) ...{
-          'poll_options': _pollOptions,
-          'poll_multiple': _pollMultiple,
-          'poll_expires_at': DateTime.now().add(_pollDuration).toUtc().toIso8601String(),
-        },
+        // Without these, a draft for a group would come back as a profile post.
+        'group_id': widget.target?.groupId,
+        'page_id': widget.target?.pageId,
+        // Sent even when there is no poll: an update keeps what isn't named.
+        'poll_options': _poll == null ? null : _pollOptions,
+        'poll_multiple': _poll != null && _pollMultiple,
+        'poll_expires_at': _poll == null ? null : DateTime.now().add(_pollDuration).toUtc().toIso8601String(),
       }, id: _draftId);
       if (mounted) toast(context, s('draftSaved'));
       return true;
@@ -509,7 +549,20 @@ class _ComposeScreenState extends State<ComposeScreen> {
           ),
         );
 
+    final target = widget.target;
     final body = ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 16), children: [
+      if (target != null)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Row(children: [
+            Icon(target.groupId != null ? Symbols.groups : Symbols.description, size: 18, color: cs.primary),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(s.f('postingTo', {'name': target.name}),
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: cs.primary), overflow: TextOverflow.ellipsis),
+            ),
+          ]),
+        ),
       if (r != null)
         Padding(
           padding: const EdgeInsets.only(bottom: 10),
@@ -577,7 +630,7 @@ class _ComposeScreenState extends State<ComposeScreen> {
         ),
       if (_poll != null) _pollEditor(cs, s),
       if (_scheduledAt != null)
-        _infoRow(Symbols.schedule, s.f('willPublish', {'date': _fmt(context, _scheduledAt!)}), () => setState(() => _scheduledAt = null), cs),
+        _infoRow(Symbols.schedule, s.f('willPublish', {'date': formatWhen(context, _scheduledAt!)}), () => setState(() => _scheduledAt = null), cs),
       if (_expiresIn != null)
         _infoRow(Symbols.auto_delete, s.f('selfDeleteAfter', {'d': _durLabel(s, _expiresIn!)}), () => setState(() => _expiresIn = null), cs),
     ]);
@@ -694,7 +747,7 @@ class _ComposeScreenState extends State<ComposeScreen> {
           child: Stack(fit: StackFit.expand, children: [
             a.isVideo
                 ? ColoredBox(color: cs.surfaceContainerHigh, child: Icon(Symbols.movie, color: cs.onSurfaceVariant, size: 36))
-                : Image.file(File(a.path), fit: BoxFit.cover, errorBuilder: (_, _, _) => ColoredBox(color: cs.surfaceContainerHigh)),
+                : a.image(),
             if (a.uploading) const ColoredBox(color: Color(0x66000000), child: Center(child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))),
             if (a.error != null)
               ColoredBox(
@@ -797,11 +850,25 @@ class _ComposeScreenState extends State<ComposeScreen> {
           IconButton(onPressed: onClear, icon: const Icon(Symbols.close, size: 18), visualDensity: VisualDensity.compact),
         ]),
       );
+}
 
-  static String _fmt(BuildContext context, DateTime t) {
-    final l = MaterialLocalizations.of(context);
-    return '${l.formatMediumDate(t)} ${l.formatTimeOfDay(TimeOfDay.fromDateTime(t))}';
-  }
+/// A date and time, in the reader's own format.
+String formatWhen(BuildContext context, DateTime t) {
+  final l = MaterialLocalizations.of(context);
+  return '${l.formatMediumDate(t)} ${l.formatTimeOfDay(TimeOfDay.fromDateTime(t))}';
+}
+
+/// Asks for the day and time a post goes out; null when cancelled.
+Future<DateTime?> pickScheduleTime(BuildContext context, DateTime? current) async {
+  final now = DateTime.now();
+  final initial = current != null && current.isAfter(now) ? current : now.add(const Duration(hours: 1));
+  final day = await showDatePicker(context: context, firstDate: now, lastDate: now.add(const Duration(days: 365)), initialDate: initial);
+  if (day == null || !context.mounted) return null;
+  final time = await showTimePicker(context: context, initialTime: TimeOfDay.fromDateTime(initial));
+  if (time == null) return null;
+  final at = DateTime(day.year, day.month, day.day, time.hour, time.minute);
+  // The server wants it at least a few minutes ahead.
+  return at.isBefore(now.add(const Duration(minutes: 5))) ? now.add(const Duration(minutes: 6)) : at;
 }
 
 /// Common emojis, then the server's own (inserted as :shortcode:).

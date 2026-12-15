@@ -322,15 +322,74 @@ class PostList extends StatelessWidget {
       );
 }
 
-class TagScreen extends StatelessWidget {
+/// A hashtag's posts, with follow and mute as on the web's tag page.
+class TagScreen extends StatefulWidget {
   final String tag;
   const TagScreen({super.key, required this.tag});
   @override
+  State<TagScreen> createState() => _TagScreenState();
+}
+
+class _TagScreenState extends State<TagScreen> {
+  /// Null until the server answers: the buttons wait, to never say the
+  /// opposite of what is.
+  bool? _following, _muted;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    context.read<AppState>().api.tagStatus(widget.tag).then((st) {
+      if (!mounted) return;
+      setState(() {
+        _following = st.following;
+        _muted = st.muted;
+      });
+    }, onError: (Object e) => debugPrint('tag status: $e'));
+  }
+
+  Future<void> _run(Future<void> Function() call, VoidCallback done) async {
+    setState(() => _busy = true);
+    try {
+      await call();
+      if (mounted) setState(done);
+    } catch (e) {
+      if (mounted) toast(context, '$e');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final s = S.of(context);
     final api = context.read<AppState>().api;
+    final following = _following, muted = _muted;
     return Scaffold(
-      appBar: AppBar(title: Text('#$tag')),
-      body: PostList(load: (m) => api.hashtag(tag, maxId: m)),
+      appBar: AppBar(title: Text('#${widget.tag}')),
+      body: PostList(
+        load: (m) => api.hashtag(widget.tag, maxId: m),
+        header: following == null || muted == null
+            ? null
+            : Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+                child: Wrap(spacing: 8, children: [
+                  FilterChip(
+                    selected: following,
+                    avatar: following ? null : const Icon(Icons.add, size: 18),
+                    label: Text(following ? s('followingChip') : s('follow')),
+                    onSelected: _busy ? null : (on) => _run(() => api.followTag(widget.tag, on), () => _following = on),
+                  ),
+                  FilterChip(
+                    selected: muted,
+                    showCheckmark: false,
+                    avatar: Icon(muted ? Icons.notifications_active_outlined : Icons.notifications_off_outlined, size: 18),
+                    label: Text(muted ? s('unmuteTag') : s('muteTag')),
+                    onSelected: _busy ? null : (on) => _run(() => api.muteTag(widget.tag, on), () => _muted = on),
+                  ),
+                ]),
+              ),
+      ),
     );
   }
 }

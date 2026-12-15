@@ -245,8 +245,23 @@ class Api {
     return j is Map ? (j['count'] is int ? j['count'] as int : int.tryParse('${j['count']}') ?? 0) : 0;
   }
 
+  // [uri] encodes the path itself: encoding a tag here too would break Arabic ones.
   Future<ResultPage<Post>> hashtag(String tag, {String? maxId}) =>
-      list('/api/v1/timelines/tag/${Uri.encodeComponent(tag)}', Post.fromJson, maxId: maxId);
+      list('/api/v1/timelines/tag/$tag', Post.fromJson, maxId: maxId);
+
+  Future<({bool following, bool muted})> tagStatus(String tag) async {
+    final j = await get('/api/v1/accounts/tags/$tag/status');
+    return (following: j is Map && j['following'] == true, muted: j is Map && j['muted'] == true);
+  }
+
+  Future<void> followTag(String tag, bool on) => on
+      ? post('/api/v1/accounts/followed_tags', {'name': tag})
+      : delete('/api/v1/accounts/followed_tags/$tag');
+
+  Future<void> muteTag(String tag, bool on) {
+    final path = '/api/v1/accounts/muted_tags/$tag';
+    return on ? post(path) : delete(path);
+  }
 
   // ---- Posts ------------------------------------------------------------
 
@@ -254,7 +269,11 @@ class Api {
 
   Future<({List<Post> ancestors, List<Post> descendants})> context(String id) async {
     final j = (await get('/api/v1/statuses/$id/context') as Map);
-    List<Post> parse(dynamic l) => ((l as List?) ?? []).whereType<Map>().map((e) => Post.fromJson(e.cast())).toList();
+    // Tombstones stand for deleted posts and have no author or text.
+    List<Post> parse(dynamic l) => [
+          for (final e in (l as List?) ?? const [])
+            if (e is Map && e['tombstone'] == null && e['account'] is Map) Post.fromJson(e.cast()),
+        ];
     return (ancestors: parse(j['ancestors']), descendants: parse(j['descendants']));
   }
 
@@ -270,6 +289,8 @@ class Api {
     String? parentId,
     String? quoteId,
     List<String> mediaIds = const [],
+    List<String> mediaTypes = const [],
+    PostTarget? target,
     List<String>? pollOptions,
     bool pollMultiple = false,
     Duration? pollDuration,
@@ -285,6 +306,9 @@ class Api {
       if (spoiler != null && spoiler.isNotEmpty) 'spoiler_text': spoiler,
       if (parentId != null) ...{'parent_id': parentId, 'in_reply_to_id': parentId},
       if (mediaIds.isNotEmpty) 'media_ids': mediaIds,
+      if (mediaIds.isNotEmpty) 'post_type': ?_mediaPostType(mediaTypes, content),
+      if (target?.groupId != null) 'group_id': target!.groupId,
+      if (target?.pageId != null) 'page_id': target!.pageId,
       if (quoteId != null) 'quote_id': quoteId,
       if (pollOptions != null) ...{
         'post_type': 'poll',
@@ -300,10 +324,32 @@ class Api {
     return null;
   }
 
+  /// As the web composer: all videos go to Streams, all audio is an audio
+  /// post, and other media without a caption must say it is one, or the
+  /// server asks for text.
+  static String? _mediaPostType(List<String> types, String content) {
+    if (types.isNotEmpty && types.every((t) => t == 'audio')) return 'audio';
+    if (types.isNotEmpty && types.every((t) => t == 'video')) return 'video_stream';
+    return content.trim().isEmpty ? 'media' : null;
+  }
+
   /// What this account may do when posting (its tier), from /auth/me.
   Future<ComposeLimits> composeLimits() async {
     final j = await get('/api/v1/auth/me');
     return ComposeLimits.fromJson(j is Map ? j.cast() : const {});
+  }
+
+  /// The raw answers behind [Capabilities]; a part that fails is left out.
+  Future<Map<String, dynamic>> capabilities() async {
+    Future<dynamic> part(String path) => get(path).catchError((_) => null);
+    final r = await Future.wait([part('/api/v1/auth/me'), part('/api/v1/instance/info'), part('/api/v1/premium_reactions')]);
+    final me = r[0], info = r[1];
+    return {
+      // Only what is used: this is cached, and /auth/me also has the email.
+      if (me is Map) 'me': {'preferences': me['preferences'], 'limits': me['limits']},
+      if (info is Map) 'info': {'translation_enabled': info['translation_enabled']},
+      if (r[2] is Map) 'reactions': r[2],
+    };
   }
 
   /// Accounts or hashtags for the composer's @ and # suggestions.
@@ -335,6 +381,28 @@ class Api {
     final j = id == null ? await post('/api/v1/drafts', body) : await put('/api/v1/drafts/$id', body);
     return j is Map ? j['id']?.toString() : null;
   }
+
+  Future<List<Draft>> drafts() async {
+    final j = await get('/api/v1/drafts');
+    return [for (final d in (j is Map ? j['drafts'] as List? : null) ?? const []) if (d is Map) Draft.fromJson(d.cast())];
+  }
+
+  Future<void> deleteDraft(String id) => delete('/api/v1/drafts/$id');
+
+  Future<List<ScheduledPost>> scheduledPosts() async {
+    final j = await get('/api/v1/scheduled_statuses');
+    return [for (final p in (j is List ? j : const [])) if (p is Map) ScheduledPost.fromJson(p.cast())];
+  }
+
+  Future<void> updateScheduled(String id, {required String content, DateTime? at}) => put('/api/v1/scheduled_statuses/$id',
+      {'content': content, if (at != null) 'scheduled_at': at.toUtc().toIso8601String()});
+
+  Future<void> deleteScheduled(String id) => delete('/api/v1/scheduled_statuses/$id');
+
+  Future<Media> media(String id) async => Media.fromJson((await get('/api/v1/media/$id') as Map).cast());
+
+  /// The groups this account has joined.
+  Future<ResultPage<GroupSummary>> myGroups() => list('/api/v1/groups', GroupSummary.fromJson, query: {'filter': 'member'}, limit: 100);
 
   Future<void> setMediaDescription(String id, String alt) => put('/api/v1/media/$id', {'alt_text': alt, 'description': alt});
 

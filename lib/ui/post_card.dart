@@ -1,5 +1,7 @@
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
+import 'package:http/http.dart' as http;
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -61,7 +63,25 @@ class PostCard extends StatefulWidget {
 
   /// After the author edited it: the post as the server now has it.
   final ValueChanged<Post>? onEdited;
-  const PostCard({super.key, required this.post, this.expanded = false, this.onDeleted, this.onEdited});
+
+  /// After a reply was sent from this card's composer.
+  final VoidCallback? onReplied;
+
+  /// A reply inside a thread: smaller avatar, text and margins.
+  final bool compact;
+
+  /// Who this answers, in place of what the post says; '' shows nothing.
+  final String? replyToAcct;
+  const PostCard({
+    super.key,
+    required this.post,
+    this.expanded = false,
+    this.onDeleted,
+    this.onEdited,
+    this.onReplied,
+    this.compact = false,
+    this.replyToAcct,
+  });
 
   @override
   State<PostCard> createState() => _PostCardState();
@@ -69,6 +89,7 @@ class PostCard extends StatefulWidget {
 
 class _PostCardState extends State<PostCard> {
   bool _revealed = false;
+  bool _hidden = false; // "not interested": only here, as on the web
   bool _busy = false;
   bool? _followed; // the Follow chip, after a tap
   late String _body = _bodyFor(widget.post);
@@ -89,6 +110,7 @@ class _PostCardState extends State<PostCard> {
   void didUpdateWidget(PostCard old) {
     super.didUpdateWidget(old);
     if (old.post != widget.post) _fresh = null;
+    if (old.post.id != widget.post.id) _hidden = false;
     if (old.post.contentHtml != p.contentHtml || old.post.meta.tags.length != p.meta.tags.length) _body = _bodyFor(p);
   }
 
@@ -217,6 +239,33 @@ class _PostCardState extends State<PostCard> {
     }
   }
 
+  /// Asks where to save the video, then writes it there as it downloads.
+  Future<void> _download(Media m) async {
+    final s = S.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    void say(String t) => messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(t)));
+    final url = Uri.parse(m.url);
+    final client = http.Client();
+    try {
+      final r = await client.send(http.Request('GET', url)).timeout(const Duration(seconds: 30));
+      if (r.statusCode != 200) throw http.ClientException('HTTP ${r.statusCode}', url);
+      final ext = RegExp(r'\.(mp4|webm|mov|m4v|ogv)$', caseSensitive: false).firstMatch(url.path)?.group(1)?.toLowerCase() ?? 'mp4';
+      final name = 'video-${p.id}.$ext';
+      say(s('downloading'));
+      final saved = FilePicker.supportsSaveFileFromStream
+          ? await FilePicker.saveFileFromStream(fileName: name, mimeType: 'video/$ext', data: r.stream.map(Uint8List.fromList))
+          : await FilePicker.saveFile(fileName: name, mimeType: 'video/$ext', bytes: await r.stream.toBytes());
+      saved == null ? messenger.hideCurrentSnackBar() : say(s('downloaded'));
+    } catch (_) {
+      say(s('downloadFallback'));
+      launchUrl(url, mode: LaunchMode.externalApplication);
+    } finally {
+      client.close();
+    }
+  }
+
   /// The ⋯ menu, with the web's rows in its order (PostActions.svelte).
   Future<void> _more() async {
     final s = S.of(context);
@@ -228,23 +277,28 @@ class _PostCardState extends State<PostCard> {
     final remote = domain != null && domain != app.active?.domain;
     final acct = p.account.acct;
     final public = p.visibility == 'public' || p.visibility == 'unlisted';
+    final video = p.media.where((m) => m.type == 'video').firstOrNull;
     final rows = <(IconData, String, String, bool)>[
       if (remote && p.url != null) (Symbols.open_in_new, s('displayOnOrigin'), 'origin', false),
       if (public) (Symbols.format_quote, s('quotePost'), 'quote', false),
+      if (public) (Symbols.group_add, s('shareToGroup'), 'group', false),
       if (p.url != null) (Symbols.share, s('share'), 'share', false),
       if (p.url != null) (Symbols.link, s('copyLink'), 'copy', false),
+      if (video != null) (Symbols.download, s('downloadVideo'), 'download', false),
       (p.isBookmarked ? Symbols.bookmark_remove : Symbols.bookmark, p.isBookmarked ? s('unbookmark') : s('bookmark'), 'bookmark', false),
       (p.isMuted ? Symbols.notifications_active : Symbols.notifications_off, p.isMuted ? s('unmuteThread') : s('muteThread'), 'muteThread', false),
-      if (p.contentHtml.trim().isNotEmpty) (Symbols.translate, _translated != null ? s('showOriginal') : s('translate'), 'translate', false),
+      if (app.caps.translation && p.contentHtml.trim().isNotEmpty) (Symbols.translate, _translated != null ? s('showOriginal') : s('translate'), 'translate', false),
       if (mine) (p.isPinned ? Symbols.keep_off : Symbols.push_pin, p.isPinned ? s('unpinPost') : s('pinPost'), 'pin', false),
       if (mine && p.canEdit) (Symbols.edit, s('editPost'), 'edit', false),
       if (p.editedAt != null) (Symbols.history, s('editHistory'), 'history', false),
       if (mine) (Symbols.delete, s('delete'), 'delete', true),
       if (!mine) ...[
         (Symbols.alternate_email, s.f('mentionUser', {'acct': acct}), 'mention', false),
+        (Symbols.chat, s.f('chatWith', {'acct': acct}), 'chat', false),
         (Symbols.volume_off, s.f('muteUser', {'acct': acct}), 'muteUser', true),
         (Symbols.block, s.f('blockUser', {'acct': acct}), 'blockUser', true),
         if (remote) (Symbols.public_off, s.f('blockDomain', {'domain': domain}), 'blockDomain', true),
+        (Symbols.visibility_off, s('notInterested'), 'hide', false),
         (Symbols.flag, s('report'), 'report', true),
       ],
     ];
@@ -276,6 +330,17 @@ class _PostCardState extends State<PostCard> {
         launchUrl(Uri.parse(p.url!), mode: LaunchMode.externalApplication);
       case 'quote':
         Navigator.of(context, rootNavigator: true).push(MaterialPageRoute(builder: (_) => ComposeScreen(quote: p), fullscreenDialog: true));
+      case 'group':
+        showShareToGroupSheet(context, p);
+      case 'download':
+        _download(video!);
+      case 'chat':
+        // Messages are still the web's (phase 4).
+        launchUrl(Uri.https(app.active!.domain, '/messages/new', {'to': acct.substring(1)}), mode: LaunchMode.externalApplication);
+      case 'hide':
+        toast(context, s('postHidden'));
+        setState(() => _hidden = true);
+        widget.onDeleted?.call();
       case 'share':
         SharePlus.instance.share(ShareParams(text: p.url!));
       case 'copy':
@@ -334,11 +399,18 @@ class _PostCardState extends State<PostCard> {
 
   void _openPost() => Navigator.push(context, MaterialPageRoute(builder: (_) => PostScreen(postId: p.id, initial: p)));
 
-  void _reply() =>
-      Navigator.of(context, rootNavigator: true).push(MaterialPageRoute(builder: (_) => ComposeScreen(replyTo: p), fullscreenDialog: true));
+  Future<void> _reply() async {
+    final sent = await Navigator.of(context, rootNavigator: true)
+        .push<bool>(MaterialPageRoute(builder: (_) => ComposeScreen(replyTo: p), fullscreenDialog: true));
+    if (sent == true) widget.onReplied?.call();
+  }
 
   @override
   Widget build(BuildContext context) {
+    if (_hidden) return const SizedBox.shrink();
+    final compact = widget.compact;
+    final avatar = compact ? 28.0 : 44.0;
+    final replyTo = widget.replyToAcct ?? (p.meta.replyToAcct == null ? '' : '@${p.meta.replyToAcct}');
     final s = S.of(context);
     final cs = Theme.of(context).colorScheme;
     final ex = BrandExtras.of(context);
@@ -346,7 +418,7 @@ class _PostCardState extends State<PostCard> {
     final meta = p.meta;
     final hidden = (p.sensitive || p.spoilerText != null) && !_revealed;
     final tertiary = TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: ex.textTertiary);
-    final secondary = TextStyle(fontSize: 13, color: cs.onSurfaceVariant);
+    final secondary = TextStyle(fontSize: compact ? 12 : 13, color: cs.onSurfaceVariant);
 
     // Header rows, beside the avatar.
     final header = <Widget>[
@@ -363,7 +435,7 @@ class _PostCardState extends State<PostCard> {
           child: GestureDetector(
             onTap: () => _openProfile(p.account),
             child: Text(p.account.name,
-                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700), overflow: TextOverflow.ellipsis, maxLines: 1),
+                style: TextStyle(fontSize: compact ? 14 : 16, fontWeight: FontWeight.w700), overflow: TextOverflow.ellipsis, maxLines: 1),
           ),
         ),
         if (p.account.isVerified)
@@ -417,14 +489,14 @@ class _PostCardState extends State<PostCard> {
             ),
           ),
         ),
-      if (meta.replyToAcct != null)
+      if (replyTo.isNotEmpty)
         Padding(
           padding: const EdgeInsets.only(top: 8),
           child: Row(children: [
             Icon(Symbols.reply, size: 14, color: cs.onSurfaceVariant),
             const SizedBox(width: 4),
             Flexible(
-              child: Text('${s('replyingTo')} @${meta.replyToAcct}',
+              child: Text('${s('replyingTo')} $replyTo',
                   style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant), overflow: TextOverflow.ellipsis),
             ),
           ]),
@@ -434,11 +506,11 @@ class _PostCardState extends State<PostCard> {
       else ...[
         if (_body.trim().isNotEmpty)
           Padding(
-            padding: const EdgeInsets.only(top: 12),
+            padding: EdgeInsets.only(top: compact ? 6 : 12),
             child: _withCollapse(HtmlBody(
               _translated ?? _body,
               onLink: (u) => openLink(context, u),
-              style: TextStyle(fontSize: 15, height: 1.6, color: cs.onSurface),
+              style: TextStyle(fontSize: compact ? 14 : 15, height: 1.6, color: cs.onSurface),
             )),
           ),
         if (_translated != null || _translating)
@@ -474,7 +546,7 @@ class _PostCardState extends State<PostCard> {
     ];
 
     return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      margin: compact ? const EdgeInsets.symmetric(vertical: 4) : const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
         color: cs.surfaceContainerLowest,
         borderRadius: BorderRadius.circular(14),
@@ -492,13 +564,13 @@ class _PostCardState extends State<PostCard> {
           borderRadius: BorderRadius.circular(14),
           onTap: widget.expanded ? null : _openPost,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 18, 12, 4),
+            padding: compact ? const EdgeInsets.fromLTRB(12, 10, 12, 0) : const EdgeInsets.fromLTRB(12, 18, 12, 4),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Stack(children: [
                 Padding(
-                  padding: const EdgeInsetsDirectional.only(start: 52),
+                  padding: EdgeInsetsDirectional.only(start: avatar + 8),
                   child: ConstrainedBox(
-                    constraints: const BoxConstraints(minHeight: 44),
+                    constraints: BoxConstraints(minHeight: avatar),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: header),
                   ),
                 ),
@@ -507,13 +579,13 @@ class _PostCardState extends State<PostCard> {
                   top: 0,
                   child: GestureDetector(
                     onTap: () => _openProfile(p.account),
-                    child: Avatar(p.account.avatarUrl, size: 44, fallback: p.account.name),
+                    child: Avatar(p.account.avatarUrl, size: avatar, fallback: p.account.name),
                   ),
                 ),
               ]),
               ...body,
               Padding(
-                padding: const EdgeInsets.only(top: 16, bottom: 4),
+                padding: compact ? const EdgeInsets.only(top: 8) : const EdgeInsets.only(top: 16, bottom: 4),
                 child: Divider(height: 1, color: cs.outlineVariant),
               ),
               _actions(s, cs),
@@ -563,7 +635,7 @@ class _PostCardState extends State<PostCard> {
         child: Semantics(
           label: s('like'),
           child: pill(
-            icon: r == null ? const Icon(Symbols.thumb_up) : Text(reactions[r] ?? '👍', style: const TextStyle(fontSize: 18)),
+            icon: r == null ? const Icon(Symbols.thumb_up) : ReactionGlyph(r, size: 18),
             n: p.reactionCount,
             color: r == null ? null : cs.error,
             onTap: () => r == null ? _react('like') : _react(null),
@@ -607,7 +679,7 @@ class _PostCardState extends State<PostCard> {
                       color: cs.surfaceContainerHigh,
                       border: Border.all(color: cs.surfaceContainerLowest, width: 1.5),
                     ),
-                    child: Text(reactions[top[i].$1] ?? '👍', style: const TextStyle(fontSize: 11)),
+                    child: ReactionGlyph(top[i].$1, size: 11),
                   ),
                 ),
             ]),

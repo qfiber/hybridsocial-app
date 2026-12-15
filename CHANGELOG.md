@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.1.0-alpha.5 — unreleased (test build, unstable)
+
+Phase 2b of matching the web app:
+- Replies under a post are nested with connector lines, with "show more replies" below the
+  fifth level, or a flat list, oldest first, as your Replies preference on the web says. The
+  same in the comments sheet. Sending a reply from a post's page shows it at once.
+- Premium reactions: on a second arc of the reaction dial when your tier allows them, and
+  drawn properly (emoji or image) wherever reactions show.
+- ⋯ menu: share to a group, download video, chat with the author (opens the web for now),
+  and "not interested", which hides the post on this device. Translate shows only if the
+  server has translation on.
+- Drafts and Scheduled are now pages in the app: resume a draft with its media, poll, group
+  and the post it answers; change a scheduled post's text or time; delete either. A draft is
+  deleted once published.
+- Hashtag page: follow and mute the hashtag.
+
+Fixed:
+- Arabic (and other non-Latin) hashtag pages asked the server for the wrong tag.
+- Photos without text were refused, and videos posted from the app did not reach Streams.
+- "Edit" was missing from your own posts on servers with no edit deadline.
+
 ## 0.1.0-alpha.4 — 2026-12-14 (test build, unstable)
 
 Phase 2 of matching the web app (interactions):

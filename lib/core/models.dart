@@ -178,7 +178,8 @@ class Post {
     this.meta = const PostMeta(),
   });
 
-  bool get canEdit => editExpiresAt != null && editExpiresAt!.isAfter(DateTime.now());
+  /// No deadline means it can always be edited.
+  bool get canEdit => editExpiresAt == null || editExpiresAt!.isAfter(DateTime.now());
 
   /// The JSON this post was parsed from, kept so the feed can be stored
   /// in the local database and parsed again the same way.
@@ -583,7 +584,133 @@ class ServerInfo {
   }
 }
 
-/// One page of results plus the cursor for the next one (from the Link header).
+/// What this account sees beyond the basics: its preferences and tier (from
+/// /auth/me), the server's premium reactions, and whether it translates.
+class Capabilities {
+  /// `preferences.reply_layout`: replies as a flat list, not nested.
+  final bool flatReplies;
+
+  /// The tier may use premium reactions (`limits.custom_emoji`).
+  final bool premiumAllowed;
+  final bool translation;
+  final List<PremiumReaction> premium;
+  const Capabilities({this.flatReplies = false, this.premiumAllowed = false, this.translation = false, this.premium = const []});
+
+  /// From the three raw answers; also how they are cached.
+  factory Capabilities.fromJson(Map<String, dynamic> j) {
+    Map at(dynamic m, String k) => m is Map && m[k] is Map ? m[k] as Map : const {};
+    final list = at(j, 'reactions')['premium'];
+    return Capabilities(
+      flatReplies: at(j['me'], 'preferences')['reply_layout'] == 'flat',
+      premiumAllowed: at(j['me'], 'limits')['custom_emoji'] == true,
+      translation: at(j, 'info')['translation_enabled'] == true,
+      premium: [
+        for (final r in (list is List ? list : const []))
+          if (r is Map && _s(r['shortcode']) != null)
+            PremiumReaction(r['shortcode'], character: _s(r['character']), imageUrl: _s(r['image_url'])),
+      ],
+    );
+  }
+}
+
+/// A reaction from the server's curated premium set, sent by its shortcode.
+class PremiumReaction {
+  final String shortcode;
+  final String? character, imageUrl;
+  const PremiumReaction(this.shortcode, {this.character, this.imageUrl});
+}
+
+/// A post waiting for its time (`/api/v1/scheduled_statuses`).
+class ScheduledPost {
+  final String id, content, visibility;
+  final String? spoilerText;
+  final DateTime? scheduledAt;
+  const ScheduledPost({required this.id, this.content = '', this.visibility = 'public', this.spoilerText, this.scheduledAt});
+
+  factory ScheduledPost.fromJson(Map<String, dynamic> j) => ScheduledPost(
+        id: '${j['id']}',
+        content: _s(j['content']) ?? '',
+        visibility: _s(j['visibility']) ?? 'public',
+        spoilerText: _s(j['spoiler_text']),
+        scheduledAt: DateTime.tryParse('${j['scheduled_at']}')?.toLocal(),
+      );
+}
+
+/// Where a post goes when not to the profile: a group, or a page.
+class PostTarget {
+  final String? groupId, pageId;
+  final String name;
+  const PostTarget.group(String id, this.name)
+      : groupId = id,
+        pageId = null;
+  const PostTarget.page(String id, this.name)
+      : groupId = null,
+        pageId = id;
+}
+
+/// A post saved on the server to finish later (`/api/v1/drafts`).
+class Draft {
+  final String id, content, visibility;
+  final String? spoilerText, parentId, quoteId;
+  final bool sensitive, pollMultiple;
+  final List<String> mediaIds, pollOptions;
+  final PostTarget? target;
+  final DateTime? scheduledAt, pollExpiresAt;
+  final DateTime updatedAt;
+  const Draft({
+    required this.id,
+    this.content = '',
+    this.visibility = 'public',
+    this.spoilerText,
+    this.parentId,
+    this.quoteId,
+    this.sensitive = false,
+    this.pollMultiple = false,
+    this.mediaIds = const [],
+    this.pollOptions = const [],
+    this.target,
+    this.scheduledAt,
+    this.pollExpiresAt,
+    required this.updatedAt,
+  });
+
+  factory Draft.fromJson(Map<String, dynamic> j) {
+    String name(String k) => j[k] is Map ? _s(j[k]['name']) ?? '' : '';
+    final group = _s(j['group_id']), page = _s(j['page_id']);
+    return Draft(
+      id: '${j['id']}',
+      content: _s(j['content']) ?? '',
+      visibility: _s(j['visibility']) ?? 'public',
+      spoilerText: _s(j['spoiler_text']),
+      parentId: _s(j['parent_id']),
+      quoteId: _s(j['quote_id']),
+      sensitive: _b(j['sensitive']),
+      pollMultiple: _b(j['poll_multiple']),
+      mediaIds: [for (final m in (j['media_ids'] as List?) ?? const []) '$m'],
+      pollOptions: [for (final o in (j['poll_options'] as List?) ?? const []) '$o'],
+      target: group != null
+          ? PostTarget.group(group, name('group'))
+          : page != null
+              ? PostTarget.page(page, name('page'))
+              : null,
+      scheduledAt: DateTime.tryParse('${j['scheduled_at']}')?.toLocal(),
+      pollExpiresAt: DateTime.tryParse('${j['poll_expires_at']}')?.toLocal(),
+      updatedAt: _d(j['updated_at']),
+    );
+  }
+}
+
+/// A group the viewer belongs to, as the share sheet lists it.
+class GroupSummary {
+  final String id, name;
+  final String? avatarUrl;
+  final int members;
+  const GroupSummary({required this.id, required this.name, this.avatarUrl, this.members = 0});
+
+  factory GroupSummary.fromJson(Map<String, dynamic> j) =>
+      GroupSummary(id: '${j['id']}', name: _s(j['name']) ?? '', avatarUrl: _s(j['avatar_url']), members: _i(j['member_count']));
+}
+
 /// The account tier's posting limits (`limits` in /api/v1/auth/me).
 class ComposeLimits {
   final int chars, media, pollOptions;
@@ -620,6 +747,7 @@ class ComposeLimits {
   }
 }
 
+/// One page of results plus the cursor for the next one (from the Link header).
 class ResultPage<T> {
   final List<T> items;
   final String? nextMaxId;
