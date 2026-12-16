@@ -85,8 +85,10 @@ The request itself needs a GitLab account and goes to fdroiddata.
 
 The app registers itself on each server with:
 
-- `com.qfiber.hybridsocial://oauth` — Android, iOS, macOS
-- `http://localhost:43823/callback` — Linux, Windows (system browser comes back to a short-lived
-  local server)
+- `com.qfiber.hybridsocial://oauth` — every system
 
-No server configuration is needed; the server accepts both forms.
+No server configuration is needed. On Linux and Windows the app registers this scheme for the user
+when signing in; the system then starts it a second time with the link, which is handed to the
+waiting one over port 43823 on the loopback interface (`lib/core/desktop_sign_in.dart`). Don't go
+back to an `http://localhost` address: the firewall in front of some servers answers 403 to any
+sign-in link that has an `http(s)://` address in it.

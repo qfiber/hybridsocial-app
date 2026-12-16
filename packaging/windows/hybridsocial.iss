@@ -45,5 +45,9 @@ Source: "..\..\build\windows\x64\runner\Release\*"; DestDir: "{app}"; Flags: ign
 Name: "{autoprograms}\HybridSocial"; Filename: "{app}\hybridsocial.exe"; AppUserModelID: "com.qfiber.hybridsocial"
 Name: "{autodesktop}\HybridSocial"; Filename: "{app}\hybridsocial.exe"; Tasks: desktopicon
 
+[Registry]
+; Written by the app when signing in (lib/core/desktop_sign_in.dart).
+Root: HKCU; Subkey: "Software\Classes\com.qfiber.hybridsocial"; Flags: dontcreatekey uninsdeletekey
+
 [Run]
 Filename: "{app}\hybridsocial.exe"; Description: "{cm:LaunchProgram,HybridSocial}"; Flags: nowait postinstall skipifsilent

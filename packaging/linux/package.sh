@@ -64,8 +64,8 @@ Version: ${version/-/\~}
 Architecture: amd64
 Maintainer: HybridSocial contributors <noreply@github.com>
 Installed-Size: $(du -sk "$deb/usr" | cut -f1)
-Depends: libc6 (>= $glibc), libstdc++6, libgcc-s1, libgtk-3-0 | libgtk-3-0t64, libmpv2, libsecret-1-0, libepoxy0, zlib1g
-Recommends: ffmpeg, pulseaudio-utils, gnome-keyring | org.freedesktop.secrets, xdg-desktop-portal | zenity
+Depends: libc6 (>= $glibc), libstdc++6, libgcc-s1, libgtk-3-0 | libgtk-3-0t64, libmpv2, libsecret-1-0, libepoxy0, libegl1, libgl1, libgles2, zlib1g
+Recommends: xdg-utils, ffmpeg, pulseaudio-utils, gnome-keyring | org.freedesktop.secrets, xdg-desktop-portal | zenity
 Section: net
 Priority: optional
 Homepage: https://qfiber.github.io/hybridsocial-app/
@@ -91,7 +91,9 @@ needs() { LC_ALL=C ldd "$1" | awk '$2 == "=>" && $3 ~ /^\// {print $3}' | sort -
 find_lib() { LC_ALL=C /sbin/ldconfig -p | awk -v n="$1" '$1 == n && /x86-64/ && !found {print $NF; found = 1}'; }
 gtk=$(find_lib libgtk-3.so.0)
 { needs "$gtk"; echo "$gtk"; } | xargs -n1 basename | sort -u > "$work/system"
-# Never bundled: they belong to the machine's drivers and sound setup.
+# Never bundled: they belong to the machine's drivers and sound setup, or the
+# drivers need them, at their own version: with an older libstdc++ in here,
+# Mesa does not load on a newer system and the app ends at once.
 cat >> "$work/system" <<EOF
 libasound.so.2
 libdrm.so.2
@@ -100,9 +102,19 @@ libgbm.so.1
 libGL.so.1
 libGLX.so.0
 libGLdispatch.so.0
+libstdc++.so.6
+libgcc_s.so.1
+libresolv.so.2
+libX11-xcb.so.1
+libxcb-dri2.so.0
+libxcb-dri3.so.0
+libxcb-present.so.0
+libxcb-sync.so.1
+libxcb-xfixes.so.0
+libwayland-server.so.0
 EOF
-# GTK's too, but not under the same name everywhere.
-grep -vxE 'lib(jpeg|tiff|webp|jbig|Lerc|deflate|sharpyuv)\.so\..*' "$work/system" > "$work/leave"
+# GTK's too, but not everywhere, or not under the same name.
+grep -vxE 'lib(jpeg|tiff|webp|jbig|Lerc|deflate|sharpyuv|bsd|md)\.so\..*' "$work/system" > "$work/leave"
 for l in "$(find_lib libmpv.so.2)" "$(find_lib libsecret-1.so.0)"; do { needs "$l"; echo "$l"; }; done | sort -u |
   while read -r l; do
     grep -qxF "$(basename "$l")" "$work/leave" || install -m 644 "$(readlink -f "$l")" "$libs/$(basename "$l")"

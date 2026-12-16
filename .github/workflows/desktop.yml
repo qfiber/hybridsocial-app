@@ -58,10 +58,10 @@ jobs:
             install: apt-get update -q && apt-get install -yq xvfb xauth dbus ./HybridSocial-*.deb
             run: hybridsocial
           - image: ubuntu:24.04
-            install: apt-get update -q && apt-get install -yq xvfb xauth dbus libgtk-3-0t64 libgl1 libegl1 libgbm1 libasound2t64
+            install: apt-get update -q && apt-get install -yq xvfb xauth dbus libgtk-3-0t64 libgl1 libegl1 libgles2 libgbm1 libasound2t64
             run: ./HybridSocial-*.AppImage --appimage-extract-and-run
           - image: fedora:latest
-            install: dnf install -yq xorg-x11-server-Xvfb xorg-x11-xauth dbus-daemon gtk3 mesa-libGL mesa-libEGL mesa-libgbm alsa-lib
+            install: dnf install -yq xorg-x11-server-Xvfb xorg-x11-xauth dbus-daemon gtk3 mesa-libGL mesa-libEGL libglvnd-gles mesa-libgbm alsa-lib
             run: ./HybridSocial-*.AppImage --appimage-extract-and-run
     container: ${{ matrix.image }}
     steps:
@@ -71,6 +71,16 @@ jobs:
       - run: ${{ matrix.install }}
         env:
           DEBIAN_FRONTEND: noninteractive
+      - name: Every library the AppImage needs is there
+        if: matrix.image != 'debian:12'
+        run: |
+          chmod +x HybridSocial-*.AppImage
+          ./HybridSocial-*.AppImage --appimage-extract > /dev/null
+          for f in squashfs-root/usr/lib/hybridsocial/hybridsocial squashfs-root/usr/lib/hybridsocial/lib/*.so*; do
+            ldd "$f" 2>&1 | grep -E 'not found' | sed "s|^|$(basename "$f"): |" || true
+          done | sort -u > missing
+          cat missing
+          test ! -s missing
       - name: Still running after 20 seconds
         run: |
           chmod +x HybridSocial-*.AppImage
@@ -101,6 +111,20 @@ jobs:
           Start-Sleep 20
           if ($p.HasExited) { throw "It ended by itself, with code $($p.ExitCode)" }
           Stop-Process $p
+      - run: flutter test test/desktop_sign_in_test.dart
+      - name: A sign-in link reaches the app that waits for it
+        shell: pwsh
+        run: |
+          $link = 'com.qfiber.hybridsocial://oauth?code=abc&state=xyz'
+          $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 43823)
+          $listener.Start()
+          $p = Start-Process build/windows/x64/runner/Release/hybridsocial.exe -ArgumentList $link -PassThru
+          $accept = $listener.AcceptTcpClientAsync()
+          if (-not $accept.Wait(30000)) { throw 'Nothing arrived' }
+          $got = [IO.StreamReader]::new($accept.Result.GetStream()).ReadLine()
+          if ($got -ne $link) { throw "Got: $got" }
+          if (-not $p.WaitForExit(10000)) { throw 'The second one did not end' }
+          $listener.Stop()
       - name: Package
         shell: pwsh
         run: packaging/windows/package.ps1

@@ -10,8 +10,12 @@ Phase 5, platforms: the first desktop builds.
 - Keyboard: F5 or Ctrl+R for what is new, Ctrl+N to write, Esc to go back, up and down between
   clips, M for their sound, left and right between pictures and stories. The mouse's back button
   works, lists can be dragged with the mouse, and the wheel scrolls from the empty margins too.
+- Signing in opens the browser and comes back to the app through its own link, as on phones.
 - Accounts are kept in the system keyring. A Linux system without one gets a file that only its
   user can read, after saying so; a locked keyring can be unlocked and tried again.
+
+New:
+- Before signing up, a server's card has a link to look around its public posts on the web.
 
 Changed:
 - Settings: quieter cards and icons, in a style you pick at the top of the page: the server's

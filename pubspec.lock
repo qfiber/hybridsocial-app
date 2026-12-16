@@ -1297,7 +1297,7 @@ packages:
     source: hosted
     version: "6.4.0"
   window_to_front:
-    dependency: transitive
+    dependency: "direct main"
     description:
       name: window_to_front
       sha256: fe896421a872360fe38b40ab3371f94fd7ae24bd0413a0b9bbfd14e27d8cba5a

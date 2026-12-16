@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -6,21 +7,17 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_web_auth_2/flutter_web_auth_2.dart';
 import 'package:http/http.dart' as http;
+import 'package:window_to_front/window_to_front.dart';
 
 import 'api.dart';
+import 'desktop_sign_in.dart';
 import 'secrets.dart';
 
-/// Phones and macOS get the callback through the app's own URL scheme.
-/// Linux and Windows have no such scheme, so the system browser comes back
-/// to a short-lived server on localhost instead (the server accepts http
-/// redirect URIs with a real host).
-const mobileRedirect = 'com.qfiber.hybridsocial://oauth';
-const desktopPort = 43823;
-const desktopRedirect = 'http://localhost:$desktopPort/callback';
+/// The browser comes back through the app's own URL scheme, on every system.
+const redirectUri = '${DesktopSignIn.scheme}://oauth';
 const scopes = 'read write follow push';
 
-bool get usesLocalhostRedirect => !kIsWeb && (Platform.isLinux || Platform.isWindows);
-String get redirectUri => usesLocalhostRedirect ? desktopRedirect : mobileRedirect;
+bool get _ownSignIn => !kIsWeb && (Platform.isLinux || Platform.isWindows);
 
 /// One signed-in account on one server.
 class Session {
@@ -163,11 +160,16 @@ class OAuth {
       'code_challenge_method': 'S256',
     });
 
-    final result = await FlutterWebAuth2.authenticate(
-      url: url.toString(),
-      callbackUrlScheme: usesLocalhostRedirect ? 'http://localhost:$desktopPort' : 'com.qfiber.hybridsocial',
-      options: const FlutterWebAuth2Options(useWebview: false),
-    );
+    final result = _ownSignIn
+        ? await DesktopSignIn.authenticate(url, state: state)
+        : await FlutterWebAuth2.authenticate(
+            url: url.toString(),
+            callbackUrlScheme: DesktopSignIn.scheme,
+            options: const FlutterWebAuth2Options(useWebview: false),
+          );
+
+    // The browser stays in front of the window otherwise.
+    if (_ownSignIn) unawaited(WindowToFront.activate().catchError((_) {}));
 
     final back = Uri.parse(result);
     if (back.queryParameters['state'] != state) {

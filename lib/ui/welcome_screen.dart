@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -5,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../core/api.dart';
 import '../core/branding.dart';
+import '../core/desktop_sign_in.dart';
 import '../core/secrets.dart';
 import '../core/servers.dart';
 import '../l10n/strings.dart';
@@ -287,6 +289,9 @@ class _ServerSheetState extends State<ServerSheet> {
                 label: Text(s('signIn')),
                 style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
               ),
+              // The app can't tell that the browser's page was closed.
+              if (_signingIn && (defaultTargetPlatform == TargetPlatform.linux || defaultTargetPlatform == TargetPlatform.windows))
+                TextButton(onPressed: DesktopSignIn.cancel, child: Text(s('cancel'))),
               const SizedBox(height: 8),
               OutlinedButton.icon(
                 onPressed: info.registrationsOpen
@@ -295,6 +300,14 @@ class _ServerSheetState extends State<ServerSheet> {
                 icon: const Icon(Icons.person_add_alt),
                 label: Text(info.registrationsOpen ? s('signUp') : s('signUpClosed')),
                 style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+              ),
+              const SizedBox(height: 4),
+              // The website shows its public posts to anyone.
+              TextButton.icon(
+                onPressed: () => launchUrl(Uri.https(widget.domain, '/home'), mode: LaunchMode.externalApplication),
+                icon: const Icon(Icons.travel_explore),
+                label: Text(s('lookAround')),
+                style: TextButton.styleFrom(minimumSize: const Size.fromHeight(44)),
               ),
             ]),
           ),

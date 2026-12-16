@@ -1,8 +1,11 @@
+import 'dart:io';
+
 import 'package:flutter_localizations/flutter_localizations.dart' show GlobalWidgetsLocalizations;
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import 'core/desktop_player.dart';
+import 'core/desktop_sign_in.dart';
 import 'core/feed_db.dart';
 import 'core/image_cache.dart';
 import 'core/notify.dart';
@@ -14,6 +17,8 @@ import 'ui/welcome_screen.dart';
 
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Started by the browser, with the answer for the window that is signing in.
+  if (await DesktopSignIn.handOver(args)) exit(0);
   DesktopPlayer.register();
   await Notify.initLocal();
   // A UnifiedPush distributor may start us in the background just to
