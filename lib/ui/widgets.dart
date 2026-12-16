@@ -3,11 +3,13 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_widget_from_html_core/flutter_widget_from_html_core.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:url_launcher/url_launcher.dart';
+import 'package:provider/provider.dart';
 
 import '../core/image_cache.dart';
 import '../core/branding.dart';
+import '../core/open_external.dart';
 import '../l10n/strings.dart';
+import '../state/app_state.dart';
 import 'desktop.dart';
 
 class Avatar extends StatelessWidget {
@@ -106,8 +108,16 @@ class HtmlBody extends StatelessWidget {
   Widget build(BuildContext context) {
     final link = BrandExtras.of(context).link;
     final dir = textDirectionOf(html.replaceAll(RegExp(r'<[^>]*>'), ' '));
+    final (remoteMedia, domain) = context.select((AppState a) => (a.remoteMedia, a.active?.domain));
     final body = HtmlWidget(
       html,
+      // The setting covers images inside the text too: loading one tells its
+      // server that this post was read, and from where.
+      customWidgetBuilder: (e) {
+        if (e.localName != 'img' || remoteMedia) return null;
+        final host = Uri.tryParse(e.attributes['src'] ?? '')?.host ?? '';
+        return host.isEmpty || host == domain ? null : InlineCustomWidget(child: Text(e.attributes['alt'] ?? ''));
+      },
       textStyle: style ?? Theme.of(context).textTheme.bodyLarge,
       customStylesBuilder: (e) {
         // Like the web's dir="auto": each paragraph takes the direction of
@@ -129,7 +139,7 @@ class HtmlBody extends StatelessWidget {
         if (onLink != null) {
           onLink!(u);
         } else {
-          await launchUrl(u, mode: LaunchMode.externalApplication);
+          await openExternal(u);
         }
         return true;
       },

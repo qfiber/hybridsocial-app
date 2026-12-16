@@ -4,11 +4,11 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:url_launcher/url_launcher.dart';
 import 'package:video_player/video_player.dart';
 
 import '../core/image_cache.dart';
 import '../core/models.dart';
+import '../core/open_external.dart';
 import '../l10n/strings.dart';
 import 'desktop.dart';
 
@@ -58,7 +58,7 @@ class _MediaViewerState extends State<MediaViewer> {
           IconButton(
             tooltip: s('openInBrowser'),
             icon: const Icon(Icons.open_in_new),
-            onPressed: () => launchUrl(Uri.parse(cur.url), mode: LaunchMode.externalApplication),
+            onPressed: () => openExternal(Uri.tryParse(cur.url)),
           ),
         ],
       ),
@@ -74,7 +74,7 @@ class _MediaViewerState extends State<MediaViewer> {
               if (!m.isImage) {
                 return Center(
                   child: FilledButton.icon(
-                    onPressed: () => launchUrl(Uri.parse(m.url), mode: LaunchMode.externalApplication),
+                    onPressed: () => openExternal(Uri.tryParse(m.url)),
                     icon: const Icon(Icons.play_arrow),
                     label: Text(s('openInBrowser')),
                   ),
@@ -259,7 +259,7 @@ class _PlayerState extends State<Player> {
     if (_error != null) {
       return Center(
         child: FilledButton.icon(
-          onPressed: () => launchUrl(Uri.parse(widget.url), mode: LaunchMode.externalApplication),
+          onPressed: () => openExternal(Uri.tryParse(widget.url)),
           icon: const Icon(Icons.open_in_new),
           label: Text(S.of(context)('openInBrowser')),
         ),

@@ -1,8 +1,12 @@
 import 'dart:io';
 
+import 'package:file/file.dart' as f;
+import 'package:file/local.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:path_provider/path_provider.dart';
+
+import 'private_dir.dart';
 
 /// The one cache for avatars, headers and post media.
 ///
@@ -11,8 +15,7 @@ import 'package:path_provider/path_provider.dart';
 ///  * size: past 500 MB the least recently used files are deleted.
 ///
 /// flutter_cache_manager only knows a file count, so the size limit is
-/// enforced by [trim], run at start-up (files live in the app's temp dir,
-/// where flutter_cache_manager puts them); a deleted file is simply fetched
+/// enforced by [trim], run at start-up (files live in [privateTempDir]); a deleted file is simply fetched
 /// again when shown (the cache checks that the file still exists).
 class AppImageCache {
   static const key = 'hsImageCache';
@@ -25,6 +28,7 @@ class AppImageCache {
       stalePeriod: maxAge,
       // A ceiling far above what 500 MB holds; the size rule acts first.
       maxNrOfCacheObjects: 20000,
+      fileSystem: _PrivateFiles(),
     ),
   );
 
@@ -32,7 +36,10 @@ class AppImageCache {
   /// cache is under [maxBytes]. Safe to call any time; errors are ignored.
   static Future<void> trim() async {
     try {
-      final dir = Directory('${(await getTemporaryDirectory()).path}/$key');
+      // Earlier versions kept it in /tmp on Linux.
+      final old = Directory('${(await getTemporaryDirectory()).path}/$key');
+      if (Platform.isLinux && await old.exists()) await old.delete(recursive: true);
+      final dir = Directory('${(await privateTempDir()).path}/$key');
       if (!await dir.exists()) return;
       final files = <(File, FileStat)>[];
       await for (final e in dir.list(recursive: true, followLinks: false)) {
@@ -64,9 +71,27 @@ class AppImageCache {
     }
   }
 
+  /// Signing out: what this account looked at must not stay on the device.
+  static Future<void> clear() async {
+    try {
+      await instance.emptyCache();
+    } catch (e) {
+      debugPrint('image cache clear: $e');
+    }
+  }
+
   static Future<void> _delete(File f) async {
     try {
       await f.delete();
     } catch (_) {}
+  }
+}
+
+class _PrivateFiles implements FileSystem {
+  @override
+  Future<f.File> createFile(String name) async {
+    final dir = const LocalFileSystem().directory('${(await privateTempDir()).path}/${AppImageCache.key}');
+    await dir.create(recursive: true);
+    return dir.childFile(name);
   }
 }
