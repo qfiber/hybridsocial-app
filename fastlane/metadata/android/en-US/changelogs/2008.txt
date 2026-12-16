@@ -1,0 +1,3 @@
+* First desktop builds: GNU/Linux and Windows
+* Keyboard shortcuts and dragging with the mouse
+* The media counter reads the right way round in Arabic

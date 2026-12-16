@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../core/image_cache.dart';
 import '../core/branding.dart';
 import '../l10n/strings.dart';
+import 'desktop.dart';
 
 class Avatar extends StatelessWidget {
   final String? url;
@@ -174,7 +175,7 @@ class ContentWidth extends StatelessWidget {
   const ContentWidth({super.key, required this.child});
   @override
   Widget build(BuildContext context) =>
-      Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 680), child: child));
+      MarginScroll(child: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 680), child: child)));
 }
 
 /// Caps a long post body at [maxHeight] with a fade and a "show more"

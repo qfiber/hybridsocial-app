@@ -4,11 +4,11 @@ import 'dart:math';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_web_auth_2/flutter_web_auth_2.dart';
 import 'package:http/http.dart' as http;
 
 import 'api.dart';
+import 'secrets.dart';
 
 /// Phones and macOS get the callback through the app's own URL scheme.
 /// Linux and Windows have no such scheme, so the system browser comes back
@@ -89,14 +89,12 @@ class Session {
 /// Stores sessions (tokens included) in the platform keychain / keyring, and
 /// the OAuth app registration per server so we register only once.
 class SessionStore {
-  static const _storage = FlutterSecureStorage(
-    aOptions: AndroidOptions(),
-  );
+  static Secrets get _storage => Secrets.instance;
   static const _kSessions = 'sessions';
   static const _kActive = 'active_session';
 
   static Future<List<Session>> load() async {
-    final raw = await _storage.read(key: _kSessions);
+    final raw = await _storage.read(_kSessions);
     if (raw == null) return [];
     try {
       return (jsonDecode(raw) as List).map((e) => Session.fromJson((e as Map).cast())).toList();
@@ -106,21 +104,21 @@ class SessionStore {
   }
 
   static Future<void> save(List<Session> sessions) =>
-      _storage.write(key: _kSessions, value: jsonEncode(sessions.map((s) => s.toJson()).toList()));
+      _storage.write(_kSessions, jsonEncode(sessions.map((s) => s.toJson()).toList()));
 
-  static Future<String?> activeKey() => _storage.read(key: _kActive);
+  static Future<String?> activeKey() => _storage.read(_kActive);
   static Future<void> setActive(String? key) =>
-      key == null ? _storage.delete(key: _kActive) : _storage.write(key: _kActive, value: key);
+      key == null ? _storage.delete(_kActive) : _storage.write(_kActive, key);
 
   static Future<Map<String, dynamic>?> appFor(String domain) async {
-    final raw = await _storage.read(key: 'app:$domain:$redirectUri');
+    final raw = await _storage.read('app:$domain:$redirectUri');
     return raw == null ? null : (jsonDecode(raw) as Map).cast<String, dynamic>();
   }
 
   static Future<void> saveApp(String domain, Map<String, dynamic> app) =>
-      _storage.write(key: 'app:$domain:$redirectUri', value: jsonEncode(app));
+      _storage.write('app:$domain:$redirectUri', jsonEncode(app));
 
-  static Future<void> forgetApp(String domain) => _storage.delete(key: 'app:$domain:$redirectUri');
+  static Future<void> forgetApp(String domain) => _storage.delete('app:$domain:$redirectUri');
 }
 
 /// OAuth 2 authorization-code flow with PKCE against the server's

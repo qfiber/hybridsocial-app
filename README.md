@@ -53,7 +53,7 @@ federated over ActivityPub. Anyone can run a server. This app works like Mastodo
 | Search | People, hashtags, posts (remote accounts resolved) |
 | Notifications | List in the app + **real system notifications** (see below) |
 | Languages | Arabic (RTL) and English; follows the device or a choice in Settings |
-| Layout | Bottom bar on phones, side rail on wide screens |
+| Desktop | GNU/Linux and Windows, with keyboard shortcuts and videos played in the app |
 
 ## Notifications
 
@@ -70,7 +70,7 @@ HybridSocial servers already send standard **Web Push** (VAPID, RFC 8291). The a
 ## Build
 
 Requirements: Flutter stable (3.50+), Android SDK; for Linux desktop also
-`clang cmake ninja-build pkg-config libgtk-3-dev libsecret-1-dev`.
+`clang cmake ninja-build pkg-config libgtk-3-dev libsecret-1-dev libmpv-dev`.
 
 ```bash
 flutter pub get
@@ -80,7 +80,7 @@ flutter build apk --release      # Android (signing: android/key.properties)
 flutter build linux --release    # Linux desktop
 ```
 
-Packaging for iOS, macOS and Windows needs their own machines and accounts; the steps are in
+CI builds the Linux and Windows packages; iOS and macOS need their own machines and accounts. The steps are in
 [docs/PACKAGING.md](docs/PACKAGING.md).
 
 ## Project layout

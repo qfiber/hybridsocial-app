@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.1.0-beta.4 — 2026-12-16 (test build, unstable)
+
+Phase 5, platforms: the first desktop builds.
+- GNU/Linux: a .deb (Debian 12, Ubuntu 24.04 and newer) and an AppImage for other distributions.
+- Windows 10 and 11, 64-bit: an installer that needs no administrator, and a portable zip. They
+  are not signed, so Windows warns before the first start.
+- Videos, stories and voice messages play inside the app on both, through libmpv.
+- Keyboard: F5 or Ctrl+R for what is new, Ctrl+N to write, Esc to go back, up and down between
+  clips, M for their sound, left and right between pictures and stories. The mouse's back button
+  works, lists can be dragged with the mouse, and the wheel scrolls from the empty margins too.
+- Accounts are kept in the system keyring. A Linux system without one gets a file that only its
+  user can read, after saying so; a locked keyring can be unlocked and tried again.
+
+Changed:
+- Settings: quieter cards and icons, in a style you pick at the top of the page: the server's
+  colour (the default), a list that describes each section, simple, or coloured (one soft colour
+  for each group).
+- Settings › Appearance: mode and language are both at the top, folded, each showing the current
+  choice. Opening one folds the other.
+
+Fixed:
+- Linux: the app ended at once where there was no keyring, or where unlocking it was refused.
+- The counter in the media viewer read "2 / 1" for the first of two in Arabic.
+
 ## 0.1.0-beta.3 — 2026-12-16 (test build, unstable)
 
 Phase 4 of matching the web app: the sections that still opened the website.

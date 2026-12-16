@@ -7,62 +7,185 @@ import '../core/notify.dart';
 import '../l10n/strings.dart';
 import '../state/app_state.dart';
 import 'account_settings.dart';
+import 'forms.dart';
 import 'timeline.dart';
 import 'welcome_screen.dart';
 import 'widgets.dart';
 
-const appVersion = '0.1.0-beta.3';
+const appVersion = '0.1.0-beta.4';
 const repoUrl = 'https://github.com/qfiber/hybridsocial-app';
 
-/// Settings home: a grid of coloured tiles, each opening its own page.
+typedef _Section = ({IconData icon, String title, String hint, Widget page});
+
+/// Settings home. The user picks how it looks, from the bar on top: cards in
+/// the server's own colour, a list that says what each section holds, quiet
+/// cards, or the same with a soft colour for each group.
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
+
+  static const styles = ['server', 'list', 'simple', 'colors'];
+
+  /// One hue for each group of sections, softened for the theme in use.
+  static Color _tint(double hue, Brightness b) => HSLColor.fromAHSL(1, hue, b == Brightness.dark ? .42 : .45, b == Brightness.dark ? .7 : .4).toColor();
 
   @override
   Widget build(BuildContext context) {
     final s = S.of(context);
-    final tiles = <(IconData, String, Color, Widget)>[
-      (Icons.manage_accounts, s('accounts'), Colors.indigo, const AccountsPage()),
-      (Icons.badge_outlined, s('editProfile'), Colors.pink, const ProfileEditPage()),
-      (Icons.palette_outlined, s('appearance'), Colors.purple, const AppearancePage()),
-      (Icons.tune, s('settings.nav_notifications'), Colors.amber.shade800, const NotificationPrefsPage()),
-      (Icons.notifications_active_outlined, s('push'), Colors.orange, const PushPage()),
-      (Icons.lock_outline, s('settings.nav_privacy'), Colors.blue, const PrivacyPage()),
-      (Icons.person_add_alt, s('settings.nav_follow_requests'), Colors.lightGreen.shade700, const FollowRequestsPage()),
-      (Icons.tag, s('settings.nav_tags'), Colors.cyan.shade700, const TagsPage()),
-      (Icons.block, s('settings.nav_blocks'), Colors.red, const BlocksPage()),
-      (Icons.filter_alt_outlined, s('settings.nav_filters'), Colors.deepOrange, const FiltersPage()),
-      (Icons.bookmark_outline, s('bookmarks'), Colors.teal, const BookmarksScreen()),
-      (Icons.dns_outlined, s('serverInfo'), Colors.blueGrey, const ServerInfoPage()),
-      (Icons.info_outline, s('about'), Colors.green, const AboutPage()),
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final app = context.watch<AppState>();
+    final style = app.settingsStyle;
+    final groups = <(String, double, List<_Section>)>[
+      (
+        s('setGroupAccount'),
+        225,
+        [
+          (icon: Icons.people_outline, title: s('accounts'), hint: s('accountsHint'), page: const AccountsPage()),
+          (icon: Icons.badge_outlined, title: s('editProfile'), hint: s('settings.nav_profile_desc'), page: const ProfileEditPage()),
+          (icon: Icons.person_add_alt, title: s('settings.nav_follow_requests'), hint: s('settings.nav_follow_requests_desc'), page: const FollowRequestsPage()),
+        ]
+      ),
+      (
+        s('setGroupApp'),
+        265,
+        [
+          (icon: Icons.palette_outlined, title: s('appearance'), hint: s('appearanceHint'), page: const AppearancePage()),
+          (icon: Icons.notifications_none, title: s('settings.nav_notifications'), hint: s('settings.nav_notifications_desc'), page: const NotificationPrefsPage()),
+          (icon: Icons.notifications_active_outlined, title: s('push'), hint: s('pushHint'), page: const PushPage()),
+        ]
+      ),
+      (
+        s('setGroupSafety'),
+        5,
+        [
+          (icon: Icons.lock_outline, title: s('settings.nav_privacy'), hint: s('settings.nav_privacy_desc'), page: const PrivacyPage()),
+          (icon: Icons.block, title: s('settings.nav_blocks'), hint: s('settings.nav_blocks_desc'), page: const BlocksPage()),
+          (icon: Icons.filter_alt_outlined, title: s('settings.nav_filters'), hint: s('settings.nav_filters_desc'), page: const FiltersPage()),
+        ]
+      ),
+      (
+        s('setGroupContent'),
+        170,
+        [
+          (icon: Icons.tag, title: s('settings.nav_tags'), hint: s('settings.nav_tags_desc'), page: const TagsPage()),
+          (icon: Icons.bookmark_outline, title: s('bookmarks'), hint: s('bookmarksHint'), page: const BookmarksScreen()),
+        ]
+      ),
+      (
+        s('setGroupAbout'),
+        35,
+        [
+          (icon: Icons.dns_outlined, title: s('serverInfo'), hint: s('serverInfoHint'), page: const ServerInfoPage()),
+          (icon: Icons.info_outline, title: s('about'), hint: s('aboutHint'), page: const AboutPage()),
+        ]
+      ),
     ];
+    void open(_Section x) => Navigator.push(context, MaterialPageRoute(builder: (_) => x.page));
+
+    Widget card(_Section x, double hue) {
+      final color = switch (style) { 'colors' => _tint(hue, theme.brightness), 'server' => cs.primary, _ => cs.onSurfaceVariant };
+      return Material(
+        color: cs.surfaceContainerLowest,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: BorderSide(color: cs.outlineVariant)),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => open(x),
+          child: Padding(
+            padding: const EdgeInsets.all(8),
+            child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(color: style == 'simple' ? null : color.withValues(alpha: .13), borderRadius: BorderRadius.circular(12)),
+                child: Icon(x.icon, color: color, size: style == 'simple' ? 28 : 24),
+              ),
+              const SizedBox(height: 8),
+              Flexible(child: Text(x.title, textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600))),
+            ]),
+          ),
+        ),
+      );
+    }
+
     return Scaffold(
       appBar: AppBar(title: Text(s('settings'))),
       body: ContentWidth(
-        child: GridView.extent(
-          maxCrossAxisExtent: 200,
-          padding: const EdgeInsets.all(16),
-          mainAxisSpacing: 12,
-          crossAxisSpacing: 12,
-          childAspectRatio: 1.15,
-          children: [
-            for (final (icon, label, color, page) in tiles)
-              Material(
-                color: color.withValues(alpha: .14),
-                borderRadius: BorderRadius.circular(18),
+        child: CustomScrollView(slivers: [
+          SliverToBoxAdapter(child: _StyleBar(style: style, onPick: app.setSettingsStyle)),
+          if (style == 'list')
+            SliverList.list(children: [
+              for (final (name, _, sections) in groups)
+                FormSection(title: name, children: [
+                  for (final x in sections)
+                    ListTile(
+                      leading: Icon(x.icon),
+                      title: Text(x.title),
+                      subtitle: Text(x.hint),
+                      trailing: const Icon(Icons.chevron_right, size: 20),
+                      onTap: () => open(x),
+                    ),
+                ]),
+              const SizedBox(height: 8),
+            ])
+          else
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+              sliver: SliverGrid.extent(
+                maxCrossAxisExtent: 200,
+                mainAxisSpacing: 12,
+                crossAxisSpacing: 12,
+                childAspectRatio: 1.3,
+                children: [
+                  for (final (_, hue, sections) in groups)
+                    for (final x in sections) card(x, hue),
+                ],
+              ),
+            ),
+        ]),
+      ),
+    );
+  }
+}
+
+/// The choice of [SettingsScreen.styles], always in view above the sections.
+class _StyleBar extends StatelessWidget {
+  final String style;
+  final ValueChanged<String> onPick;
+  const _StyleBar({required this.style, required this.onPick});
+
+  @override
+  Widget build(BuildContext context) {
+    final s = S.of(context);
+    final cs = Theme.of(context).colorScheme;
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(color: cs.surfaceContainerLowest, borderRadius: BorderRadius.circular(99), border: Border.all(color: cs.outlineVariant)),
+      child: Row(children: [
+        for (final v in SettingsScreen.styles)
+          Expanded(
+            child: Semantics(
+              button: true,
+              selected: v == style,
+              child: Material(
+                color: v == style ? cs.secondaryContainer : Colors.transparent,
+                borderRadius: BorderRadius.circular(99),
                 child: InkWell(
-                  borderRadius: BorderRadius.circular(18),
-                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => page)),
-                  child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                    CircleAvatar(radius: 26, backgroundColor: color, child: Icon(icon, color: Colors.white, size: 28)),
-                    const SizedBox(height: 10),
-                    Text(label, textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w600)),
-                  ]),
+                  borderRadius: BorderRadius.circular(99),
+                  onTap: () => onPick(v),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 9),
+                    // A long name shrinks rather than break in the middle.
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(s('setStyle_$v'), maxLines: 1, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: v == style ? cs.primary : cs.onSurfaceVariant)),
+                    ),
+                  ),
                 ),
               ),
-          ],
-        ),
-      ),
+            ),
+          ),
+      ]),
     );
   }
 }
@@ -124,45 +247,88 @@ class AccountsPage extends StatelessWidget {
   }
 }
 
-class AppearancePage extends StatelessWidget {
+class AppearancePage extends StatefulWidget {
   const AppearancePage({super.key});
+  @override
+  State<AppearancePage> createState() => _AppearancePageState();
+}
+
+class _AppearancePageState extends State<AppearancePage> {
+  /// Mode and language, folded so the page stays short: opening one folds the
+  /// other.
+  final _folds = [ExpansibleController(), ExpansibleController()];
+
+  @override
+  void dispose() {
+    for (final f in _folds) {
+      f.dispose();
+    }
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final s = S.of(context);
+    final cs = Theme.of(context).colorScheme;
     final app = context.watch<AppState>();
+    const modes = [
+      ('server', Icons.dns_outlined),
+      ('system', Icons.brightness_auto),
+      ('light', Icons.light_mode),
+      ('dark', Icons.dark_mode),
+    ];
+    final languages = [(null, s('lang_system')), ('ar', 'العربية'), ('en', 'English')];
+
+    Widget fold(int i, IconData icon, String title, String chosen, Widget options) => Card(
+          margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+          clipBehavior: Clip.antiAlias,
+          child: ExpansionTile(
+            key: PageStorageKey('fold$i'),
+            controller: _folds[i],
+            onExpansionChanged: (open) {
+              if (open) _folds[1 - i].collapse();
+            },
+            shape: const Border(),
+            collapsedShape: const Border(),
+            leading: Icon(icon),
+            title: Text(title),
+            subtitle: Text(chosen, style: TextStyle(color: cs.primary, fontWeight: FontWeight.w600)),
+            children: [options],
+          ),
+        );
+
     return Scaffold(
       appBar: AppBar(title: Text(s('appearance'))),
       body: ContentWidth(
         child: ListView(padding: const EdgeInsets.all(16), children: [
-          Text(s('themeMode'), style: Theme.of(context).textTheme.titleSmall),
-          // One under the other: four side by side broke words on a phone.
-          RadioGroup<String>(
-            groupValue: app.themePref,
-            onChanged: (v) => app.setTheme(v!),
-            child: Column(children: [
-              for (final (value, icon) in const [
-                ('server', Icons.dns_outlined),
-                ('system', Icons.brightness_auto),
-                ('light', Icons.light_mode),
-                ('dark', Icons.dark_mode),
-              ])
-                RadioListTile<String>(value: value, title: Text(s('mode_$value')), secondary: Icon(icon)),
-            ]),
+          fold(
+            0,
+            modes.firstWhere((m) => m.$1 == app.themePref, orElse: () => modes.first).$2,
+            s('themeMode'),
+            s('mode_${app.themePref}'),
+            // One under the other: four side by side broke words on a phone.
+            RadioGroup<String>(
+              groupValue: app.themePref,
+              onChanged: (v) => app.setTheme(v!),
+              child: Column(children: [
+                for (final (value, icon) in modes) RadioListTile<String>(value: value, title: Text(s('mode_$value')), secondary: Icon(icon)),
+              ]),
+            ),
           ),
-          const SizedBox(height: 12),
+          fold(
+            1,
+            Icons.translate,
+            s('language'),
+            languages.firstWhere((l) => l.$1 == app.lang, orElse: () => languages.first).$2,
+            RadioGroup<String?>(
+              groupValue: app.lang,
+              onChanged: app.setLang,
+              child: Column(children: [
+                for (final (value, name) in languages) RadioListTile<String?>(value: value, title: Text(name)),
+              ]),
+            ),
+          ),
           const FeedPreferences(),
-          const SizedBox(height: 12),
-          Text(s('language'), style: Theme.of(context).textTheme.titleSmall),
-          RadioGroup<String?>(
-            groupValue: app.lang,
-            onChanged: app.setLang,
-            child: Column(children: [
-              RadioListTile<String?>(value: null, title: Text(s('lang_system'))),
-              const RadioListTile<String?>(value: 'ar', title: Text('العربية')),
-              const RadioListTile<String?>(value: 'en', title: Text('English')),
-            ]),
-          ),
         ]),
       ),
     );

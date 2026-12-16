@@ -1,0 +1,16 @@
+name: flutter_web_auth_2_desktop_webview
+description: >-
+  Empty stand-in for flutter_web_auth_2_desktop_webview, the way upstream
+  foresees it. The app signs in through the system browser on Linux and
+  Windows and never opens a webview, but the real package links WebKitGTK
+  (Linux) and WebView2 (Windows): the app would not start without them.
+version: 6.0.1
+publish_to: none
+
+environment:
+  sdk: ^3.13.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_web_auth_2_platform_interface: ^6.0.0

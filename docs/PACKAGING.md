@@ -1,6 +1,6 @@
 # Packaging
 
-Version is set in `pubspec.yaml` (`version: 0.1.0-beta.3+7` → name `0.1.0-beta.3`, build `7`).
+Version is set in `pubspec.yaml` (`version: 0.1.0-beta.4+8` → name `0.1.0-beta.4`, build `8`).
 Raise the build number (`+N`) on every store upload.
 
 ## Built and published from Linux (by the contributors)
@@ -9,7 +9,8 @@ Raise the build number (`+N`) on every store upload.
 |---|---|---|
 | Android APK | `flutter build apk --release --split-per-abi` | `build/app/outputs/flutter-apk/*.apk` |
 | Android App Bundle (Play Store) | `flutter build appbundle --release` | `build/app/outputs/bundle/release/app-release.aab` |
-| Linux | `flutter build linux --release` | `build/linux/x64/release/bundle/` (packed as tar.gz / AppImage) |
+| Linux | from CI, see below | `.deb` and AppImage |
+| Windows | from CI, see below | installer and portable zip |
 
 Android release signing reads `android/key.properties` (git-ignored):
 
@@ -32,15 +33,53 @@ Certificate SHA-256, to check an APK with `apksigner verify --print-certs`:
 46:2E:3F:FA:8C:8C:69:CF:F4:2D:41:DC:16:02:36:81:5C:2E:ED:D3:0D:44:88:50:69:2C:C9:C5:B6:A0:36:8B
 ```
 
+## Linux and Windows
+
+The **Desktop** workflow (`.github/workflows/desktop.yml`) builds both, starts each once to see that
+it runs, and keeps the packages as the artifacts `linux` and `windows`:
+
+```bash
+gh workflow run desktop.yml --ref main
+gh run download <run id> -n linux -n windows
+```
+
+By hand: `flutter build linux --release && packaging/linux/package.sh`, or on Windows
+`flutter build windows --release; packaging/windows/package.ps1` (both write to `build/dist/`).
+
+- **Release Linux packages come from CI only.** They are built in a Debian 12 container, and run on
+  systems with the same glibc (2.36) or a newer one; built on a newer system they would leave
+  older ones out.
+- The AppImage brings libmpv and its libraries and takes GTK from the system. The .deb depends on
+  Debian's packages.
+- Recording voice messages on Linux runs `parecord` and `ffmpeg`, which the .deb recommends.
+- The Windows packages are not signed: SmartScreen warns until they are, which takes a paid
+  certificate.
+- `linux/runner/CMakeLists.txt` links libgcc_s first, on purpose: Flutter's engine exports an
+  unwinder of its own, and without this any C++ exception in a plugin ends the app.
+- Two of the plugins' desktop parts are replaced by empty ones in `third_party/`; each says why.
+
+## F-Droid
+
+Store texts and the icon are in `fastlane/metadata/android/`, where F-Droid finds them, and a draft
+recipe in `packaging/fdroid/`. Before asking for inclusion:
+
+1. The `sqlite3` package downloads a compiled SQLite while building. F-Droid builds everything from
+   source, so the recipe has to compile it (the package's `source: source` option).
+2. Run the recipe with `fdroid build`, also to see that it can clone this repository, whose object
+   IDs are SHA-256.
+3. To keep one signer for both downloads, F-Droid must get the same APK byte for byte as the
+   release (a reproducible build): same Flutter, JDK and build path. Without it F-Droid signs with
+   its own key, and nobody can update from one to the other without removing the app.
+
+The request itself needs a GitLab account and goes to fdroiddata.
+
 ## Needs the maintainer (other machines / accounts)
 
 | Target | Needs | Steps |
 |---|---|---|
 | iOS / App Store | Mac with Xcode, Apple Developer account | `open ios/Runner.xcworkspace` → set Team, bundle ID `com.qfiber.hybridsocial`, add URL scheme `com.qfiber.hybridsocial` (OAuth callback, already in Info.plist) → `flutter build ipa` |
 | macOS | Mac with Xcode, Developer ID for notarization | enable *Outgoing connections* in both entitlements files, then `flutter build macos` and notarize |
-| Windows | Windows 10/11 with Visual Studio (C++ workload) | `flutter build windows --release`; pack with MSIX (`dart run msix:create`) or Inno Setup |
 | Play Store listing | Google Play developer account | upload the `.aab`, store texts in Arabic and English |
-| F-Droid | none (free) | the app has no proprietary dependencies; open a request at fdroiddata |
 
 ### OAuth redirect URIs
 

@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../core/api.dart';
 import '../core/branding.dart';
+import '../core/secrets.dart';
 import '../core/servers.dart';
 import '../l10n/strings.dart';
 import '../state/app_state.dart';
@@ -154,6 +155,16 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   }
 }
 
+/// Linux: the keyring that holds the accounts stayed closed.
+class KeyringScreen extends StatelessWidget {
+  const KeyringScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        body: Notice(icon: Icons.lock_outline, text: S.of(context)('keyringLocked'), onRetry: context.read<AppState>().init),
+      );
+}
+
 /// Server card: fetched live, drawn with the server's own colours and logo,
 /// so the user sees where they are going before signing in.
 class ServerSheet extends StatefulWidget {
@@ -168,11 +179,15 @@ class _ServerSheetState extends State<ServerSheet> {
   ServerCheck? _check;
   Object? _error;
   bool _signingIn = false;
+  bool _noKeyring = false;
 
   @override
   void initState() {
     super.initState();
     _load();
+    Secrets.instance.inFile.then((v) {
+      if (mounted && v) setState(() => _noKeyring = true);
+    }, onError: (_) {});
   }
 
   Future<void> _load() async {
@@ -262,6 +277,10 @@ class _ServerSheetState extends State<ServerSheet> {
                 ),
               ],
               const SizedBox(height: 20),
+              if (_noKeyring) ...[
+                Text(s('noKeyring'), textAlign: TextAlign.center, style: TextStyle(color: cs.onSurfaceVariant)),
+                const SizedBox(height: 12),
+              ],
               FilledButton.icon(
                 onPressed: _signingIn ? null : _signIn,
                 icon: _signingIn ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.login),

@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -15,6 +16,7 @@ import '../core/models.dart';
 import '../l10n/strings.dart';
 import '../state/app_state.dart';
 import 'compose_screen.dart';
+import 'desktop.dart';
 import 'media_viewer.dart';
 import 'post_card.dart';
 import 'profile_screen.dart';
@@ -99,6 +101,8 @@ class StreamsViewState extends State<StreamsView> {
 
   Future<ResultPage<Post>> _fetch([String? maxId]) =>
       context.read<AppState>().api.streams(sort: _sort, all: _all, federated: _federated, query: _query, maxId: maxId);
+
+  Future<void> refresh() => _load();
 
   Future<void> _load() async {
     final request = ++_request;
@@ -331,6 +335,25 @@ class StreamsViewState extends State<StreamsView> {
       );
     }
 
+    void turn(int by) {
+      final to = _index + by;
+      if (_loading || !_pages.hasClients || to < 0 || to >= _clips.length) return;
+      _pages.animateToPage(to, duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
+    }
+
+    return PageKeys(
+      keys: {
+        const SingleActivator(LogicalKeyboardKey.arrowDown): () => turn(1),
+        const SingleActivator(LogicalKeyboardKey.pageDown): () => turn(1),
+        const SingleActivator(LogicalKeyboardKey.arrowUp): () => turn(-1),
+        const SingleActivator(LogicalKeyboardKey.pageUp): () => turn(-1),
+        const SingleActivator(LogicalKeyboardKey.keyM): _toggleMuted,
+      },
+      child: _page(body, s, cs),
+    );
+  }
+
+  Widget _page(Widget body, S s, ColorScheme cs) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 16, 12, 8),
       child: Stack(children: [

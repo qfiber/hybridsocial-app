@@ -1,5 +1,6 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:video_player/video_player.dart';
@@ -7,9 +8,10 @@ import 'package:video_player/video_player.dart';
 import '../core/image_cache.dart';
 import '../core/models.dart';
 import '../l10n/strings.dart';
+import 'desktop.dart';
 
 /// Full-screen swipeable media: images zoom, videos and audio play in the
-/// app (Android, iOS, macOS); elsewhere they open in the browser.
+/// app. On a computer the arrows turn the pages and Esc closes.
 class MediaViewer extends StatefulWidget {
   final List<Media> media;
   final int index;
@@ -26,12 +28,30 @@ class _MediaViewerState extends State<MediaViewer> {
   Widget build(BuildContext context) {
     final s = S.of(context);
     final cur = widget.media[_i];
+    // Pages run along the reading direction, so in Arabic left is the next.
+    final onward = Directionality.of(context) == TextDirection.rtl ? -1 : 1;
+    void turn(int by) {
+      final to = _i + by;
+      if (to >= 0 && to < widget.media.length) _pc.animateToPage(to, duration: const Duration(milliseconds: 200), curve: Curves.easeOut);
+    }
+
+    return PageKeys(
+      keys: {
+        const SingleActivator(LogicalKeyboardKey.arrowRight): () => turn(onward),
+        const SingleActivator(LogicalKeyboardKey.arrowLeft): () => turn(-onward),
+        const SingleActivator(LogicalKeyboardKey.escape): () => Navigator.maybePop(context),
+      },
+      child: _page(context, s, cur),
+    );
+  }
+
+  Widget _page(BuildContext context, S s, Media cur) {
     return Scaffold(
       backgroundColor: Colors.black,
       appBar: AppBar(
         backgroundColor: Colors.black,
         foregroundColor: Colors.white,
-        title: widget.media.length > 1 ? Text('${_i + 1} / ${widget.media.length}') : null,
+        title: widget.media.length > 1 ? Text('${_i + 1} / ${widget.media.length}', textDirection: TextDirection.ltr) : null,
         actions: [
           IconButton(
             tooltip: s('openInBrowser'),
@@ -86,9 +106,8 @@ class Player extends StatefulWidget {
   final bool looping;
   const Player({super.key, required this.url, this.audio = false, this.autoplay = true, this.looping = false});
 
-  /// video_player has no Linux or Windows implementation.
-  static bool get supported =>
-      const [TargetPlatform.android, TargetPlatform.iOS, TargetPlatform.macOS].contains(defaultTargetPlatform);
+  /// Linux and Windows play through libmpv (see main.dart).
+  static bool get supported => !kIsWeb;
 
   @override
   State<Player> createState() => _PlayerState();

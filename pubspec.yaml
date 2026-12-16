@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 0.1.0-beta.3+7
+version: 0.1.0-beta.4+8
 
 environment:
   sdk: ^3.14.3
@@ -61,6 +61,13 @@ dependencies:
   share_plus: ^13.3.1
   wakelock_plus: ^1.8.2
   record: ^7.2.0
+  # Video and audio on Linux and Windows, where video_player has no player of
+  # its own: libmpv behind the same API (lib/core/desktop_player.dart). Phones
+  # keep theirs.
+  media_kit: ^1.2.6
+  media_kit_video: ^2.0.1
+  media_kit_libs_linux: ^1.2.1
+  media_kit_libs_windows_video: ^1.0.11
 
 dev_dependencies:
   flutter_test:
@@ -113,3 +120,6 @@ flutter:
 dependency_overrides:
   unifiedpush_linux:
     path: third_party/unifiedpush_linux_stub
+  # Sign-in uses the system browser, so leave WebKitGTK and WebView2 out.
+  flutter_web_auth_2_desktop_webview:
+    path: third_party/flutter_web_auth_2_desktop_webview_stub

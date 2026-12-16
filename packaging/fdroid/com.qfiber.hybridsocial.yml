@@ -1,0 +1,40 @@
+# DRAFT of the F-Droid recipe, to go to metadata/ in gitlab.com/fdroid/fdroiddata.
+# Not yet run with fdroidserver; see "F-Droid" in docs/PACKAGING.md.
+Categories:
+  - Social Network
+License: AGPL-3.0-only
+AuthorName: qfiber and SalehGNUTUX
+WebSite: https://qfiber.github.io/hybridsocial-app/
+SourceCode: https://github.com/qfiber/hybridsocial-app
+IssueTracker: https://github.com/qfiber/hybridsocial-app/issues
+Changelog: https://github.com/qfiber/hybridsocial-app/blob/main/CHANGELOG.md
+
+AutoName: HybridSocial
+
+RepoType: git
+Repo: https://github.com/qfiber/hybridsocial-app.git
+
+Builds:
+  - versionName: 0.1.0-beta.4
+    versionCode: 2008
+    commit: v0.1.0-beta.4
+    output: build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+    srclibs:
+      - flutter@3.50.3
+    rm:
+      - ios
+      - linux
+      - macos
+      - windows
+    build:
+      - export PUB_CACHE=$(pwd)/.pub-cache
+      - $$flutter$$/bin/flutter config --no-analytics
+      - $$flutter$$/bin/flutter pub get --enforce-lockfile
+      - $$flutter$$/bin/flutter build apk --release --split-per-abi --target-platform android-arm64
+
+AllowedAPKSigningKeys: 462e3ffa8c8c69cff42d41dc160236815c2eedd30d448850692cc9c5b6a0368b
+
+AutoUpdateMode: None
+UpdateCheckMode: Tags
+CurrentVersion: 0.1.0-beta.4
+CurrentVersionCode: 2008

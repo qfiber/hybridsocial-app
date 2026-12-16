@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=HybridSocial
+GenericName=Social network
+GenericName[ar]=تواصل اجتماعي
+Comment=Decentralized social network, with your server's own look
+Comment[ar]=تواصل اجتماعي لامركزي بهوية خادمك
+Exec=hybridsocial
+Icon=com.qfiber.hybridsocial
+Terminal=false
+Categories=Network;InstantMessaging;
+Keywords=fediverse;activitypub;social;
+StartupWMClass=com.qfiber.hybridsocial

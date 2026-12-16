@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/services.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -15,6 +16,7 @@ import '../core/image_cache.dart';
 import '../core/models.dart';
 import '../l10n/strings.dart';
 import '../state/app_state.dart';
+import 'desktop.dart';
 import 'feed_tabs.dart';
 import 'media_viewer.dart';
 import 'streams_screen.dart' show directionOf;
@@ -488,6 +490,19 @@ class _StoryViewerState extends State<StoryViewer> with SingleTickerProviderStat
 
   @override
   Widget build(BuildContext context) {
+    // As with the taps: back is on the side where reading starts.
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    return PageKeys(
+      keys: {
+        const SingleActivator(LogicalKeyboardKey.arrowRight): rtl ? _previous : _next,
+        const SingleActivator(LogicalKeyboardKey.arrowLeft): rtl ? _next : _previous,
+        const SingleActivator(LogicalKeyboardKey.escape): () => Navigator.maybePop(context),
+      },
+      child: _page(context),
+    );
+  }
+
+  Widget _page(BuildContext context) {
     final s = S.of(context);
     final g = _author, st = _story;
     final v = _video;

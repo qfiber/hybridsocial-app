@@ -2,16 +2,19 @@ import 'package:flutter_localizations/flutter_localizations.dart' show GlobalWid
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import 'core/desktop_player.dart';
 import 'core/feed_db.dart';
 import 'core/image_cache.dart';
 import 'core/notify.dart';
 import 'l10n/strings.dart';
 import 'state/app_state.dart';
+import 'ui/desktop.dart';
 import 'ui/home_shell.dart';
 import 'ui/welcome_screen.dart';
 
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
+  DesktopPlayer.register();
   await Notify.initLocal();
   // A UnifiedPush distributor may start us in the background just to
   // deliver a message: register the handlers, but don't draw a window.
@@ -37,6 +40,7 @@ class HybridSocialApp extends StatelessWidget {
     return MaterialApp(
       title: app.server?.title ?? 'HybridSocial',
       debugShowCheckedModeBanner: false,
+      scrollBehavior: const AppScrollBehavior(),
       theme: brand.light(),
       darkTheme: brand.dark(),
       themeMode: app.themeMode,
@@ -50,7 +54,9 @@ class HybridSocialApp extends StatelessWidget {
           ? const Scaffold(body: Center(child: CircularProgressIndicator()))
           : app.signedIn
               ? const HomeShell()
-              : const WelcomeScreen(),
+              : app.keyringLocked
+                  ? const KeyringScreen()
+                  : const WelcomeScreen(),
     );
   }
 }

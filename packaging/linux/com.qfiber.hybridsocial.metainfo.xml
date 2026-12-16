@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>com.qfiber.hybridsocial</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>AGPL-3.0-only</project_license>
+  <name>HybridSocial</name>
+  <summary>Decentralized social network, with your server's own look</summary>
+  <summary xml:lang="ar">تواصل اجتماعي لامركزي بهوية خادمك</summary>
+  <developer id="com.qfiber">
+    <name>qfiber and SalehGNUTUX</name>
+  </developer>
+  <description>
+    <p>The official app of HybridSocial, a decentralized social platform federated over ActivityPub. Pick a server, sign in on its own page, and the app takes on that server's colours and logo.</p>
+    <p xml:lang="ar">التطبيق الرسمي لمنصة HybridSocial، وهي منصة تواصل اجتماعي لامركزية تعمل ببروتوكول ActivityPub. اختر خادمًا وسجّل الدخول في صفحته، فيأخذ التطبيق ألوانه وشعاره.</p>
+    <ul>
+      <li>Posts, video feed, stories, messages, groups and pages</li>
+      <li xml:lang="ar">المنشورات وخلاصة الفيديو والقصص والرسائل والمجموعات والصفحات</li>
+      <li>Several accounts on several servers</li>
+      <li xml:lang="ar">عدة حسابات على عدة خوادم</li>
+      <li>No trackers and no advertising</li>
+      <li xml:lang="ar">بلا متتبعات ولا إعلانات</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">com.qfiber.hybridsocial.desktop</launchable>
+  <url type="homepage">https://qfiber.github.io/hybridsocial-app/</url>
+  <url type="bugtracker">https://github.com/qfiber/hybridsocial-app/issues</url>
+  <url type="vcs-browser">https://github.com/qfiber/hybridsocial-app</url>
+  <content_rating type="oars-1.1">
+    <content_attribute id="social-chat">intense</content_attribute>
+    <content_attribute id="social-audio">moderate</content_attribute>
+  </content_rating>
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+    <control>touch</control>
+  </supports>
+  <releases>
+    <release version="@VERSION@" date="@DATE@" type="development"/>
+  </releases>
+</component>

@@ -3,11 +3,12 @@
 #
 
 list(APPEND FLUTTER_PLUGIN_LIST
-  desktop_webview_window
   flutter_secure_storage_windows
+  media_kit_libs_windows_video
   record_windows
   url_launcher_windows
   share_plus
+  media_kit_video
   window_to_front
 )
 

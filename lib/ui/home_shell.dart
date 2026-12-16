@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart' show kBackMouseButton;
 import 'package:flutter/services.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
@@ -12,6 +13,7 @@ import '../core/social.dart';
 import '../l10n/strings.dart';
 import '../state/app_state.dart';
 import 'compose_screen.dart';
+import 'desktop.dart';
 import 'drafts_screen.dart';
 import 'explore_screen.dart';
 import 'feed_tabs.dart';
@@ -167,6 +169,19 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     } else {
       SystemNavigator.pop();
     }
+  }
+
+  /// F5, as in a browser: the newest of the open tab.
+  void _reload() {
+    if (_nav?.canPop() ?? true) return;
+    if (_tab == 0) _home.currentState?.refresh();
+    if (_tab == 1) _explore.currentState?.refresh();
+    if (_tab == 2) _streams.currentState?.refresh();
+  }
+
+  /// Esc and the mouse's back button: never out of the app.
+  void _backInside() {
+    if (_nav?.canPop() ?? false) _back();
   }
 
   Future<void> _compose() async {
@@ -333,7 +348,24 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _back();
       },
-      child: Scaffold(
+      child: PageKeys(
+        keys: {
+          const SingleActivator(LogicalKeyboardKey.f5): _reload,
+          const SingleActivator(LogicalKeyboardKey.keyR, control: true): _reload,
+          const SingleActivator(LogicalKeyboardKey.keyN, control: true): _compose,
+          const SingleActivator(LogicalKeyboardKey.escape): _backInside,
+        },
+        child: Listener(
+          onPointerDown: (e) {
+            if (e.buttons & kBackMouseButton != 0) _backInside();
+          },
+          child: _scaffold(context, session),
+        ),
+      ),
+    );
+  }
+
+  Widget _scaffold(BuildContext context, Session session) => Scaffold(
         // A new set of page stacks for each account.
         body: KeyedSubtree(
           key: ValueKey(session.key),
@@ -365,9 +397,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
             onMore: _more,
           ),
         ),
-      ),
-    );
-  }
+      );
 }
 
 /// The web's header: the server's logo at the start; search, the bell with

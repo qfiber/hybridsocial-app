@@ -11,6 +11,7 @@ import '../core/filters.dart';
 import '../core/live.dart';
 import '../core/models.dart';
 import '../core/notify.dart';
+import '../core/secrets.dart';
 import '../core/social.dart';
 
 /// Signed-in accounts, the active one, its server's identity, and the
@@ -22,11 +23,17 @@ class AppState extends ChangeNotifier {
   ServerInfo? server;
   bool loading = true;
 
+  /// The computer's keyring would not open, so the accounts are out of reach.
+  bool keyringLocked = false;
+
   /// Preferences, tier and server features of the active account.
   Capabilities caps = const Capabilities();
 
   /// 'server' (operator default) | 'system' | 'light' | 'dark'
   String themePref = 'server';
+
+  /// How the settings page looks: 'server' | 'list' | 'simple' | 'colors'
+  String settingsStyle = 'server';
 
   /// null = device language, else 'ar' / 'en'
   String? lang;
@@ -49,9 +56,19 @@ class AppState extends ChangeNotifier {
     _prefs = await SharedPreferences.getInstance();
     themePref = _prefs.getString('theme_pref') ?? 'server';
     lang = _prefs.getString('lang');
+    settingsStyle = _prefs.getString('settings_style') ?? settingsStyle;
     remoteMedia = _prefs.getBool('remote_media') ?? true;
-    sessions = await SessionStore.load();
-    final key = await SessionStore.activeKey();
+    final String? key;
+    try {
+      sessions = await SessionStore.load();
+      key = await SessionStore.activeKey();
+      keyringLocked = false;
+    } on KeyringLocked {
+      keyringLocked = true;
+      loading = false;
+      notifyListeners();
+      return;
+    }
     active = sessions.where((s) => s.key == key).firstOrNull ?? sessions.firstOrNull;
     if (active != null) {
       // Show the server's look at once from the cache, then refresh it.
@@ -302,6 +319,12 @@ class AppState extends ChangeNotifier {
     themePref = v;
     await _prefs.setString('theme_pref', v);
     notifyListeners();
+  }
+
+  Future<void> setSettingsStyle(String v) async {
+    settingsStyle = v;
+    notifyListeners();
+    await (await SharedPreferences.getInstance()).setString('settings_style', v);
   }
 
   Future<void> setLang(String? v) async {

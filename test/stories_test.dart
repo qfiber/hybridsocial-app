@@ -203,12 +203,54 @@ void main() {
     await close(t);
   });
 
+  testWidgets('settings: every style shows all sections on a small phone, and the choice is kept', (t) async {
+    final app = AppState()..active = Session(domain: 'example.social', token: 't', accountId: 'me', handle: 'me');
+    await open(t, const SettingsScreen(), lang: 'ar', app: app);
+    final s = S('ar');
+    expect(app.settingsStyle, SettingsScreen.styles.first);
+    expect(SettingsScreen.styles, ['server', 'list', 'simple', 'colors']);
+    for (final style in SettingsScreen.styles) {
+      await t.tap(find.text(s('setStyle_$style')));
+      await t.pumpAndSettle();
+      for (final k in ['accounts', 'settings.nav_blocks', 'about']) {
+        await t.scrollUntilVisible(find.text(s(k)), 100, scrollable: find.byType(Scrollable).first);
+      }
+      expect(t.takeException(), isNull, reason: style);
+      expect((await SharedPreferences.getInstance()).getString('settings_style'), style);
+      await t.drag(find.byType(CustomScrollView), const Offset(0, 3000));
+      await t.pumpAndSettle();
+    }
+    await close(t);
+  });
+
+  testWidgets('appearance: mode and language come first, folded, and only one opens at a time', (t) async {
+    await open(t, const AppearancePage(), lang: 'ar');
+    final s = S('ar');
+    final dark = find.text(s('mode_dark')), english = find.text('English');
+    expect(dark, findsNothing);
+    expect(english, findsNothing);
+    expect(t.getTopLeft(find.text(s('language'))).dy, lessThan(t.getTopLeft(find.text(s('settings.feed_media_title'))).dy));
+
+    await t.tap(find.text(s('themeMode')));
+    await t.pumpAndSettle();
+    expect(dark, findsOneWidget);
+    await t.ensureVisible(find.text(s('language')));
+    await t.tap(find.text(s('language')));
+    await t.pumpAndSettle();
+    expect(english, findsOneWidget);
+    expect(dark, findsNothing);
+    expect(t.takeException(), isNull);
+    await close(t);
+  });
+
   for (final lang in ['en', 'ar']) {
     testWidgets('appearance: no mode\'s name is broken inside a word ($lang)', (t) async {
       await open(t, const AppearancePage(), lang: lang);
       final s = S(lang);
+      await t.tap(find.text(s('themeMode')));
+      await t.pumpAndSettle();
       final one = t.getSize(find.text(s('mode_light'))).height;
-      for (final m in ['mode_server', 'mode_system', 'mode_dark']) {
+      for (final m in ['mode_system', 'mode_dark']) {
         // The test font is twice as wide as a real one: lines may turn between words only.
         expect(t.getSize(find.text(s(m))).height, lessThanOrEqualTo(one * s(m).split(' ').length));
       }

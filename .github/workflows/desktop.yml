@@ -1,0 +1,111 @@
+# Builds the Linux and Windows packages, and starts them once to see that they run.
+# They are kept as artifacts; a release takes them from there (docs/PACKAGING.md).
+name: Desktop
+
+on:
+  push:
+    branches: [main, 'desktop/**']
+    paths: ['lib/**', 'linux/**', 'windows/**', 'packaging/**', 'third_party/**', 'assets/**', 'pubspec.*', '.github/workflows/desktop.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    # The oldest system the packages are for: what is built here runs on
+    # anything with this glibc (2.36) or a newer one.
+    container: debian:12
+    steps:
+      - name: Tools
+        run: |
+          apt-get update -q
+          apt-get install -yq --no-install-recommends ca-certificates git curl jq unzip xz-utils zip \
+            clang lld llvm cmake ninja-build make pkg-config binutils patchelf squashfs-tools ffmpeg \
+            libgtk-3-dev libsecret-1-dev libmpv-dev libepoxy-dev
+      # This repository uses SHA-256 object IDs, which actions/checkout
+      # cannot fetch yet: check out with plain git instead.
+      - name: Checkout (SHA-256 repository)
+        run: |
+          git config --global --add safe.directory '*'
+          git init -q --object-format=sha256 .
+          git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          git fetch -q --depth 1 origin "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter build linux --release
+      - run: packaging/linux/package.sh
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: build/dist/*
+          if-no-files-found: error
+
+  # Other systems than the one it was built on, with nothing but a desktop's basics.
+  linux-starts:
+    needs: linux
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: debian:12
+            install: apt-get update -q && apt-get install -yq xvfb xauth dbus ./HybridSocial-*.deb
+            run: hybridsocial
+          - image: ubuntu:24.04
+            install: apt-get update -q && apt-get install -yq xvfb xauth dbus libgtk-3-0t64 libgl1 libegl1 libgbm1 libasound2t64
+            run: ./HybridSocial-*.AppImage --appimage-extract-and-run
+          - image: fedora:latest
+            install: dnf install -yq xorg-x11-server-Xvfb xorg-x11-xauth dbus-daemon gtk3 mesa-libGL mesa-libEGL mesa-libgbm alsa-lib
+            run: ./HybridSocial-*.AppImage --appimage-extract-and-run
+    container: ${{ matrix.image }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux
+      - run: ${{ matrix.install }}
+        env:
+          DEBIAN_FRONTEND: noninteractive
+      - name: Still running after 20 seconds
+        run: |
+          chmod +x HybridSocial-*.AppImage
+          code=0
+          LIBGL_ALWAYS_SOFTWARE=1 timeout 20 xvfb-run -a dbus-run-session -- ${{ matrix.run }} > log 2>&1 || code=$?
+          cat log
+          test $code = 124
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout (SHA-256 repository)
+        shell: bash
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          git fetch -q --depth 1 origin "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter build windows --release
+      - name: Still running after 20 seconds
+        shell: pwsh
+        run: |
+          $p = Start-Process build/windows/x64/runner/Release/hybridsocial.exe -PassThru
+          Start-Sleep 20
+          if ($p.HasExited) { throw "It ended by itself, with code $($p.ExitCode)" }
+          Stop-Process $p
+      - name: Package
+        shell: pwsh
+        run: packaging/windows/package.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: build/dist/*
+          if-no-files-found: error

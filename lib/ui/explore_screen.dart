@@ -34,6 +34,7 @@ class ExploreViewState extends State<ExploreView> {
   }
 
   void scrollToTop() => _feed.currentState?.scrollToTop();
+  void refresh() => _feed.currentState?.refresh();
 
   void _closeSearch() {
     _q.clear();
