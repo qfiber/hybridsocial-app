@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.1.0-beta.3 — 2026-12-16 (test build, unstable)
+
+Phase 4 of matching the web app: the sections that still opened the website.
+- Messages: conversations and groups, message requests, replies, six reactions, photos, files,
+  voice messages, the typing sign, and new messages as they arrive. Chat from a profile or a
+  post opens here now.
+- Groups: yours and others to discover, a group's posts, media, members and details, joining or
+  asking to join, posting in it, and running it (details, roles, restrictions, join requests,
+  invites, screening, reports).
+- Pages: all pages, following one, posting in its name, its managers and invites, and invitations
+  to manage one.
+- Lists: make, rename and delete them, choose their members, and read their posts.
+- Live updates: new posts come in by themselves, with a "new posts" bar if you are further down
+  the feed; notifications and message counts too. The connection closes in the background.
+- Settings: edit the profile (pictures, fields), feed preferences, a choice of in-app, push and
+  email for each kind of notification, privacy, followed and muted hashtags, blocked and muted
+  accounts and servers, content filters, and follow requests.
+- Content filters hide a post or cover it with a warning. Whole-word matching works in Arabic.
+- The app asks for the microphone only when you record a voice message. A recording or file that
+  fails to upload is kept, with a button to try again.
+
+Admin, payments, developer tools, and account security still open the website.
+
+Signing: the key the test builds have used since alpha.1 is now the app's official key. This
+version installs over the earlier ones, and later versions will install over it.
+
 ## 0.1.0-beta.2 — 2026-12-15 (test build, unstable)
 
 The first public beta; beta.1 was a build for trying out Streams only.

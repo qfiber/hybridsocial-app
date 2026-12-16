@@ -14,6 +14,7 @@ import 'compose_screen.dart';
 import 'post_card.dart';
 import 'profile_screen.dart';
 import 'thread_view.dart';
+import 'timeline.dart' show FilterScope;
 import 'widgets.dart';
 
 // The post card's deeper interactions, after the web's PostActions.svelte,
@@ -694,7 +695,7 @@ Future<void> showCommentsSheet(BuildContext context, Post p, {VoidCallback? onCh
       isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: true,
-      builder: (c) => FractionallySizedBox(heightFactor: .88, child: _CommentsSheet(post: p, onChanged: onChanged)),
+      builder: (c) => FractionallySizedBox(heightFactor: .88, child: FilterScope(place: 'thread', child: _CommentsSheet(post: p, onChanged: onChanged))),
     );
 
 class _CommentsSheet extends StatefulWidget {

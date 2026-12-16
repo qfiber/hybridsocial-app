@@ -1,12 +1,20 @@
+import 'dart:async';
+
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../core/branding.dart';
+import '../core/filters.dart';
+import '../core/live.dart';
 import '../core/models.dart';
 import '../core/notify.dart';
 import '../l10n/strings.dart';
 import '../state/app_state.dart';
+import 'account_settings.dart';
+import 'groups_screen.dart';
+import 'messages_screen.dart';
+import 'pages_screen.dart';
 import 'post_actions.dart';
 import 'post_screen.dart';
 import 'profile_screen.dart';
@@ -36,6 +44,7 @@ class NotificationsView extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     return PagedList<AppNotification>(
       key: listKey,
+      idOf: (n) => n.id,
       load: (m) => app.api.notifications(maxId: m, types: types),
       onLoaded: (items) {
         // Opening the list counts as seen: the background check won't repeat them.
@@ -89,7 +98,17 @@ class _NotificationRowState extends State<NotificationRow> {
       setState(() => n.read = true);
       context.read<AppState>().api.markRead(n.id).catchError((_) {});
     }
-    if (n.post != null) {
+    final target = n.targetId;
+    final Widget? page = switch (n.type) {
+      'follow_request' => const FollowRequestsPage(),
+      'page_invite' => const PagesScreen(),
+      _ when target != null && n.targetType == 'group' => GroupScreen(id: target),
+      _ when target != null && n.targetType == 'conversation' => ChatScreen(id: target),
+      _ => null,
+    };
+    if (page != null) {
+      Navigator.push(context, MaterialPageRoute(builder: (_) => page));
+    } else if (n.post != null) {
       Navigator.push(context, PostScreen.route(n.post!.id));
     } else if (n.account != null) {
       Navigator.push(context, MaterialPageRoute(builder: (_) => ProfileScreen(accountId: n.account!.id, initial: n.account)));
@@ -120,8 +139,12 @@ class _NotificationRowState extends State<NotificationRow> {
     );
 
     final post = n.post;
-    final text = post == null ? '' : Notify.bodyFor(n).replaceAll(RegExp(r'\s+'), ' ').trim();
-    final media = post?.media.firstOrNull;
+    final filter = post == null ? null : filterFor(post, context.select((AppState a) => a.filters), 'notifications');
+    if (filter?.hide ?? false) return const SizedBox.shrink();
+    final text = filter != null
+        ? s.f('filteredBy', {'phrase': filter.phrase})
+        : post == null ? '' : Notify.bodyFor(n).replaceAll(RegExp(r'\s+'), ' ').trim();
+    final media = filter != null ? null : post?.media.firstOrNull;
     Widget? preview;
     if (text.isNotEmpty) {
       preview = Text(text.length > 60 ? '${text.substring(0, 60).trimRight()}…' : text,
@@ -216,6 +239,26 @@ class NotificationsScreen extends StatefulWidget {
 
 class _NotificationsScreenState extends State<NotificationsScreen> {
   final _lists = [for (final _ in _tabs) GlobalKey<PagedListState<AppNotification>>()];
+  StreamSubscription<LiveEvent>? _live;
+
+  @override
+  void initState() {
+    super.initState();
+    _live = context.read<AppState>().live.events.where((e) => e.name == 'notification' && e.map.isNotEmpty).listen((e) {
+      for (var i = 0; i < _tabs.length; i++) {
+        final types = _tabs[i].$2;
+        if (types != null && !types.contains(e.map['type'])) continue;
+        // A fresh object for each tab: opening a row marks it as read.
+        _lists[i].currentState?.addLive(AppNotification.fromJson(e.map));
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _live?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {

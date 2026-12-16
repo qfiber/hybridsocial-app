@@ -1,6 +1,6 @@
 # Packaging
 
-Version is set in `pubspec.yaml` (`version: 0.1.0-beta.2+6` → name `0.1.0-beta.2`, build `6`).
+Version is set in `pubspec.yaml` (`version: 0.1.0-beta.3+7` → name `0.1.0-beta.3`, build `7`).
 Raise the build number (`+N`) on every store upload.
 
 ## Built and published from Linux (by the contributors)
@@ -20,9 +20,17 @@ keyAlias=hybridsocial
 storeFile=/absolute/path/to/hybridsocial-release.jks
 ```
 
-**The key must belong to the project.** The Play Store ties the app ID
-`com.qfiber.hybridsocial` to the first key used; losing it means a new app ID. Alpha test builds
-are signed with a separate test key and say so in the release notes.
+**Every release is signed with the same key.** The key used since alpha.1 was adopted as the
+official one on 2026-12-16 (RSA 4096, valid until 2054). Its file name, alias and certificate name
+still say "test": changing the certificate would make a different signer. Android installs an
+update only if its signer matches, so losing the key means a new app. It is kept outside the
+repository, with backups.
+
+Certificate SHA-256, to check an APK with `apksigner verify --print-certs`:
+
+```
+46:2E:3F:FA:8C:8C:69:CF:F4:2D:41:DC:16:02:36:81:5C:2E:ED:D3:0D:44:88:50:69:2C:C9:C5:B6:A0:36:8B
+```
 
 ## Needs the maintainer (other machines / accounts)
 

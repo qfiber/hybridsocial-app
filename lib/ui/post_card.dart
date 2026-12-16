@@ -10,6 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../core/api.dart';
 import '../core/branding.dart';
+import '../core/filters.dart';
 import '../core/hashtags.dart';
 import '../core/image_cache.dart';
 import '../core/models.dart';
@@ -17,6 +18,7 @@ import '../l10n/strings.dart';
 import '../state/app_state.dart';
 import 'compose_screen.dart';
 import 'media_viewer.dart';
+import 'messages_screen.dart';
 import 'post_actions.dart';
 import 'post_screen.dart';
 import 'profile_screen.dart';
@@ -95,6 +97,8 @@ class PostCard extends StatefulWidget {
 class _PostCardState extends State<PostCard> {
   bool _revealed = false;
   bool _hidden = false; // "not interested": only here, as on the web
+  bool _filterPassed = false; // "show anyway" on a filtered post
+  bool _mediaWanted = false; // a tap on media kept back to save data
   bool _busy = false;
   bool? _followed; // the Follow chip, after a tap
   late String _body = _bodyFor(widget.post);
@@ -115,7 +119,7 @@ class _PostCardState extends State<PostCard> {
   void didUpdateWidget(PostCard old) {
     super.didUpdateWidget(old);
     if (old.post != widget.post) _fresh = null;
-    if (old.post.id != widget.post.id) _hidden = false;
+    if (old.post.id != widget.post.id) _hidden = _filterPassed = _mediaWanted = false;
     if (old.post.contentHtml != p.contentHtml || old.post.meta.tags.length != p.meta.tags.length) _body = _bodyFor(p);
   }
 
@@ -340,8 +344,7 @@ class _PostCardState extends State<PostCard> {
       case 'download':
         _download(video!);
       case 'chat':
-        // Messages are still the web's (phase 4).
-        launchUrl(Uri.https(app.active!.domain, '/messages/new', {'to': acct.substring(1)}), mode: LaunchMode.externalApplication);
+        openChatWith(context, p.account);
       case 'hide':
         toast(context, s('postHidden'));
         setState(() => _hidden = true);
@@ -413,7 +416,14 @@ class _PostCardState extends State<PostCard> {
   @override
   Widget build(BuildContext context) {
     if (_hidden) return const SizedBox.shrink();
-    final compact = widget.compact;
+    final place = FilterScope.of(context);
+    final app = context.read<AppState>();
+    if (place != null && !widget.expanded && !_filterPassed && p.account.id != app.active?.accountId) {
+      final f = filterFor(p, context.select((AppState a) => a.filters), place);
+      if (f != null) return f.hide ? const SizedBox.shrink() : _filtered(f.phrase);
+    }
+    final remoteMedia = context.select((AppState a) => a.remoteMedia);
+    final compact = widget.compact || (place != null && place != 'thread' && !widget.expanded && context.select((AppState a) => a.caps.compact));
     final avatar = compact ? 28.0 : 44.0;
     final replyTo = widget.replyToAcct ?? (p.meta.replyToAcct == null ? '' : '@${p.meta.replyToAcct}');
     final s = S.of(context);
@@ -540,7 +550,18 @@ class _PostCardState extends State<PostCard> {
           ),
         if (p.poll != null) PollView(post: p),
         if (meta.tags.isNotEmpty) _TagChips(tags: meta.tags),
-        if (p.media.isNotEmpty) _MediaGrid(media: p.media),
+        if (p.media.isNotEmpty)
+          if (remoteMedia || _mediaWanted || p.account.domain == null || p.account.domain == app.active?.domain)
+            _MediaGrid(media: p.media)
+          else
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: OutlinedButton.icon(
+                onPressed: () => setState(() => _mediaWanted = true),
+                icon: const Icon(Symbols.download, size: 18),
+                label: Text('${s('loadMedia')} (${p.media.length})'),
+              ),
+            ),
         if (p.quote != null)
           Padding(
             padding: const EdgeInsets.only(top: 12),
@@ -560,7 +581,7 @@ class _PostCardState extends State<PostCard> {
     ];
 
     return Container(
-      margin: compact ? const EdgeInsets.symmetric(vertical: 4) : const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      margin: widget.compact ? const EdgeInsets.symmetric(vertical: 4) : EdgeInsets.symmetric(horizontal: 12, vertical: compact ? 4 : 8),
       decoration: BoxDecoration(
         color: cs.surfaceContainerLowest,
         borderRadius: BorderRadius.circular(14),
@@ -607,6 +628,23 @@ class _PostCardState extends State<PostCard> {
           ),
         ),
       ),
+    );
+  }
+
+  /// In place of a post one of the account's filters warns about.
+  Widget _filtered(String phrase) {
+    final s = S.of(context);
+    final cs = Theme.of(context).colorScheme;
+    return Container(
+      margin: widget.compact ? const EdgeInsets.symmetric(vertical: 4) : const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      padding: const EdgeInsetsDirectional.fromSTEB(16, 4, 8, 4),
+      decoration: BoxDecoration(color: cs.surfaceContainerLowest, borderRadius: BorderRadius.circular(14), border: Border.all(color: cs.outlineVariant)),
+      child: Row(children: [
+        Icon(Symbols.filter_alt, size: 18, color: cs.onSurfaceVariant),
+        const SizedBox(width: 8),
+        Expanded(child: Text(s.f('filteredBy', {'phrase': phrase}), style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant))),
+        TextButton(onPressed: () => setState(() => _filterPassed = true), child: Text(s('showAnyway'))),
+      ]),
     );
   }
 

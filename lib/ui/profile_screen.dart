@@ -9,7 +9,9 @@ import '../core/branding.dart';
 import '../core/models.dart';
 import '../l10n/strings.dart';
 import '../state/app_state.dart';
+import 'account_settings.dart';
 import 'media_viewer.dart';
+import 'messages_screen.dart';
 import 'post_actions.dart';
 import 'post_card.dart';
 import 'timeline.dart';
@@ -163,11 +165,6 @@ class _ProfileViewState extends State<ProfileView> {
       ) ==
       true;
 
-  void _openOnWeb(String path) {
-    final domain = context.read<AppState>().active!.domain;
-    launchUrl(Uri.https(domain, path), mode: LaunchMode.externalApplication);
-  }
-
   void _view(String url) => Navigator.of(context, rootNavigator: true).push(
       MaterialPageRoute(builder: (_) => MediaViewer(media: [Media(id: url, type: 'image', url: url)]), fullscreenDialog: true));
 
@@ -190,7 +187,10 @@ class _ProfileViewState extends State<ProfileView> {
     final Widget action;
     if (_mine) {
       action = OutlinedButton.icon(
-        onPressed: () => _openOnWeb('/settings/profile'),
+        onPressed: () async {
+          await Navigator.push(context, MaterialPageRoute(builder: (_) => const ProfileEditPage()));
+          _load();
+        },
         icon: const Icon(Symbols.edit, size: 18),
         label: Text(s('editProfile')),
       );
@@ -199,7 +199,7 @@ class _ProfileViewState extends State<ProfileView> {
     } else {
       final following = _rel!.following, requested = _rel!.requested;
       action = Row(mainAxisSize: MainAxisSize.min, children: [
-        IconButton.outlined(onPressed: () => _openOnWeb('/messages'), icon: const Icon(Symbols.mail, size: 20), tooltip: s('message')),
+        IconButton.outlined(onPressed: () => openChatWith(context, a), icon: const Icon(Symbols.mail, size: 20), tooltip: s('message')),
         const SizedBox(width: 6),
         IconButton.outlined(onPressed: _menu, icon: const Icon(Symbols.more_horiz, size: 20), tooltip: s('more')),
         const SizedBox(width: 6),

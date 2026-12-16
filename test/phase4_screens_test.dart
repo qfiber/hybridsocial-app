@@ -1,0 +1,256 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:hybridsocial/core/api.dart';
+import 'package:hybridsocial/core/auth.dart';
+import 'package:hybridsocial/core/filters.dart';
+import 'package:hybridsocial/core/live.dart';
+import 'package:hybridsocial/core/models.dart';
+import 'package:hybridsocial/core/social.dart';
+import 'package:hybridsocial/l10n/strings.dart';
+import 'package:hybridsocial/state/app_state.dart';
+import 'package:hybridsocial/ui/account_settings.dart';
+import 'package:hybridsocial/ui/group_manage.dart';
+import 'package:hybridsocial/ui/groups_screen.dart';
+import 'package:hybridsocial/ui/lists_screen.dart';
+import 'package:hybridsocial/ui/messages_screen.dart';
+import 'package:hybridsocial/ui/pages_screen.dart';
+import 'package:hybridsocial/ui/settings_screen.dart';
+import 'package:hybridsocial/ui/timeline.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+const _at = '2026-01-01T10:00:00Z';
+Map<String, dynamic> _who(String id) => {'id': id, 'handle': id, 'display_name': 'Name of $id', 'bio': ''};
+Map<String, dynamic> _message(String id, String from, String text) =>
+    {'id': id, 'conversation_id': 'c1', 'content': text, 'sender': _who(from), 'media_attachments': [], 'reactions': [], 'delivery_status': from == 'me' ? 'sent' : null, 'created_at': _at};
+Map<String, dynamic> _postJson(String id, String text) => {'id': id, 'content_html': '<p>$text</p>', 'visibility': 'public', 'created_at': _at, 'account': _who('amal')};
+Map<String, dynamic> _conversation({bool accepted = true}) => {
+      'id': 'c1', 'type': 'direct', 'accepted': accepted, 'created_by_id': 'amal', 'encryption_status': 'at_rest', 'unread_count': 1, 'updated_at': _at,
+      'participants': [for (final x in ['me', 'amal']) {..._who(x), 'id': 'row-$x', 'identity_id': x}],
+      'last_message': {'content': 'hello', 'sender_id': 'amal', 'created_at': _at},
+    };
+final _group = {
+  'id': 'g1', 'name': 'A group with quite a long name to wrap', 'description': 'About it', 'visibility': 'public', 'join_policy': 'screening', 'federation_mode': 'local_only',
+  'member_count': 3, 'is_member': true, 'role': 'owner', 'created_at': _at,
+};
+final _page = {
+  'id': 'p1', 'handle': 'news', 'display_name': 'News', 'bio': 'All of it', 'followers_count': 4, 'is_following': false, 'viewer_role': 'owner', 'organization': {'owner_id': 'me', 'website': 'news.example', 'category': 'Media'}, 'created_at': _at,
+};
+
+class _App extends AppState {
+  final sent = <http.Request>[];
+  bool accepted = true;
+  _App() {
+    active = Session(domain: 'example.social', token: 't', accountId: 'me', handle: 'me');
+    caps = const Capabilities(voice: true);
+  }
+
+  Object? _answer(http.Request r) {
+    final p = r.url.path.replaceFirst('/api/v1/', '');
+    if (r.method != 'GET') {
+      if (p == 'conversations/c1/messages') return _message('m9', 'me', '${(jsonDecode(r.body) as Map)['content']}');
+      if (p.endsWith('/reactions')) return {'reactions': [{'emoji': 'love', 'count': 1, 'accounts': [{'id': 'me'}]}]};
+      return {};
+    }
+    return switch (p) {
+      'auth/me' => {..._who('me'), 'profile_fields': [{'name': 'Site', 'value': 'x'}], 'limits': {'profile_fields': 4}, 'is_locked': true, 'allow_group_invites': 'anyone', 'preferences': {}, 'roles': ['admin']},
+      'instance/info' => {'notification_digest_enabled': true},
+      'notification_preferences' => {'follow': {'email': true, 'push': true, 'in_app': true}, 'moderation_queue': {'email': true, 'push': false, 'in_app': false}},
+      'dm_preferences' => {'allow_dms_from': 'followers', 'allow_group_dms': true},
+      'accounts/filters' => [{'id': 'f1', 'phrase': 'spoiler', 'action': 'warn', 'whole_word': true, 'context': ['home', 'public']}, {'id': 'f2', 'phrase': '#muted', 'action': 'hide', 'whole_word': true, 'context': ['home']}],
+      'accounts/followed_tags' => [{'name': 'linux'}],
+      'accounts/domain_blocks' => [{'domain': 'bad.example'}],
+      'accounts/follow_requests' => [{'id': 'r1', 'account': _who('amal')}],
+      'lists' => [{'id': 'l1', 'name': 'Friends', 'member_count': 2}],
+      'lists/l1/accounts' => {'data': [_who('amal')]},
+      'conversations' => [_conversation(accepted: accepted)],
+      'conversations/c1' => _conversation(accepted: accepted),
+      'conversations/c1/messages' => [_message('m2', 'me', 'my answer'), _message('m1', 'amal', 'hello')],
+      'groups' => [_group],
+      'groups/g1' => _group,
+      'groups/g1/members' => [for (final (i, r) in const ['owner', 'member'].indexed) {'id': 'gm$i', 'role': r, 'account': _who(i == 0 ? 'me' : 'amal'), 'restrictions': i == 0 ? [] : ['post']}],
+      'groups/g1/screening' => {'questions': [{'text': 'Why?'}], 'min_account_age_days': 2, 'require_profile_image': false},
+      'pages' => [_page],
+      'pages/p1' => _page,
+      'pages/p1/roles' => [{'id': 'owner:me', 'role': 'owner', 'identity': _who('me')}, {'id': 'x', 'role': 'editor', 'identity': _who('amal')}],
+      'pages/invites' => [{'id': 'i1', 'page_id': 'p1', 'status': 'pending', 'inviter': _who('amal')}],
+      'timelines/group/g1' || 'pages/p1/statuses' || 'timelines/list/l1' => [_postJson('1', 'a post with a spoiler'), _postJson('2', 'a plain post')],
+      _ => [],
+    };
+  }
+
+  @override
+  Api get api => Api('example.social', token: 't', client: MockClient((r) async {
+        sent.add(r);
+        return http.Response.bytes(utf8.encode(jsonEncode(_answer(r))), 200);
+      }));
+  Iterable<String> did(String method) => sent.where((r) => r.method == method).map((r) => r.url.path.replaceFirst('/api/v1/', ''));
+}
+
+void main() {
+  late _App app;
+
+  Future<void> settle(WidgetTester t) async {
+    for (var i = 0; i < 8; i++) {
+      await t.pump(const Duration(milliseconds: 80));
+    }
+  }
+
+  Future<void> open(WidgetTester t, Widget page, {String lang = 'en'}) async {
+    t.view.physicalSize = const Size(360, 760);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    SharedPreferences.setMockInitialValues({});
+    await t.pumpWidget(ChangeNotifierProvider<AppState>.value(
+      value: app,
+      child: MaterialApp(locale: Locale(lang), supportedLocales: S.supported, localizationsDelegates: GlobalMaterialLocalizations.delegates, home: page),
+    ));
+    await settle(t);
+  }
+
+  Future<void> close(WidgetTester t) async {
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 12));
+  }
+
+  setUp(() => app = _App());
+
+  final group = Group.fromJson(_group);
+  final pages = <String, (Widget, String)>{
+    'profile': (const ProfileEditPage(), 'Display name'),
+    'notifications': (const NotificationPrefsPage(), 'In-app'),
+    'privacy': (const PrivacyPage(), 'Lock account'),
+    'tags': (const TagsPage(), '#linux'),
+    'blocks': (const BlocksPage(), 'You have not blocked anyone.'),
+    'requests': (const FollowRequestsPage(), 'Name of amal'),
+    'filters': (const FiltersPage(), 'spoiler'),
+    'filter': (const FilterEditPage(), 'Whole word'),
+    'settings': (const SettingsScreen(), 'Privacy'),
+    'lists': (const ListsScreen(), 'Friends'),
+    'list members': (const ListMembersScreen(id: 'l1'), 'Name of amal'),
+    'inbox': (const MessagesScreen(), 'Name of amal'),
+    'new message': (const NewMessageScreen(), 'New message'),
+    'chat': (const ChatScreen(id: 'c1'), 'my answer'),
+    'groups': (const GroupsScreen(), 'My groups'),
+    'group': (const GroupScreen(id: 'g1'), 'Manage'),
+    'new group': (const GroupCreateScreen(), 'Create'),
+    'manage group': (GroupManageScreen(group: group), 'Join requests'),
+    'pages': (const PagesScreen(), 'News'),
+    'page': (const SocialPageScreen(id: 'p1'), 'Post as the page'),
+    'new page': (const PageFormScreen(), 'Handle'),
+    'manage page': (PageManageScreen(page: SocialPage.fromJson(_page)), 'Managers'),
+  };
+  for (final e in pages.entries) {
+    testWidgets('${e.key} opens on a phone, in both languages', (t) async {
+      await open(t, e.value.$1);
+      expect(find.textContaining(e.value.$2), findsWidgets);
+      expect(t.takeException(), isNull);
+      await close(t);
+      await open(t, e.value.$1, lang: 'ar');
+      expect(t.takeException(), isNull);
+      expect(find.textContaining('settings.'), findsNothing, reason: 'a text without a translation');
+      expect(find.textContaining('dm.'), findsNothing);
+      await close(t);
+    });
+  }
+
+  testWidgets('a chat: sending, live messages, typing, reactions', (t) async {
+    await open(t, const ChatScreen(id: 'c1'));
+    expect(app.did('POST'), contains('conversations/c1/read'));
+    await t.enterText(find.byType(TextField), 'new one');
+    await t.pump();
+    await t.tap(find.byTooltip('Send message'));
+    await settle(t);
+    expect(find.text('new one'), findsOneWidget);
+    expect(app.did('POST'), containsAll(['conversations/c1/typing', 'conversations/c1/messages']));
+
+    // The same message again over the stream changes nothing.
+    app.live.emit(LiveEvent('chat.new_message', _message('m9', 'me', 'new one')));
+    app.live.emit(LiveEvent('chat.typing', const {'conversation_id': 'c1', 'identity_id': 'amal'}));
+    await settle(t);
+    expect(find.text('new one'), findsOneWidget);
+    expect(find.text('Name of amal is typing…'), findsOneWidget);
+    app.live.emit(LiveEvent('chat.new_message', _message('m10', 'amal', 'live one')));
+    app.live.emit(LiveEvent('chat.new_message', {..._message('x', 'amal', 'elsewhere'), 'conversation_id': 'other'}));
+    await settle(t);
+    expect(find.text('live one'), findsOneWidget);
+    expect(find.text('elsewhere'), findsNothing);
+    expect(find.textContaining('typing'), findsNothing);
+
+    await t.longPress(find.text('live one'));
+    await settle(t);
+    await t.tap(find.text('Reply'));
+    await settle(t);
+    expect(find.text('Replying to Name of amal'), findsOneWidget);
+    await close(t);
+  });
+
+  testWidgets('a message request isn\'t marked as read, and asks', (t) async {
+    app.accepted = false;
+    await open(t, const ChatScreen(id: 'c1'));
+    expect(app.did('POST'), isEmpty);
+    expect(find.byType(TextField), findsNothing);
+    await t.tap(find.text('Accept'));
+    await settle(t);
+    expect(app.did('POST'), contains('conversations/c1/accept'));
+    await close(t);
+  });
+
+  testWidgets('the profile is saved with its fields', (t) async {
+    await open(t, const ProfileEditPage());
+    await t.enterText(find.widgetWithText(TextField, 'Display name'), 'New name');
+    await t.pump();
+    await t.tap(find.text('Save profile'));
+    await settle(t);
+    final body = jsonDecode(app.sent.lastWhere((r) => r.method == 'PATCH').body) as Map;
+    expect(body['display_name'], 'New name');
+    expect(body['profile_fields'], [{'name': 'Site', 'value': 'x'}]);
+    expect(find.text('All changes saved'), findsOneWidget);
+    await close(t);
+  });
+
+  testWidgets('a filtered post is covered, or gone', (t) async {
+    app.filters = [ContentFilter(phrase: 'spoiler')];
+    await open(t, Scaffold(body: PostList(place: 'home', load: (m) => app.api.listTimeline('l1', maxId: m))));
+    expect(find.text('Filtered: spoiler'), findsOneWidget);
+    expect(find.textContaining('a plain post', findRichText: true), findsWidgets);
+    await t.tap(find.text('Show anyway'));
+    await settle(t);
+    expect(find.textContaining('with a spoiler', findRichText: true), findsWidgets);
+    await close(t);
+    app.filters = [ContentFilter(phrase: 'spoiler', hide: true)];
+    await open(t, Scaffold(body: PostList(place: 'home', load: (m) => app.api.listTimeline('l1', maxId: m))));
+    expect(find.textContaining('spoiler', findRichText: true), findsNothing);
+    await close(t);
+    // A profile or the bookmarks: no place, no filter.
+    await open(t, Scaffold(body: PostList(load: (m) => app.api.listTimeline('l1', maxId: m))));
+    expect(find.textContaining('with a spoiler', findRichText: true), findsWidgets);
+    await close(t);
+  });
+
+  testWidgets('live posts go on top, or wait for a reader further down', (t) async {
+    final key = GlobalKey<PagedListState<Post>>();
+    await open(t, Scaffold(body: PostList(listKey: key, load: (m) async => ResultPage([for (var i = 0; i < 12; i++) Post.fromJson(_postJson('p$i', 'number $i'))], null))));
+    key.currentState!.addLive(Post.fromJson(_postJson('new1', 'first live')));
+    key.currentState!.addLive(Post.fromJson(_postJson('new1', 'first live')));
+    await settle(t);
+    expect(find.textContaining('first live', findRichText: true), findsWidgets);
+    expect(find.textContaining('New posts'), findsNothing);
+    await t.drag(find.byType(ListView), const Offset(0, -600));
+    await settle(t);
+    key.currentState!.addLive(Post.fromJson(_postJson('new2', 'second live')));
+    key.currentState!.addLive(Post.fromJson(_postJson('new3', 'third live')));
+    await settle(t);
+    expect(find.textContaining('(2)'), findsOneWidget);
+    key.currentState!.removeLive('new3');
+    await settle(t);
+    await t.tap(find.textContaining('(1)'));
+    await settle(t);
+    expect(find.textContaining('second live', findRichText: true), findsWidgets);
+    await close(t);
+  });
+}

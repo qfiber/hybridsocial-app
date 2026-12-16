@@ -11,7 +11,13 @@ import 'thread.dart';
 class ApiException implements Exception {
   final int status;
   final String message;
-  ApiException(this.status, this.message);
+
+  /// The server's whole answer, for the few errors that carry more.
+  final Map<String, dynamic> body;
+  ApiException(this.status, this.message, [this.body = const {}]);
+
+  /// The server's name for the error, such as "dm.not_allowed".
+  String get code => body['error'] is String ? body['error'] as String : '';
   bool get unauthorized => status == 401;
   @override
   String toString() => message;
@@ -51,7 +57,16 @@ class Api {
       throw ApiException(0, e.message);
     }
     if (r.statusCode >= 200 && r.statusCode < 300) return r;
-    throw ApiException(r.statusCode, _errorText(r));
+    throw _error(r);
+  }
+
+  ApiException _error(http.Response r) {
+    var body = const <String, dynamic>{};
+    try {
+      final j = jsonDecode(utf8.decode(r.bodyBytes));
+      if (j is Map) body = j.cast();
+    } catch (_) {}
+    return ApiException(r.statusCode, _errorText(r), body);
   }
 
   String _errorText(http.Response r) {
@@ -81,8 +96,23 @@ class Api {
   Future<dynamic> patch(String path, [Object? body]) async => _json(await _send(() => _http.patch(uri(path),
       headers: {..._headers, 'Content-Type': 'application/json'}, body: jsonEncode(body ?? {}))));
 
-  Future<dynamic> delete(String path, [Map<String, String>? q]) async =>
-      _json(await _send(() => _http.delete(uri(path, q), headers: _headers)));
+  Future<dynamic> delete(String path, [Map<String, String>? q, Object? body]) async => _json(await _send(() => _http.delete(uri(path, q),
+      headers: {..._headers, if (body != null) 'Content-Type': 'application/json'}, body: body == null ? null : jsonEncode(body))));
+
+  /// Opens one of the server's event streams (`/api/v1/streaming/…`). The
+  /// caller closes it with [close], which ends this client.
+  Future<Stream<List<int>>> openStream(String path) async {
+    final r = await _http
+        .send(http.Request('GET', uri(path))..headers.addAll({..._headers, 'Accept': 'text/event-stream', 'Cache-Control': 'no-cache'}))
+        .timeout(const Duration(seconds: 30));
+    if (r.statusCode != 200) {
+      r.stream.listen((_) {}, onError: (_) {}).cancel();
+      throw ApiException(r.statusCode, 'HTTP ${r.statusCode}');
+    }
+    return r.stream;
+  }
+
+  void close() => _http.close();
 
   /// GET a list. The server answers either a bare array (Link header holds the
   /// cursor) or `{data, next_cursor}`; both come back as a [Page].
@@ -142,7 +172,7 @@ class Api {
     if (description != null && description.isNotEmpty) req.fields.addAll({'description': description, 'alt_text': description});
     final streamed = await req.send().timeout(const Duration(minutes: 5));
     final r = await http.Response.fromStream(streamed);
-    if (r.statusCode < 200 || r.statusCode >= 300) throw ApiException(r.statusCode, _errorText(r));
+    if (r.statusCode < 200 || r.statusCode >= 300) throw _error(r);
     return Media.fromJson((_json(r) as Map).cast<String, dynamic>());
   }
 
@@ -426,7 +456,7 @@ class Api {
     final me = r[0], info = r[1];
     return {
       // Only what is used: this is cached, and /auth/me also has the email.
-      if (me is Map) 'me': {'preferences': me['preferences'], 'limits': me['limits']},
+      if (me is Map) 'me': {'preferences': me['preferences'], 'limits': me['limits'], 'default_visibility': me['default_visibility']},
       if (info is Map) 'info': {'translation_enabled': info['translation_enabled']},
       if (r[2] is Map) 'reactions': r[2],
     };

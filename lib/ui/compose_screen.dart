@@ -57,6 +57,9 @@ class ComposeScreen extends StatefulWidget {
   /// Text to start with, such as "@someone ".
   final String? initialText;
 
+  /// public, followers or direct; the account's default when null.
+  final String? initialVisibility;
+
   /// A server draft to go on with; what it answers, quotes and attaches comes
   /// loaded in [replyTo], [quote] and [draftMedia].
   final Draft? draft;
@@ -64,7 +67,7 @@ class ComposeScreen extends StatefulWidget {
 
   /// The group or page to post in, instead of the profile.
   final PostTarget? target;
-  const ComposeScreen({super.key, this.replyTo, this.quote, this.editing, this.initialText, this.draft, this.draftMedia = const [], this.target});
+  const ComposeScreen({super.key, this.replyTo, this.quote, this.editing, this.initialText, this.initialVisibility, this.draft, this.draftMedia = const [], this.target});
 
   /// The text of a post's HTML, with paragraphs and line breaks kept.
   static String plainText(String h) {
@@ -110,7 +113,7 @@ class _ComposeScreenState extends State<ComposeScreen> {
   void initState() {
     super.initState();
     final r = widget.replyTo;
-    _vis = r == null ? 'public' : (r.visibility == 'public' || r.visibility == 'unlisted' ? 'public' : r.visibility);
+    _vis = r == null ? (widget.target != null || widget.quote != null ? 'public' : context.read<AppState>().caps.visibility) : (r.visibility == 'public' || r.visibility == 'unlisted' ? 'public' : r.visibility);
     if (r != null) {
       final me = context.read<AppState>().active?.accountId;
       if (r.account.id != me) _text.text = '${r.account.acct} ';
@@ -120,6 +123,7 @@ class _ComposeScreenState extends State<ComposeScreen> {
       }
     }
     if (widget.initialText != null) _text.text = widget.initialText!;
+    if (widget.initialVisibility != null) _vis = widget.initialVisibility!;
     final e = widget.editing;
     if (e != null) {
       _vis = e.visibility;

@@ -6,11 +6,12 @@ import '../core/auth.dart';
 import '../core/notify.dart';
 import '../l10n/strings.dart';
 import '../state/app_state.dart';
+import 'account_settings.dart';
 import 'timeline.dart';
 import 'welcome_screen.dart';
 import 'widgets.dart';
 
-const appVersion = '0.1.0-beta.2';
+const appVersion = '0.1.0-beta.3';
 const repoUrl = 'https://github.com/qfiber/hybridsocial-app';
 
 /// Settings home: a grid of coloured tiles, each opening its own page.
@@ -22,8 +23,15 @@ class SettingsScreen extends StatelessWidget {
     final s = S.of(context);
     final tiles = <(IconData, String, Color, Widget)>[
       (Icons.manage_accounts, s('accounts'), Colors.indigo, const AccountsPage()),
+      (Icons.badge_outlined, s('editProfile'), Colors.pink, const ProfileEditPage()),
       (Icons.palette_outlined, s('appearance'), Colors.purple, const AppearancePage()),
+      (Icons.tune, s('settings.nav_notifications'), Colors.amber.shade800, const NotificationPrefsPage()),
       (Icons.notifications_active_outlined, s('push'), Colors.orange, const PushPage()),
+      (Icons.lock_outline, s('settings.nav_privacy'), Colors.blue, const PrivacyPage()),
+      (Icons.person_add_alt, s('settings.nav_follow_requests'), Colors.lightGreen.shade700, const FollowRequestsPage()),
+      (Icons.tag, s('settings.nav_tags'), Colors.cyan.shade700, const TagsPage()),
+      (Icons.block, s('settings.nav_blocks'), Colors.red, const BlocksPage()),
+      (Icons.filter_alt_outlined, s('settings.nav_filters'), Colors.deepOrange, const FiltersPage()),
       (Icons.bookmark_outline, s('bookmarks'), Colors.teal, const BookmarksScreen()),
       (Icons.dns_outlined, s('serverInfo'), Colors.blueGrey, const ServerInfoPage()),
       (Icons.info_outline, s('about'), Colors.green, const AboutPage()),
@@ -142,7 +150,9 @@ class AppearancePage extends StatelessWidget {
                 RadioListTile<String>(value: value, title: Text(s('mode_$value')), secondary: Icon(icon)),
             ]),
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 12),
+          const FeedPreferences(),
+          const SizedBox(height: 12),
           Text(s('language'), style: Theme.of(context).textTheme.titleSmall),
           RadioGroup<String?>(
             groupValue: app.lang,
@@ -250,6 +260,12 @@ class ServerInfoPage extends StatelessWidget {
             leading: const Icon(Icons.open_in_browser),
             title: Text(s('openInBrowser')),
             onTap: () => launchUrl(Uri.https(app.active!.domain, '/'), mode: LaunchMode.externalApplication),
+          ),
+          // Email, password, devices, export and moving stay on the website.
+          ListTile(
+            leading: const Icon(Icons.manage_accounts_outlined),
+            title: Text(s('onWebMore')),
+            onTap: () => launchUrl(Uri.https(app.active!.domain, '/settings'), mode: LaunchMode.externalApplication),
           ),
         ]),
       ),

@@ -525,7 +525,12 @@ class AppNotification {
   final Post? post;
   final String? reaction;
 
+  /// What it is about when that isn't a post: a group, a page, a conversation.
+  final String? targetType, targetId;
+
   AppNotification({
+    this.targetType,
+    this.targetId,
     required this.id,
     required this.type,
     required this.createdAt,
@@ -536,6 +541,8 @@ class AppNotification {
   });
 
   factory AppNotification.fromJson(Map<String, dynamic> j) {
+    // The live stream calls the account "actor".
+    if (j['account'] is! Map && j['actor'] is Map) j = {...j, 'account': j['actor']};
     final p = j['post'] ?? j['status'];
     // The server's native shape sends only a preview of the post
     // ({id, content, media_attachments}) without its author; for replies,
@@ -557,6 +564,8 @@ class AppNotification {
       account: j['account'] is Map ? Account.fromJson((j['account'] as Map).cast<String, dynamic>()) : null,
       post: post,
       reaction: _s(j['reaction_type']) ?? _s(j['emoji']),
+      targetType: _s(j['target_type']),
+      targetId: _s(j['target_id']),
     );
   }
 }
@@ -668,13 +677,32 @@ class Capabilities {
   final bool premiumAllowed;
   final bool translation;
   final List<PremiumReaction> premium;
-  const Capabilities({this.flatReplies = false, this.autoplay = true, this.premiumAllowed = false, this.translation = false, this.premium = const []});
+
+  /// `preferences.compact_mode`: smaller avatars and tighter cards in feeds.
+  final bool compact;
+
+  /// `preferences.feed_algorithm`: the tab Home opens on (0 latest, 1 for
+  /// you, 2 top).
+  final int homeTab;
+
+  /// Who a new post is for unless changed: public, followers or direct.
+  final String visibility;
+
+  /// Voice messages: whether the tier has them, and their longest.
+  final bool voice;
+  final Duration voiceMax;
+  const Capabilities({this.compact = false, this.homeTab = 0, this.visibility = 'public', this.voice = false, this.voiceMax = const Duration(minutes: 2), this.flatReplies = false, this.autoplay = true, this.premiumAllowed = false, this.translation = false, this.premium = const []});
 
   /// From the three raw answers; also how they are cached.
   factory Capabilities.fromJson(Map<String, dynamic> j) {
     Map at(dynamic m, String k) => m is Map && m[k] is Map ? m[k] as Map : const {};
     final list = at(j, 'reactions')['premium'];
     return Capabilities(
+      compact: at(j['me'], 'preferences')['compact_mode'] == true,
+      homeTab: switch (at(j['me'], 'preferences')['feed_algorithm']) { 'algorithmic' => 1, 'trending' => 2, _ => 0 },
+      visibility: switch (at(j, 'me')['default_visibility']) { 'followers' => 'followers', 'direct' => 'direct', _ => 'public' },
+      voice: at(j['me'], 'limits')['audio_allowed'] == true,
+      voiceMax: Duration(seconds: at(j['me'], 'limits')['audio_duration'] is num ? _i(at(j['me'], 'limits')['audio_duration']) : 120),
       flatReplies: at(j['me'], 'preferences')['reply_layout'] == 'flat',
       autoplay: at(j['me'], 'preferences')['auto_play_media'] != false,
       premiumAllowed: at(j['me'], 'limits')['custom_emoji'] == true,

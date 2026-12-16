@@ -7,8 +7,11 @@ import '../core/api.dart';
 import '../core/auth.dart';
 import '../core/branding.dart';
 import '../core/feed_db.dart';
+import '../core/filters.dart';
+import '../core/live.dart';
 import '../core/models.dart';
 import '../core/notify.dart';
+import '../core/social.dart';
 
 /// Signed-in accounts, the active one, its server's identity, and the
 /// user's app preferences. The whole UI rebuilds from this.
@@ -46,6 +49,7 @@ class AppState extends ChangeNotifier {
     _prefs = await SharedPreferences.getInstance();
     themePref = _prefs.getString('theme_pref') ?? 'server';
     lang = _prefs.getString('lang');
+    remoteMedia = _prefs.getBool('remote_media') ?? true;
     sessions = await SessionStore.load();
     final key = await SessionStore.activeKey();
     active = sessions.where((s) => s.key == key).firstOrNull ?? sessions.firstOrNull;
@@ -54,7 +58,10 @@ class AppState extends ChangeNotifier {
       server = _cachedServer(active!.domain);
       caps = _cachedCaps(active!);
       _refreshServer();
-      _refreshTokenIfNeeded().then((_) => refreshCaps());
+      _refreshTokenIfNeeded().then((_) {
+        refreshCaps();
+        refreshFilters();
+      });
     }
     loading = false;
     notifyListeners();
@@ -101,30 +108,82 @@ class AppState extends ChangeNotifier {
   }
 
   /// The account's "autoplay videos" preference, shared with the website.
-  /// Applies at once; taken back when the server refuses it.
   Future<void> setAutoplay(bool on) async {
-    final s = active;
-    if (s == null || caps.autoplay == on) return;
-    Future<void> apply(bool v) async {
-      final key = 'caps:${s.key}';
-      final raw = (jsonDecode(_prefs.getString(key) ?? '{}') as Map).cast<String, dynamic>();
-      final me = raw['me'] is Map ? raw['me'] as Map : {};
-      final prefs = me['preferences'] is Map ? me['preferences'] as Map : {};
-      raw['me'] = {...me, 'preferences': {...prefs, 'auto_play_media': v}};
-      await _prefs.setString(key, jsonEncode(raw));
-      if (active?.key != s.key) return;
-      caps = _cachedCaps(s);
-      notifyListeners();
-    }
+    if (caps.autoplay != on) await setPreference('auto_play_media', on, !on);
+  }
 
+  /// Changes one of the account's preferences, which the website shares.
+  /// Applies at once; goes back to [before] when the server refuses it.
+  Future<void> setPreference(String name, Object? value, Object? before) async {
+    final s = active;
+    if (s == null) return;
     final client = api;
-    await apply(on);
+    await _cacheMe(s, {name: value});
     try {
-      await client.setPreference('auto_play_media', on);
+      await client.updateProfile({
+        'preferences': {name: value},
+      });
     } catch (_) {
-      await apply(!on);
+      await _cacheMe(s, {name: before});
       rethrow;
     }
+  }
+
+  Future<void> setDefaultVisibility(String v) async {
+    final s = active;
+    if (s == null) return;
+    await api.updateProfile({'default_visibility': v});
+    await _cacheMe(s, const {}, {'default_visibility': v});
+  }
+
+  Future<void> _cacheMe(Session s, Map<String, dynamic> preferences, [Map<String, dynamic> top = const {}]) async {
+    final key = 'caps:${s.key}';
+    final raw = (jsonDecode(_prefs.getString(key) ?? '{}') as Map).cast<String, dynamic>();
+    final me = raw['me'] is Map ? raw['me'] as Map : {};
+    final prefs = me['preferences'] is Map ? me['preferences'] as Map : {};
+    raw['me'] = {
+      ...me,
+      ...top,
+      'preferences': {...prefs, ...preferences},
+    };
+    await _prefs.setString(key, jsonEncode(raw));
+    if (active?.key != s.key) return;
+    caps = _cachedCaps(s);
+    notifyListeners();
+  }
+
+  /// The account's content filters; empty until they are read.
+  List<ContentFilter> filters = const [];
+
+  Future<void> refreshFilters() async {
+    final s = active;
+    if (s == null) return;
+    try {
+      final f = await api.filters();
+      if (active?.key != s.key) return;
+      filters = f;
+      notifyListeners();
+    } catch (e) {
+      debugPrint('filters: $e');
+    }
+  }
+
+  /// This device only: load pictures and videos of other servers without a tap.
+  bool remoteMedia = true;
+
+  Future<void> setRemoteMedia(bool on) async {
+    remoteMedia = on;
+    notifyListeners();
+    await _prefs.setBool('remote_media', on);
+  }
+
+  /// Live updates of the active account; [HomeShell] opens and closes it.
+  late final live = LiveHub(() => api);
+
+  @override
+  void dispose() {
+    live.dispose();
+    super.dispose();
   }
 
   Future<void> _refreshServer() async {
@@ -186,6 +245,7 @@ class AppState extends ChangeNotifier {
 
   Future<void> switchTo(Session s) async {
     active = s;
+    filters = const [];
     server = _cachedServer(s.domain);
     caps = _cachedCaps(s);
     await SessionStore.setActive(s.key);
@@ -193,6 +253,7 @@ class AppState extends ChangeNotifier {
     await _refreshServer();
     await _refreshTokenIfNeeded();
     await refreshCaps();
+    await refreshFilters();
   }
 
   Future<void> signOut(Session s, {bool revoke = true}) async {
@@ -204,6 +265,7 @@ class AppState extends ChangeNotifier {
     await SessionStore.save(sessions);
     if (active?.key == s.key) {
       active = sessions.firstOrNull;
+      filters = const [];
       server = active == null ? null : _cachedServer(active!.domain);
       caps = active == null ? const Capabilities() : _cachedCaps(active!);
       await SessionStore.setActive(active?.key);

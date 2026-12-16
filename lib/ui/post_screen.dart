@@ -7,6 +7,7 @@ import '../l10n/strings.dart';
 import '../state/app_state.dart';
 import 'post_card.dart';
 import 'thread_view.dart';
+import 'timeline.dart' show FilterScope;
 import 'widgets.dart';
 
 /// A post with the conversation around it. A reply opens at itself, with what
@@ -80,7 +81,7 @@ class _PostScreenState extends State<PostScreen> {
         if (rootId != null && rootId != widget.postId)
           _ThreadBar(onTap: () => PostScreen.openOriginal(context, rootId, initial: first?.id == rootId ? first : null)),
         Expanded(
-          child: RefreshIndicator(
+          child: FilterScope(place: 'thread', child: RefreshIndicator(
             onRefresh: _load,
             child: ContentWidth(
               // Slivers before [center] grow upwards: what the post answers
@@ -103,7 +104,7 @@ class _PostScreenState extends State<PostScreen> {
                 const SliverToBoxAdapter(child: SizedBox(height: 80)),
               ]),
             ),
-          ),
+          )),
         ),
       ]),
     );

@@ -17,7 +17,7 @@
 > **Status: 0.1.0-beta.** Usable for daily reading and posting, but expect rough edges.
 > Please report bugs in [Issues](https://github.com/qfiber/hybridsocial-app/issues).
 >
-> **Download:** Android test builds (unstable, signed with a test key) are on the
+> **Download:** Android test builds (unstable, signed with the app's official key) are on the
 > [releases page](https://github.com/qfiber/hybridsocial-app/releases). Most phones need the `arm64-v8a` APK.
 
 ## What it is
@@ -45,6 +45,11 @@ federated over ActivityPub. Anyone can run a server. This app works like Mastodo
 | Streams | Vertical video feed: autoplay, sort, search, clips from the fediverse |
 | Stories | Strip over Home, viewer with reactions and viewers, new stories for 8, 16 or 24 hours |
 | Profiles | Header, bio, counts, follow/unfollow, "follows you" |
+| Messages | Direct and group conversations, requests, replies, reactions, photos, files, voice messages, typing sign |
+| Groups and pages | Discover, join or follow, post in them, and manage your own |
+| Lists | Make lists of accounts and read their posts |
+| Live updates | New posts, notifications and messages without refreshing |
+| Settings | Profile, feed, notifications by kind, privacy, hashtags, blocks, content filters |
 | Search | People, hashtags, posts (remote accounts resolved) |
 | Notifications | List in the app + **real system notifications** (see below) |
 | Languages | Arabic (RTL) and English; follows the device or a choice in Settings |

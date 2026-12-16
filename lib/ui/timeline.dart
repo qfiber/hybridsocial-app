@@ -13,6 +13,17 @@ import 'widgets.dart';
 
 typedef PageLoader<T> = Future<ResultPage<T>> Function(String? maxId);
 
+/// Names the place the posts below are read in (`home`, `public`,
+/// `thread`), for the account's content filters. Without one, as on a profile
+/// or in the bookmarks, nothing is filtered.
+class FilterScope extends InheritedWidget {
+  final String place;
+  const FilterScope({super.key, required this.place, required super.child});
+  static String? of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<FilterScope>()?.place;
+  @override
+  bool updateShouldNotify(FilterScope old) => old.place != place;
+}
+
 /// How a [PagedList] keeps its rows in the local database: under [key],
 /// with each row's id and JSON, parsed back with [decode].
 class FeedStore<T> {
@@ -36,7 +47,10 @@ class PagedList<T> extends StatefulWidget {
 
   /// Shown when there is nothing at all (in place of the plain "empty").
   final Widget? empty;
-  const PagedList({super.key, required this.load, required this.itemBuilder, this.header, this.onLoaded, this.store, this.empty});
+
+  /// Tells rows apart, for those that arrive live.
+  final String Function(T item)? idOf;
+  const PagedList({super.key, required this.load, required this.itemBuilder, this.header, this.onLoaded, this.store, this.empty, this.idOf});
 
   @override
   State<PagedList<T>> createState() => PagedListState<T>();
@@ -168,7 +182,52 @@ class PagedListState<T> extends State<PagedList<T>> with WidgetsBindingObserver 
 
   String? _pendingNext;
 
+  /// Live rows beyond [_livePending] were dropped, so taking them reloads.
+  bool _overflow = false;
+  static const _livePending = 30;
+
+  /// Looks for newer rows, as when the live stream comes back after a gap.
+  void checkNew() {
+    if (_store != null && _items.isNotEmpty && !_loading) _checkNew();
+  }
+
+  /// A row that has just been made: on top when the reader is there, else it
+  /// waits behind the "new posts" button.
+  void addLive(T item) {
+    final idOf = widget.idOf;
+    if (idOf == null || (_items.isEmpty && _loading)) return;
+    final id = idOf(item);
+    if (_items.any((x) => idOf(x) == id) || _pending.any((x) => idOf(x) == id)) return;
+    final atTop = !_scroll.hasClients || _scroll.offset < 24;
+    setState(() {
+      if (atTop && _pending.isEmpty) {
+        _items.insert(0, item);
+        if (_items.length == 1) _done = true;
+      } else {
+        if (_pending.length >= _livePending) _overflow = true;
+        _pending = [item, ..._pending.take(_livePending - 1)];
+      }
+    });
+    if (atTop) widget.onLoaded?.call(_items);
+  }
+
+  void removeLive(String id) {
+    final idOf = widget.idOf;
+    if (idOf == null) return;
+    bool gone(T x) => idOf(x).split('@').first == id;
+    if (!_items.any(gone) && !_pending.any(gone)) return;
+    setState(() {
+      _items.removeWhere(gone);
+      _pending = [for (final x in _pending) if (!gone(x)) x];
+    });
+  }
+
   void _takePending() {
+    if (_overflow) {
+      if (_scroll.hasClients) _scroll.jumpTo(0);
+      refresh();
+      return;
+    }
     setState(() {
       if (_pendingGap) {
         _items
@@ -196,6 +255,8 @@ class PagedListState<T> extends State<PagedList<T>> with WidgetsBindingObserver 
     _next = null;
     _done = false;
     _pending = const [];
+    _pendingGap = false;
+    _overflow = false;
     await _fetch(reset: true);
   }
 
@@ -299,11 +360,21 @@ class PostList extends StatelessWidget {
 
   /// Feed name to keep in the local database ('home', 'local' …), or null.
   final String? storeAs;
-  const PostList({super.key, required this.load, this.header, this.listKey, this.storeAs});
+
+  /// The place for content filters; see [FilterScope].
+  final String? place;
+  final Widget? empty;
+  const PostList({super.key, required this.load, this.header, this.listKey, this.storeAs, this.place, this.empty});
+
+  static String idOf(Post p) => p.boostedBy == null ? p.id : '${p.id}@${p.boostedBy!.id}';
 
   @override
-  Widget build(BuildContext context) => PagedList<Post>(
+  Widget build(BuildContext context) => place == null ? _list(context) : FilterScope(place: place!, child: _list(context));
+
+  Widget _list(BuildContext context) => PagedList<Post>(
         key: listKey,
+        idOf: idOf,
+        empty: empty,
         load: load,
         header: header,
         store: storeAs == null
@@ -316,7 +387,7 @@ class PostList extends StatelessWidget {
                   return j == null ? null : ('${j['id'] ?? p.id}', j);
                 },
                 decode: Post.fromJson,
-                idOf: (p) => p.boostedBy == null ? p.id : '${p.id}@${p.boostedBy!.id}',
+                idOf: idOf,
               ),
         itemBuilder: (c, p, remove) => PostCard(key: ValueKey(p.id), post: p, onDeleted: remove),
       );
@@ -368,6 +439,7 @@ class _TagScreenState extends State<TagScreen> {
     return Scaffold(
       appBar: AppBar(title: Text('#${widget.tag}')),
       body: PostList(
+        place: 'public',
         load: (m) => api.hashtag(widget.tag, maxId: m),
         header: following == null || muted == null
             ? null

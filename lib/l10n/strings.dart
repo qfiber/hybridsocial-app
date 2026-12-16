@@ -1,5 +1,8 @@
 import 'package:flutter/widgets.dart';
 
+import 'strings_social.dart';
+import 'strings_web.dart';
+
 /// App texts in Arabic and English. Short labels; details go in tooltips
 /// and subtitles. Add a language by adding a map with the same keys.
 class S {
@@ -10,7 +13,13 @@ class S {
 
   static S of(BuildContext c) => S(Localizations.localeOf(c).languageCode == 'ar' ? 'ar' : 'en');
 
-  String t(String key) => (_m[lang] ?? _m['en']!)[key] ?? _m['en']![key] ?? key;
+  String t(String key) {
+    for (final l in [lang, 'en']) {
+      final v = _m[l]?[key] ?? socialStrings[l]?[key] ?? webStrings[l]?[key];
+      if (v != null) return v;
+    }
+    return key;
+  }
   String call(String key) => t(key);
 
   /// Text with {placeholders}.

@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../core/branding.dart';
+import '../core/live.dart';
 import '../core/models.dart';
 import '../state/app_state.dart';
 import 'timeline.dart';
@@ -92,10 +95,94 @@ class TabbedFeed extends StatefulWidget {
   State<TabbedFeed> createState() => TabbedFeedState();
 }
 
-class TabbedFeedState extends State<TabbedFeed> {
+/// The feeds the server streams: "latest" from the account's own stream, the
+/// local and global ones from the public stream, open only while one shows.
+class TabbedFeedState extends State<TabbedFeed> with WidgetsBindingObserver {
   late int _i = widget.initial;
   late final _keys = [for (final _ in widget.tabs) GlobalKey<PagedListState<Post>>()];
   late final _opened = <int>{widget.initial};
+
+  final _subs = <StreamSubscription<Object?>>[];
+  LiveStream? _public;
+  bool _onScreen = true, _foreground = true;
+
+  PagedListState<Post>? _list(String kind) {
+    final i = widget.tabs.indexWhere((t) => t.kind == kind);
+    return i < 0 ? null : _keys[i].currentState;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    if (widget.tabs.any((t) => t.kind == 'home')) {
+      final live = context.read<AppState>().live;
+      _subs.add(live.events.listen((e) => _onEvent(e, const ['home'])));
+      _subs.add(live.opened.listen((_) => _list('home')?.checkNew()));
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _onScreen = TickerMode.valuesOf(context).enabled;
+    _syncPublic();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _foreground = state == AppLifecycleState.resumed || state == AppLifecycleState.inactive;
+    _syncPublic();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    for (final s in _subs) {
+      s.cancel();
+    }
+    _public?.stop();
+    super.dispose();
+  }
+
+  void _syncPublic() {
+    final kind = widget.tabs[_i].kind;
+    final want = _onScreen && _foreground && (kind == 'local' || kind == 'global');
+    if (!want) {
+      _public?.stop();
+      _public = null;
+    } else if (_public == null) {
+      final app = context.read<AppState>();
+      _public = LiveStream(
+        api: () => app.api,
+        path: '/api/v1/streaming/public',
+        onEvent: (e) => _onEvent(e, const ['local', 'global']),
+        onOpen: () => _list(widget.tabs[_i].kind)?.checkNew(),
+      )..start();
+    }
+  }
+
+  void _onEvent(LiveEvent e, List<String> kinds) {
+    if (e.name == 'delete') {
+      for (final k in _keys) {
+        k.currentState?.removeLive('${e.data}');
+      }
+      return;
+    }
+    if (e.name != 'update' || e.map.isEmpty) return;
+    final Post p;
+    try {
+      p = Post.fromJson(e.map);
+    } catch (_) {
+      return;
+    }
+    if (p.parentId != null) return;
+    for (final k in kinds) {
+      // Local is this server's own accounts, whose names carry no server.
+      if (k == 'local' && p.account.handle.contains('@')) continue;
+      _list(k)?.addLive(p);
+    }
+  }
 
   /// Back to the top of the open tab (or take its waiting new posts).
   void scrollToTop() => _keys[_i].currentState?.scrollToTop();
@@ -114,6 +201,7 @@ class TabbedFeedState extends State<TabbedFeed> {
             _i = i;
             _opened.add(i);
           });
+          _syncPublic();
         },
       ),
       Expanded(
@@ -123,6 +211,7 @@ class TabbedFeedState extends State<TabbedFeed> {
                 ? PostList(
                     listKey: _keys[t],
                     storeAs: widget.tabs[t].kind,
+                    place: const ['home', 'foryou', 'top'].contains(widget.tabs[t].kind) ? 'home' : 'public',
                     header: widget.header,
                     load: (m) {
                       if (m == null) widget.onReload?.call();

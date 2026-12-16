@@ -79,6 +79,8 @@ class _HomeFeedState extends State<HomeFeed> {
   Widget build(BuildContext context) => TabbedFeed(
         key: widget.feed,
         tabs: widget.tabs,
+        // The tab the account chose to open Home on.
+        initial: context.read<AppState>().caps.homeTab.clamp(0, widget.tabs.length - 1),
         header: StoriesStrip(store: _stories),
         onReload: _stories.load,
       );

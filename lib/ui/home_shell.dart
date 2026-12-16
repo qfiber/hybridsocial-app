@@ -5,17 +5,21 @@ import 'package:flutter/services.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../core/auth.dart';
 import '../core/branding.dart';
+import '../core/social.dart';
 import '../l10n/strings.dart';
 import '../state/app_state.dart';
 import 'compose_screen.dart';
 import 'drafts_screen.dart';
 import 'explore_screen.dart';
 import 'feed_tabs.dart';
+import 'groups_screen.dart';
+import 'lists_screen.dart';
+import 'messages_screen.dart';
 import 'notifications_screen.dart';
+import 'pages_screen.dart';
 import 'profile_screen.dart';
 import 'settings_screen.dart';
 import 'stories.dart';
@@ -60,22 +64,54 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   }
 
   final _unread = ValueNotifier<int>(0);
-  Timer? _poll;
+  final _unreadDms = ValueNotifier<int>(0);
+  Timer? _poll, _soon;
+  late final AppState _app;
+  final _live = <StreamSubscription<Object?>>[];
+  String? _liveAccount;
+  int _ticks = 0;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _app = context.read<AppState>()..addListener(_followAccount);
+    _live.add(_app.live.events.listen((e) {
+      if (e.name == 'notification' || e.name == 'chat.new_message' || e.name == 'chat.read') {
+        // Several may come at once: count them together.
+        _soon?.cancel();
+        _soon = Timer(const Duration(milliseconds: 800), _refreshUnread);
+      }
+    }));
+    _live.add(_app.live.opened.listen((_) => _refreshUnread()));
+    _followAccount();
+    // The stream tells of new ones; polling remains for when it can't.
+    _poll = Timer.periodic(const Duration(minutes: 1), (_) {
+      if (!_app.live.connected || ++_ticks % 10 == 0) _refreshUnread();
+    });
+  }
+
+  /// One live stream, for the account on screen.
+  void _followAccount() {
+    final key = _app.active?.key;
+    if (key == _liveAccount) return;
+    _liveAccount = key;
+    if (key == null) return _app.live.stop();
+    _app.live.start();
     _refreshUnread();
-    _poll = Timer.periodic(const Duration(minutes: 1), (_) => _refreshUnread());
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _refreshUnread();
+      if (_app.signedIn && !_app.live.connected) _app.live.start();
       // Preferences may have been changed on the web meanwhile.
-      context.read<AppState>().refreshCaps();
+      _app.refreshCaps();
+      _app.refreshFilters();
+    } else if (state == AppLifecycleState.paused) {
+      // In the background, push and the periodic check take over.
+      _app.live.stop();
     }
   }
 
@@ -83,14 +119,26 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _poll?.cancel();
+    _soon?.cancel();
+    _app.removeListener(_followAccount);
+    for (final s in _live) {
+      s.cancel();
+    }
+    // Out of the tree's teardown: stopping doesn't touch any widget.
+    _app.live.stop();
     _unread.dispose();
+    _unreadDms.dispose();
     super.dispose();
   }
 
   Future<void> _refreshUnread() async {
     try {
-      final n = await context.read<AppState>().api.unreadNotifications();
+      final n = await _app.api.unreadNotifications();
       if (mounted) _unread.value = n;
+    } catch (_) {}
+    try {
+      final l = await _app.api.conversations();
+      if (mounted) _unreadDms.value = l.fold(0, (n, c) => n + c.unread);
     } catch (_) {}
   }
 
@@ -140,12 +188,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   /// Opens a page inside the current tab, above the bottom bar.
   Future<void> _push(Widget page) async => _nav?.push(MaterialPageRoute(builder: (_) => page));
 
-  void _openOnWeb(String path) {
-    final app = context.read<AppState>();
-    toast(context, S.of(context)('onTheWeb'));
-    launchUrl(Uri.https(app.active!.domain, path), mode: LaunchMode.externalApplication);
-  }
-
   Future<void> _signOut() async {
     final s = S.of(context);
     final app = context.read<AppState>();
@@ -171,10 +213,10 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     final cs = Theme.of(context).colorScheme;
     final items = <(String, String, int, VoidCallback)>[
       (WebIcons.profile, s('profile'), 0, () => _push(ProfileScreen(accountId: session.accountId))),
-      (WebIcons.messages, s('messages'), 0, () => _openOnWeb('/messages')),
-      (WebIcons.lists, s('lists'), 0, () => _openOnWeb('/lists')),
-      (WebIcons.groups, s('groups'), 0, () => _openOnWeb('/groups')),
-      (WebIcons.pages, s('pages'), 0, () => _openOnWeb('/pages')),
+      (WebIcons.messages, s('messages'), _unreadDms.value, () => _push(const MessagesScreen())),
+      (WebIcons.lists, s('lists'), 0, () => _push(const ListsScreen())),
+      (WebIcons.groups, s('groups'), 0, () => _push(const GroupsScreen())),
+      (WebIcons.pages, s('pages'), 0, () => _push(const PagesScreen())),
       (WebIcons.notifications, s('notifications'), _unread.value, _openNotifications),
       (WebIcons.bookmarks, s('bookmarks'), 0, () => _push(const BookmarksScreen())),
       (WebIcons.scheduled, s('scheduled'), 0, () => _push(const ScheduledScreen())),
@@ -313,11 +355,11 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         // Hidden while typing, so it doesn't ride up over the keyboard.
         bottomNavigationBar: MediaQuery.viewInsetsOf(context).bottom > 0
             ? null
-            : ValueListenableBuilder<int>(
-          valueListenable: _unread,
-          builder: (_, unread, _) => _BottomBar(
+            : ListenableBuilder(
+          listenable: Listenable.merge([_unread, _unreadDms]),
+          builder: (_, _) => _BottomBar(
             index: _tab,
-            moreBadge: unread,
+            moreBadge: _unread.value + _unreadDms.value,
             onSelect: _select,
             onCompose: _compose,
             onMore: _more,
