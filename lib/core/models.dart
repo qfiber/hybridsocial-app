@@ -627,6 +627,10 @@ class ServerInfo {
   final List<String> languages;
   final int? users;
 
+  /// Posts in a row by one author shown before the rest are folded, in the
+  /// local feed (an admin's setting); 0 for never.
+  final int foldRunsAfter;
+
   ServerInfo({
     required this.domain,
     required this.title,
@@ -638,6 +642,7 @@ class ServerInfo {
     required this.theme,
     this.languages = const [],
     this.users,
+    this.foldRunsAfter = 0,
   });
 
   factory ServerInfo.fromJson(String domain, Map<String, dynamic> j) {
@@ -647,6 +652,7 @@ class ServerInfo {
     final pleroma = (j['pleroma'] is Map) ? j['pleroma'] as Map : const {};
     final meta = (pleroma['metadata'] is Map) ? pleroma['metadata'] as Map : const {};
     final stats = (j['stats'] is Map) ? j['stats'] as Map : const {};
+    final feeds = (cfg['feeds'] is Map) ? cfg['feeds'] as Map : const {};
     final thumb = j['thumbnail'];
     return ServerInfo(
       domain: domain,
@@ -660,6 +666,7 @@ class ServerInfo {
       theme: ServerTheme.fromJson(j['theme']),
       languages: ((j['languages'] as List?) ?? []).map((e) => '$e').toList(),
       users: stats['user_count'] == null ? null : _i(stats['user_count']),
+      foldRunsAfter: _i(feeds['collapse_author_runs_after'] ?? 0),
     );
   }
 }

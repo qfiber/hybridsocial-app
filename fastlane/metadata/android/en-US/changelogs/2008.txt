@@ -1,3 +1,6 @@
 * First desktop builds: GNU/Linux and Windows
 * Keyboard shortcuts and dragging with the mouse
 * The media counter reads the right way round in Arabic
+* Long runs of posts by one person are folded in the local feed
+* Look around a server before signing up
+* A quieter settings page, in four styles

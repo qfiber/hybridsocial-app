@@ -213,6 +213,8 @@ class TabbedFeedState extends State<TabbedFeed> with WidgetsBindingObserver {
                     storeAs: widget.tabs[t].kind,
                     place: const ['home', 'foryou', 'top'].contains(widget.tabs[t].kind) ? 'home' : 'public',
                     header: widget.header,
+                    // Only there on the web too.
+                    foldAfter: widget.tabs[t].kind == 'local' ? context.select<AppState, int>((a) => a.server?.foldRunsAfter ?? 0) : 0,
                     load: (m) {
                       if (m == null) widget.onReload?.call();
                       return api.timeline(widget.tabs[t].kind, maxId: m);

@@ -377,6 +377,11 @@ class S {
       'repliesLocked': 'الردود مغلقة',
       'originalPost': 'المنشور الأصلي',
       'partOfThread': 'هذا ردّ ضمن نقاش',
+      'morePosts1': 'عرض منشور آخر من {name}',
+      'morePosts2': 'عرض منشورين آخرين من {name}',
+      'morePostsFew': 'عرض {n} منشورات أخرى من {name}',
+      'morePostsMany': 'عرض {n} منشورًا آخر من {name}',
+      'morePosts': 'عرض {n} منشور آخر من {name}',
       'showReplies1': 'عرض ردّ آخر',
       'showReplies2': 'عرض ردّين آخرين',
       'showRepliesFew': 'عرض {n} ردود أخرى',
@@ -758,6 +763,8 @@ class S {
       'repliesLocked': 'Replies are off',
       'originalPost': 'Original post',
       'partOfThread': 'A reply in a conversation',
+      'morePosts1': 'Show 1 more post from {name}',
+      'morePosts': 'Show {n} more posts from {name}',
       'showReplies1': 'Show 1 more reply',
       'showReplies': 'Show {n} more replies',
       'notInterested': 'Not interested',
@@ -793,20 +800,18 @@ class S {
 }
 
 /// "Show 3 more replies", with Arabic's plural forms.
-String moreReplies(S s, int n) {
+String moreReplies(S s, int n) => s.f(_plural(s, 'showReplies', n), {'n': n});
+
+/// "Show 14 more posts from Sara".
+String morePostsFrom(S s, int n, String name) => s.f(_plural(s, 'morePosts', n), {'n': n, 'name': name});
+
+String _plural(S s, String key, int n) {
   final h = n % 100;
-  final key = n == 1
-      ? 'showReplies1'
-      : s.lang != 'ar'
-          ? 'showReplies'
-          : n == 2
-              ? 'showReplies2'
-              : h >= 3 && h <= 10
-                  ? 'showRepliesFew'
-                  : h >= 11
-                      ? 'showRepliesMany'
-                      : 'showReplies';
-  return s.f(key, {'n': n});
+  if (n == 1) return '${key}1';
+  if (s.lang != 'ar') return key;
+  if (n == 2) return '${key}2';
+  if (h >= 3 && h <= 10) return '${key}Few';
+  return h >= 11 ? '${key}Many' : key;
 }
 
 /// "5m", "3h", "2d", or a date for older items.

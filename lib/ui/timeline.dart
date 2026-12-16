@@ -34,8 +34,43 @@ class FeedStore<T> {
   const FeedStore({required this.key, required this.encode, required this.decode, required this.idOf});
 }
 
+/// The rows of a run by one author that wait behind a "show more" button.
+class FoldedRun {
+  final String name;
+  final ids = <String>[];
+  FoldedRun(this.name);
+}
+
+/// [items] with the part of every author's run beyond the first [after] rows
+/// replaced by one [FoldedRun], as on the web. Rows in [unfolded] stay: kept by
+/// row and not by run, so a new row on top doesn't fold a run back up.
+List<Object> foldRuns<T extends Object>(
+  List<T> items, {
+  required int after,
+  required String Function(T) idOf,
+  required ({String id, String name}) Function(T) authorOf,
+  Set<String> unfolded = const {},
+}) {
+  if (after <= 0) return items;
+  final rows = <Object>[];
+  String? author;
+  var length = 0;
+  for (final item in items) {
+    final by = authorOf(item);
+    length = by.id == author ? length + 1 : 1;
+    author = by.id;
+    if (length <= after || unfolded.contains(idOf(item))) {
+      rows.add(item);
+      continue;
+    }
+    if (rows.last is! FoldedRun) rows.add(FoldedRun(by.name));
+    (rows.last as FoldedRun).ids.add(idOf(item));
+  }
+  return rows;
+}
+
 /// Pull-to-refresh list that loads the next page near the end.
-class PagedList<T> extends StatefulWidget {
+class PagedList<T extends Object> extends StatefulWidget {
   final PageLoader<T> load;
   final Widget Function(BuildContext, T item, void Function() remove) itemBuilder;
   final Widget? header;
@@ -50,14 +85,31 @@ class PagedList<T> extends StatefulWidget {
 
   /// Tells rows apart, for those that arrive live.
   final String Function(T item)? idOf;
-  const PagedList({super.key, required this.load, required this.itemBuilder, this.header, this.onLoaded, this.store, this.empty, this.idOf});
+
+  /// After this many rows in a row by one author, the rest wait behind a
+  /// button. 0 shows every row. Needs [idOf] and [authorOf].
+  final int foldAfter;
+  final ({String id, String name}) Function(T item)? authorOf;
+  const PagedList({
+    super.key,
+    required this.load,
+    required this.itemBuilder,
+    this.header,
+    this.onLoaded,
+    this.store,
+    this.empty,
+    this.idOf,
+    this.foldAfter = 0,
+    this.authorOf,
+  });
 
   @override
   State<PagedList<T>> createState() => PagedListState<T>();
 }
 
-class PagedListState<T> extends State<PagedList<T>> with WidgetsBindingObserver {
+class PagedListState<T extends Object> extends State<PagedList<T>> with WidgetsBindingObserver {
   final _items = <T>[];
+  final _unfolded = <String>{};
   String? _next;
   bool _loading = false, _done = false;
   Object? _error;
@@ -310,16 +362,18 @@ class PagedListState<T> extends State<PagedList<T>> with WidgetsBindingObserver 
     } else if (_items.isEmpty) {
       body = ListView(controller: _scroll, children: [if (head != null) head, widget.empty ?? Notice(icon: Icons.inbox_outlined, text: s('empty'))]);
     } else {
+      final idOf = widget.idOf, authorOf = widget.authorOf;
+      final rows = idOf == null || authorOf == null ? _items : foldRuns(_items, after: widget.foldAfter, idOf: idOf, authorOf: authorOf, unfolded: _unfolded);
       body = ListView.builder(
         controller: _scroll,
         // Build a screen or so ahead, so posts are ready before they show.
         scrollCacheExtent: const ScrollCacheExtent.pixels(1500),
         padding: const EdgeInsets.only(bottom: 96),
-        itemCount: _items.length + extra + 1,
+        itemCount: rows.length + extra + 1,
         itemBuilder: (c, i) {
           if (head != null && i == 0) return head;
           final idx = i - extra;
-          if (idx == _items.length) {
+          if (idx == rows.length) {
             if (_error != null) return Notice(icon: Icons.cloud_off, text: s('error'), onRetry: _more);
             if (_done) return const SizedBox(height: 24);
             // The end of the list is on screen: a short list never scrolls,
@@ -327,7 +381,19 @@ class PagedListState<T> extends State<PagedList<T>> with WidgetsBindingObserver 
             WidgetsBinding.instance.addPostFrameCallback((_) => _more());
             return const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator()));
           }
-          final item = _items[idx];
+          final row = rows[idx];
+          if (row is FoldedRun) {
+            return Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              child: Center(
+                child: OutlinedButton(
+                  onPressed: () => setState(() => _unfolded.addAll(row.ids)),
+                  child: Text(morePostsFrom(s, row.ids.length, row.name), maxLines: 1, overflow: TextOverflow.ellipsis),
+                ),
+              ),
+            );
+          }
+          final item = row as T;
           return widget.itemBuilder(c, item, () => setState(() => _items.remove(item)));
         },
       );
@@ -364,7 +430,10 @@ class PostList extends StatelessWidget {
   /// The place for content filters; see [FilterScope].
   final String? place;
   final Widget? empty;
-  const PostList({super.key, required this.load, this.header, this.listKey, this.storeAs, this.place, this.empty});
+
+  /// See [PagedList.foldAfter].
+  final int foldAfter;
+  const PostList({super.key, required this.load, this.header, this.listKey, this.storeAs, this.place, this.empty, this.foldAfter = 0});
 
   static String idOf(Post p) => p.boostedBy == null ? p.id : '${p.id}@${p.boostedBy!.id}';
 
@@ -374,6 +443,8 @@ class PostList extends StatelessWidget {
   Widget _list(BuildContext context) => PagedList<Post>(
         key: listKey,
         idOf: idOf,
+        foldAfter: foldAfter,
+        authorOf: (p) => (id: p.account.id, name: p.account.displayName ?? p.account.handle),
         empty: empty,
         load: load,
         header: header,

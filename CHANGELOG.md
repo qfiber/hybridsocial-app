@@ -16,6 +16,8 @@ Phase 5, platforms: the first desktop builds.
 
 New:
 - Before signing up, a server's card has a link to look around its public posts on the web.
+- Local feed: several posts in a row by one person are folded after the first ones, with a button
+  to show the rest, as on the web. How many stay is the server's setting.
 
 Changed:
 - Settings: quieter cards and icons, in a style you pick at the top of the page: the server's
