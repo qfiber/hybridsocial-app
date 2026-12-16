@@ -130,6 +130,7 @@ void main() {
     'filters': (const FiltersPage(), 'spoiler'),
     'filter': (const FilterEditPage(), 'Whole word'),
     'settings': (const SettingsScreen(), 'Privacy'),
+    'account on the website': (const AccountOnWebPage(), 'website of example.social'),
     'lists': (const ListsScreen(), 'Friends'),
     'list members': (const ListMembersScreen(id: 'l1'), 'Name of amal'),
     'inbox': (const MessagesScreen(), 'Name of amal'),
