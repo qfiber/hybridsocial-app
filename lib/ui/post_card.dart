@@ -17,6 +17,7 @@ import '../core/models.dart';
 import '../l10n/strings.dart';
 import '../state/app_state.dart';
 import 'compose_screen.dart';
+import 'guest.dart';
 import 'media_viewer.dart';
 import 'messages_screen.dart';
 import 'post_actions.dart';
@@ -156,6 +157,7 @@ class _PostCardState extends State<PostCard> {
   }
 
   void _boost() {
+    if (needsAccount(context)) return;
     final api = context.read<AppState>().api;
     final on = !p.isBoosted;
     _act(() => api.boost(p.id, on), () {
@@ -168,12 +170,14 @@ class _PostCardState extends State<PostCard> {
   }
 
   void _bookmark() {
+    if (needsAccount(context)) return;
     final api = context.read<AppState>().api;
     final on = !p.isBookmarked;
     _act(() => api.bookmark(p.id, on), () => p.isBookmarked = on, () => p.isBookmarked = !on);
   }
 
   void _react(String? type) {
+    if (needsAccount(context)) return;
     final api = context.read<AppState>().api;
     final before = p.myReaction;
     final next = (type == null || type == before) ? null : type;
@@ -189,6 +193,7 @@ class _PostCardState extends State<PostCard> {
   }
 
   Future<void> _follow() async {
+    if (needsAccount(context)) return;
     final api = context.read<AppState>().api;
     setState(() => _followed = true);
     try {
@@ -275,6 +280,9 @@ class _PostCardState extends State<PostCard> {
     }
   }
 
+  /// What the menu does without an account.
+  static const _forAnyone = {'origin', 'share', 'copy', 'download', 'history', 'hide'};
+
   /// The ⋯ menu, with the web's rows in its order (PostActions.svelte).
   Future<void> _more() async {
     final s = S.of(context);
@@ -334,6 +342,7 @@ class _PostCardState extends State<PostCard> {
       ),
     );
     if (!mounted || choice == null) return;
+    if (!_forAnyone.contains(choice) && needsAccount(context)) return;
     switch (choice) {
       case 'origin':
         launchUrl(Uri.parse(p.url!), mode: LaunchMode.externalApplication);
@@ -408,6 +417,7 @@ class _PostCardState extends State<PostCard> {
   void _openPost() => Navigator.push(context, PostScreen.route(p.id, initial: p));
 
   Future<void> _reply() async {
+    if (needsAccount(context)) return;
     final sent = await Navigator.of(context, rootNavigator: true)
         .push<bool>(MaterialPageRoute(builder: (_) => ComposeScreen(replyTo: p), fullscreenDialog: true));
     if (sent == true) widget.onReplied?.call();

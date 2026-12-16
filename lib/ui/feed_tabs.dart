@@ -28,7 +28,7 @@ class FeedPills extends StatelessWidget {
     final grad = BrandExtras.of(context).gradient;
     return Center(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 420),
+        constraints: BoxConstraints(maxWidth: tabs.length > 3 ? 500 : 420),
         child: Container(
           margin: const EdgeInsets.fromLTRB(12, 8, 12, 4),
           padding: const EdgeInsets.all(3),
@@ -46,13 +46,14 @@ class FeedPills extends StatelessWidget {
                   child: AnimatedContainer(
                     duration: const Duration(milliseconds: 220),
                     curve: Curves.easeOut,
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    padding: EdgeInsets.symmetric(horizontal: tabs.length > 3 ? 6 : 12, vertical: 8),
                     decoration: BoxDecoration(
                       gradient: i == index ? grad : null,
                       borderRadius: BorderRadius.circular(99),
                     ),
                     child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                      if (tabs[i].icon != null) ...[
+                      // Four names leave a phone no room for icons.
+                      if (tabs[i].icon != null && (tabs.length < 4 || MediaQuery.sizeOf(context).width >= 420)) ...[
                         Icon(tabs[i].icon, size: 18, color: i == index ? Colors.white : cs.onSurfaceVariant),
                         const SizedBox(width: 6),
                       ],

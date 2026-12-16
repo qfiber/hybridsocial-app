@@ -1,0 +1,4 @@
+* Look around a server inside the app before signing up
+* A button turns wide videos across the phone and back
+* The Shared tab in Explore
+* On desktop the mouse wheel turns Streams one clip at a time

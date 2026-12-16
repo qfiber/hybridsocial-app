@@ -10,6 +10,7 @@ import '../core/models.dart';
 import '../l10n/strings.dart';
 import '../state/app_state.dart';
 import 'account_settings.dart';
+import 'guest.dart';
 import 'media_viewer.dart';
 import 'messages_screen.dart';
 import 'post_actions.dart';
@@ -65,7 +66,9 @@ class _ProfileViewState extends State<ProfileView> {
       final a = await app.api.account(widget.accountId);
       if (!mounted) return;
       setState(() => _acc = a);
-      if (a.id == app.active?.accountId) {
+      if (app.guest) {
+        setState(() => _rel = Relationship.fromJson(const {}));
+      } else if (a.id == app.active?.accountId) {
         app.updateMe(a);
       } else {
         final r = await app.api.relationship(a.id);
@@ -75,6 +78,7 @@ class _ProfileViewState extends State<ProfileView> {
   }
 
   Future<void> _toggleFollow() async {
+    if (needsAccount(context)) return;
     final api = context.read<AppState>().api;
     final on = !(_rel?.following ?? false) && !(_rel?.requested ?? false);
     setState(() => _busy = true);
@@ -123,6 +127,7 @@ class _ProfileViewState extends State<ProfileView> {
       ),
     );
     if (!mounted || choice == null) return;
+    if (choice != 'remote' && choice != 'copy' && needsAccount(context)) return;
     final api = app.api;
     Future<void> run(Future<void> Function() f) async {
       try {
@@ -199,7 +204,7 @@ class _ProfileViewState extends State<ProfileView> {
     } else {
       final following = _rel!.following, requested = _rel!.requested;
       action = Row(mainAxisSize: MainAxisSize.min, children: [
-        IconButton.outlined(onPressed: () => openChatWith(context, a), icon: const Icon(Symbols.mail, size: 20), tooltip: s('message')),
+        IconButton.outlined(onPressed: () => needsAccount(context) ? null : openChatWith(context, a), icon: const Icon(Symbols.mail, size: 20), tooltip: s('message')),
         const SizedBox(width: 6),
         IconButton.outlined(onPressed: _menu, icon: const Icon(Symbols.more_horiz, size: 20), tooltip: s('more')),
         const SizedBox(width: 6),

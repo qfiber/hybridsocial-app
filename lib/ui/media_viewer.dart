@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -97,6 +99,116 @@ class _MediaViewerState extends State<MediaViewer> {
   }
 }
 
+/// A wide video over the whole screen with the phone turned on its side, also
+/// where the phone's own rotation is locked. A button turns it back. It goes on
+/// with the player it was opened from, so nothing loads or starts again.
+class WideVideo extends StatefulWidget {
+  final VideoPlayerController player;
+  const WideVideo({super.key, required this.player});
+
+  /// Phones and tablets only: a computer's screen is wide already.
+  static bool offeredFor(VideoPlayerController c) =>
+      (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS) && c.value.isInitialized && c.value.aspectRatio > 1;
+
+  /// Ends once the page is gone, its transition included.
+  static Future<void> open(BuildContext context, VideoPlayerController c) {
+    final route = MaterialPageRoute<void>(builder: (_) => WideVideo(player: c), fullscreenDialog: true);
+    Navigator.of(context, rootNavigator: true).push(route);
+    return route.completed;
+  }
+
+  @override
+  State<WideVideo> createState() => _WideVideoState();
+}
+
+class _WideVideoState extends State<WideVideo> {
+  static Timer? _release;
+  Timer? _hide;
+  bool _controls = true;
+
+  VideoPlayerController get _c => widget.player;
+
+  @override
+  void initState() {
+    super.initState();
+    _release?.cancel();
+    SystemChrome.setPreferredOrientations(const [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    _c.addListener(_tick);
+    _hideSoon();
+  }
+
+  @override
+  void dispose() {
+    _hide?.cancel();
+    _c.removeListener(_tick);
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    SystemChrome.setPreferredOrientations(const [DeviceOrientation.portraitUp]);
+    // Upright first, then as the phone is held and set to again.
+    _release = Timer(const Duration(seconds: 3), () => SystemChrome.setPreferredOrientations(const []));
+    super.dispose();
+  }
+
+  void _tick() {
+    if (mounted) setState(() {});
+  }
+
+  void _hideSoon() {
+    _hide?.cancel();
+    _hide = Timer(const Duration(seconds: 3), () {
+      if (mounted) setState(() => _controls = false);
+    });
+  }
+
+  void _tap() {
+    // The first tap only brings the buttons back.
+    if (_controls || !_c.value.isPlaying) _c.value.isPlaying ? _c.pause() : _c.play();
+    setState(() => _controls = true);
+    _hideSoon();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final playing = _c.value.isPlaying;
+    return Scaffold(
+      backgroundColor: Colors.black,
+      body: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: _tap,
+        child: Stack(fit: StackFit.expand, children: [
+          Center(child: AspectRatio(aspectRatio: _c.value.aspectRatio, child: VideoPlayer(_c))),
+          if (!playing) const Center(child: Icon(Icons.play_circle_fill, size: 72, color: Colors.white70)),
+          if (_controls || !playing) ...[
+            PositionedDirectional(
+              top: 12,
+              end: 12,
+              child: SafeArea(
+                child: IconButton.filled(
+                  style: IconButton.styleFrom(backgroundColor: Colors.black54, foregroundColor: Colors.white),
+                  tooltip: S.of(context)('turnUpright'),
+                  icon: const Icon(Icons.stay_current_portrait),
+                  onPressed: () => Navigator.pop(context),
+                ),
+              ),
+            ),
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: SafeArea(
+                child: Directionality(
+                  textDirection: TextDirection.ltr,
+                  child: VideoProgressIndicator(_c, allowScrubbing: true, padding: const EdgeInsets.fromLTRB(12, 8, 12, 16)),
+                ),
+              ),
+            ),
+          ],
+        ]),
+      ),
+    );
+  }
+}
+
 /// Plays one video or audio file, looping GIF-like videos, with a tap to
 /// pause and a seek bar.
 class Player extends StatefulWidget {
@@ -164,6 +276,17 @@ class _PlayerState extends State<Player> {
         else
           AspectRatio(aspectRatio: _c.value.aspectRatio, child: VideoPlayer(_c)),
         if (!playing) const Icon(Icons.play_circle_fill, size: 72, color: Colors.white70),
+        if (!widget.audio && WideVideo.offeredFor(_c))
+          PositionedDirectional(
+            top: 8,
+            end: 8,
+            child: IconButton.filled(
+              style: IconButton.styleFrom(backgroundColor: Colors.black54, foregroundColor: Colors.white),
+              tooltip: S.of(context)('turnWide'),
+              icon: const Icon(Icons.screen_rotation),
+              onPressed: () => WideVideo.open(context, _c),
+            ),
+          ),
         Positioned(
           left: 0,
           right: 0,

@@ -153,6 +153,8 @@ class DesktopSignIn {
   /// [path] as one word of a desktop file's Exec line.
   @visibleForTesting
   static String execQuote(String path) {
+    // xdg-mime doesn't find a program whose plain path is in quotes.
+    if (RegExp(r'^[\w/.,+@:-]+$').hasMatch(path)) return path;
     final quoted = path.replaceAllMapped(RegExp(r'["`$\\]'), (m) => '\\${m[0]}').replaceAll('%', '%%');
     // Backslashes are read once more as part of the file's own syntax.
     return '"${quoted.replaceAll('\\', '\\\\')}"';

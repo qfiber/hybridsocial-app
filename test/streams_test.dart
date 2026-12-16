@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -17,6 +19,7 @@ import 'package:video_player_platform_interface/video_player_platform_interface.
 
 /// Players that only note what they were told, and end when asked.
 class _Players extends VideoPlayerPlatform {
+  static Size size = const Size(9, 16);
   final urls = <int, String>{};
   final playing = <int>{};
   final volume = <int, double>{};
@@ -34,7 +37,7 @@ class _Players extends VideoPlayerPlatform {
     final id = urls.length;
     urls[id] = o.dataSource.uri!;
     position[id] = Duration.zero;
-    (_events[id] = StreamController()).add(VideoEvent(eventType: VideoEventType.initialized, duration: const Duration(seconds: 20), size: const Size(9, 16)));
+    (_events[id] = StreamController()).add(VideoEvent(eventType: VideoEventType.initialized, duration: const Duration(seconds: 20), size: size));
     return id;
   }
 
@@ -148,6 +151,61 @@ void main() {
     expect(players.on, ['1.mp4']);
     await swipe(t);
     expect(players.on, ['3.mp4']);
+    expect(t.takeException(), isNull);
+    await close(t);
+  });
+
+  testWidgets('the mouse wheel turns one clip a notch, also from the margins', (t) async {
+    await open(t);
+    final mouse = TestPointer(1, PointerDeviceKind.mouse);
+    var at = const Duration(seconds: 1);
+    Future<void> notch(double dy) async {
+      at += const Duration(seconds: 1);
+      await t.sendEventToBinding(mouse.hover(const Offset(180, 320), timeStamp: at));
+      // A quick spin: the rest of it is let go.
+      for (var i = 0; i < 3; i++) {
+        await t.sendEventToBinding(mouse.scroll(Offset(0, dy), timeStamp: at += const Duration(milliseconds: 40)));
+        await t.pump(const Duration(milliseconds: 40));
+      }
+      await t.pump(const Duration(milliseconds: 400));
+      await t.pump(const Duration(milliseconds: 50));
+    }
+
+    await notch(53);
+    expect(players.on, ['1.mp4']);
+    expect(t.getTopLeft(find.byType(PageView)).dy, lessThanOrEqualTo(t.getTopLeft(find.byType(StreamClip).first).dy));
+    await notch(120);
+    expect(players.on, ['3.mp4']);
+    await notch(-53);
+    expect(players.on, ['1.mp4']);
+    await close(t);
+  });
+
+  testWidgets('a wide clip turns the screen, with the same player, and back', (t) async {
+    final calls = <List>[];
+    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (c) async {
+      if (c.method == 'SystemChrome.setPreferredOrientations') calls.add(c.arguments as List);
+      return null;
+    });
+    await open(t);
+    expect(find.byIcon(Icons.screen_rotation), findsNothing, reason: 'a tall clip');
+    await close(t);
+    _Players.size = const Size(16, 9);
+    addTearDown(() => _Players.size = const Size(9, 16));
+    await open(t);
+    await t.tap(find.byIcon(Icons.screen_rotation));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 500));
+    expect(calls.last, ['DeviceOrientation.landscapeLeft', 'DeviceOrientation.landscapeRight']);
+    expect(players.urls, hasLength(1));
+    expect(players.on, ['0.mp4'], reason: 'plays on');
+    await t.tap(find.byIcon(Icons.stay_current_portrait));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 500));
+    expect(calls.last, ['DeviceOrientation.portraitUp']);
+    expect(players.on, ['0.mp4']);
+    await t.pump(const Duration(seconds: 3));
+    expect(calls.last, isEmpty);
     expect(t.takeException(), isNull);
     await close(t);
   });

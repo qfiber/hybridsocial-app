@@ -201,9 +201,9 @@ class StreamsViewState extends State<StreamsView> {
   }
 
   void _report(Post p, double watched, double total, bool completed, bool replayed) {
-    context
-        .read<AppState>()
-        .api
+    final app = context.read<AppState>();
+    if (app.guest) return; // the server counts the views of accounts
+    app.api
         .reportView(p.id, watched: watched, total: total, completed: completed, replayed: replayed)
         // Counting views never gets in the way of watching.
         .catchError((_) {});
@@ -220,6 +220,13 @@ class StreamsViewState extends State<StreamsView> {
   }
 
   static void _keepAwake(bool on) => WakelockPlus.toggle(enable: on).catchError((_) {});
+
+  /// The clip [by] places further, for the keys and the mouse wheel.
+  void _turn(int by) {
+    final to = _index + by;
+    if (_loading || !_pages.hasClients || to < 0 || to >= _clips.length) return;
+    _pages.animateToPage(to, duration: const Duration(milliseconds: 320), curve: Curves.easeOutCubic);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -286,47 +293,53 @@ class StreamsViewState extends State<StreamsView> {
               alignment: Alignment.topCenter,
               minHeight: pageHeight,
               maxHeight: pageHeight,
-              child: RefreshIndicator(
-                onRefresh: _load,
-                child: PageView.builder(
-                  key: ValueKey(_pages),
-                  controller: _pages,
-                  scrollDirection: Axis.vertical,
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  itemCount: _clips.length,
-                  onPageChanged: (i) {
-                    setState(() => _index = i);
-                    _maybeMore();
-                  },
-                  itemBuilder: (_, i) {
-                    final p = _clips[i];
-                    return Padding(
-                      key: ValueKey(p.id),
-                      padding: const EdgeInsets.only(bottom: _gap),
-                      child: Center(
-                        child: SizedBox(
-                          width: math.min(box.maxWidth, box.maxHeight * 9 / 16),
-                          child: StreamClip(
-                            post: p,
-                            video: _clipOf(p)!,
-                            active: visible && i == _index,
-                            autoplay: autoplay,
-                            muted: _muted,
-                            controls: controls,
-                            onMute: _toggleMuted,
-                            resumeAt: _positions[p.id] ?? Duration.zero,
-                            onProgress: (at) => _positions[p.id] = at,
-                            onPlaying: (on) => _onPlaying(p.id, on),
-                            onView: (w, t, c, r) => _report(p, w, t, c, r),
-                            onRemoved: () => setState(() {
-                              _clips = [for (final x in _clips) if (x.id != p.id) x];
-                              _index = _index.clamp(0, math.max(0, _clips.length - 1));
-                            }),
+              child: WheelHold(
+                controller: _pages,
+                child: RefreshIndicator(
+                  onRefresh: _load,
+                  child: PageView.builder(
+                    key: ValueKey(_pages),
+                    controller: _pages,
+                    scrollDirection: Axis.vertical,
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    itemCount: _clips.length,
+                    onPageChanged: (i) {
+                      setState(() => _index = i);
+                      _maybeMore();
+                    },
+                    itemBuilder: (_, i) {
+                      final p = _clips[i];
+                      return WheelTurns(
+                        key: ValueKey(p.id),
+                        onTurn: _turn,
+                        child: Padding(
+                          padding: const EdgeInsets.only(bottom: _gap),
+                          child: Center(
+                            child: SizedBox(
+                              width: math.min(box.maxWidth, box.maxHeight * 9 / 16),
+                              child: StreamClip(
+                                post: p,
+                                video: _clipOf(p)!,
+                                active: visible && i == _index,
+                                autoplay: autoplay,
+                                muted: _muted,
+                                controls: controls,
+                                onMute: _toggleMuted,
+                                resumeAt: _positions[p.id] ?? Duration.zero,
+                                onProgress: (at) => _positions[p.id] = at,
+                                onPlaying: (on) => _onPlaying(p.id, on),
+                                onView: (w, t, c, r) => _report(p, w, t, c, r),
+                                onRemoved: () => setState(() {
+                                  _clips = [for (final x in _clips) if (x.id != p.id) x];
+                                  _index = _index.clamp(0, math.max(0, _clips.length - 1));
+                                }),
+                              ),
+                            ),
                           ),
                         ),
-                      ),
-                    );
-                  },
+                      );
+                    },
+                  ),
                 ),
               ),
             ),
@@ -335,18 +348,12 @@ class StreamsViewState extends State<StreamsView> {
       );
     }
 
-    void turn(int by) {
-      final to = _index + by;
-      if (_loading || !_pages.hasClients || to < 0 || to >= _clips.length) return;
-      _pages.animateToPage(to, duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
-    }
-
     return PageKeys(
       keys: {
-        const SingleActivator(LogicalKeyboardKey.arrowDown): () => turn(1),
-        const SingleActivator(LogicalKeyboardKey.pageDown): () => turn(1),
-        const SingleActivator(LogicalKeyboardKey.arrowUp): () => turn(-1),
-        const SingleActivator(LogicalKeyboardKey.pageUp): () => turn(-1),
+        const SingleActivator(LogicalKeyboardKey.arrowDown): () => _turn(1),
+        const SingleActivator(LogicalKeyboardKey.pageDown): () => _turn(1),
+        const SingleActivator(LogicalKeyboardKey.arrowUp): () => _turn(-1),
+        const SingleActivator(LogicalKeyboardKey.pageUp): () => _turn(-1),
         const SingleActivator(LogicalKeyboardKey.keyM): _toggleMuted,
       },
       child: _page(body, s, cs),
@@ -487,6 +494,7 @@ class _StreamClipState extends State<StreamClip> {
     super.didUpdateWidget(old);
     if (old.muted != widget.muted) _c?.setVolume(widget.muted ? 0 : 1);
     if (old.active == widget.active && old.autoplay == widget.autoplay) return;
+    if (_wide) return; // it is being watched over the page
     if (widget.active && widget.autoplay) {
       _play();
     } else if (!widget.active || old.autoplay != widget.autoplay) {
@@ -536,6 +544,18 @@ class _StreamClipState extends State<StreamClip> {
         _wanted = false;
       });
     }
+  }
+
+  /// A wide clip across the phone's long side, with the same player.
+  bool _wide = false;
+
+  Future<void> _turnWide() async {
+    _wide = true;
+    await WideVideo.open(context, _c!);
+    _wide = false;
+    if (!mounted) return;
+    widget.active ? _wanted = _c?.value.isPlaying ?? false : _pause();
+    setState(() {});
   }
 
   void _pause() {
@@ -712,6 +732,19 @@ class _StreamClipState extends State<StreamClip> {
             ]),
           ),
           PositionedDirectional(top: 12, end: 12, child: widget.controls),
+          if (ready && WideVideo.offeredFor(_c!))
+            PositionedDirectional(
+              top: 58,
+              end: 12,
+              child: Tooltip(
+                message: s('turnWide'),
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: _turnWide,
+                  child: const _Disc(size: 34, child: Icon(Icons.screen_rotation, size: 18, color: Colors.white)),
+                ),
+              ),
+            ),
           PositionedDirectional(
             top: 12 - _SeekRing.margin,
             start: 12 - _SeekRing.margin,

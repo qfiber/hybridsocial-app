@@ -11,6 +11,7 @@ import '../core/models.dart';
 import '../l10n/strings.dart';
 import '../state/app_state.dart';
 import 'compose_screen.dart';
+import 'guest.dart';
 import 'post_card.dart';
 import 'profile_screen.dart';
 import 'thread_view.dart';
@@ -404,7 +405,7 @@ class _PollViewState extends State<PollView> {
   }
 
   void _startCountdown() {
-    if (_chosen.isEmpty) return;
+    if (_chosen.isEmpty || needsAccount(context)) return;
     setState(() => _countdown = 5);
     _timer?.cancel();
     _timer = Timer.periodic(const Duration(seconds: 1), (t) {
@@ -803,7 +804,7 @@ class _CommentsSheetState extends State<_CommentsSheet> {
           root: widget.post,
           replies: _replies!,
           onRemoved: (r) => setState(() => _replies!.remove(r)),
-          onLongPress: locked ? null : (r) => setState(() => _replyTo = r),
+          onLongPress: locked || app.guest ? null : (r) => setState(() => _replyTo = r),
         ),
         const SliverToBoxAdapter(child: SizedBox(height: 8)),
       ]);
@@ -831,6 +832,14 @@ class _CommentsSheetState extends State<_CommentsSheet> {
             const SizedBox(width: 6),
             Text(s('repliesLocked'), style: TextStyle(color: cs.onSurfaceVariant)),
           ]),
+        )
+      else if (app.guest)
+        SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.all(8),
+            child: TextButton(onPressed: () => needsAccount(context), child: Text(s('guestComment'))),
+          ),
         )
       else
         Padding(

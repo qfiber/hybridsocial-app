@@ -46,7 +46,10 @@ void main() {
     addTearDown(() => home.deleteSync(recursive: true));
     final env = {'HOME': home.path, 'XDG_DATA_HOME': '${home.path}/data', 'XDG_CONFIG_HOME': '${home.path}/config', 'XDG_CURRENT_DESKTOP': 'X-Generic'};
     Directory('${home.path}/config').createSync();
-    await DesktopSignIn.registerLinux('/tmp/my apps/HybridSocial.AppImage', '${home.path}/data', environment: env);
+    // A program that is there: links to a missing one go to the installed app.
+    final program = File('${home.path}/HybridSocial.AppImage')..createSync(recursive: true);
+    Process.runSync('chmod', ['+x', program.path]);
+    await DesktopSignIn.registerLinux(program.path, '${home.path}/data', environment: env);
     final r = await Process.run('xdg-mime', ['query', 'default', 'x-scheme-handler/com.qfiber.hybridsocial'], environment: env);
     expect('${r.stdout}'.trim(), 'com.qfiber.hybridsocial.link.desktop');
   }, skip: !Platform.isLinux || !File('/usr/bin/xdg-mime').existsSync());

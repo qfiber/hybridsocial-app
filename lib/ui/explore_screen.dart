@@ -13,7 +13,7 @@ import 'profile_screen.dart';
 import 'timeline.dart';
 import 'widgets.dart';
 
-/// The web's Explore: Local / Global / Trending pills (Trending first
+/// The web's Explore: Local / Shared / Global / Trending pills (Trending first
 /// shown), and search results here too (the header's search opens it).
 class ExploreView extends StatefulWidget {
   const ExploreView({super.key});
@@ -24,7 +24,11 @@ class ExploreView extends StatefulWidget {
 class ExploreViewState extends State<ExploreView> {
   final _q = TextEditingController();
   final _focus = FocusNode();
-  final _feed = GlobalKey<TabbedFeedState>();
+
+  /// One for each set of tabs: they change when the server's settings arrive.
+  final _feeds = {false: GlobalKey<TabbedFeedState>(), true: GlobalKey<TabbedFeedState>()};
+  bool _community = false;
+  GlobalKey<TabbedFeedState> get _feed => _feeds[_community]!;
   bool _searchOpen = false;
 
   /// Shows the search field and focuses it (the header's search button).
@@ -84,6 +88,7 @@ class ExploreViewState extends State<ExploreView> {
   @override
   Widget build(BuildContext context) {
     final s = S.of(context);
+    _community = context.select<AppState, bool>((a) => a.server?.communityFeed ?? false);
     final searchBox = Padding(
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
       child: ContentWidth(
@@ -146,9 +151,10 @@ class ExploreViewState extends State<ExploreView> {
       Expanded(
         child: TabbedFeed(
           key: _feed,
-          initial: 2,
+          initial: _community ? 3 : 2,
           tabs: [
             (kind: 'local', label: s('tabLocal'), icon: Symbols.home),
+            if (_community) (kind: 'community', label: s('tabCommunity'), icon: Symbols.repeat),
             (kind: 'global', label: s('tabGlobal'), icon: Symbols.public),
             (kind: 'trending', label: s('tabTrending'), icon: Symbols.trending_up),
           ],

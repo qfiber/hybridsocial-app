@@ -631,6 +631,9 @@ class ServerInfo {
   /// local feed (an admin's setting); 0 for never.
   final int foldRunsAfter;
 
+  /// Whether Explore has the feed of posts this server's people boosted.
+  final bool communityFeed;
+
   ServerInfo({
     required this.domain,
     required this.title,
@@ -643,6 +646,7 @@ class ServerInfo {
     this.languages = const [],
     this.users,
     this.foldRunsAfter = 0,
+    this.communityFeed = false,
   });
 
   factory ServerInfo.fromJson(String domain, Map<String, dynamic> j) {
@@ -667,6 +671,7 @@ class ServerInfo {
       languages: ((j['languages'] as List?) ?? []).map((e) => '$e').toList(),
       users: stats['user_count'] == null ? null : _i(stats['user_count']),
       foldRunsAfter: _i(feeds['collapse_author_runs_after'] ?? 0),
+      communityFeed: _b(feeds['community']),
     );
   }
 }

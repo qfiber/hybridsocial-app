@@ -38,8 +38,34 @@ class AppState extends ChangeNotifier {
   /// null = device language, else 'ar' / 'en'
   String? lang;
 
-  Api get api => Api(active!.domain, token: active!.token);
-  bool get signedIn => active != null;
+  Api get api => Api(active!.domain, token: guest ? null : active!.token);
+  bool get signedIn => active != null && !guest;
+
+  /// Looking around a server without an account there. [active] then names the
+  /// server only; it isn't among [sessions], and isn't kept.
+  bool get guest => active?.token.isEmpty ?? false;
+  Session? _beforeGuest;
+
+  void browse(ServerInfo info) {
+    if (!guest) _beforeGuest = active;
+    active = Session(domain: info.domain, token: '', accountId: '', handle: '');
+    server = info;
+    caps = _cachedCaps(active!);
+    filters = const [];
+    notifyListeners();
+  }
+
+  /// Back to the account there was before, or to the list of servers.
+  void leaveGuest() {
+    if (!guest) return;
+    FeedDb.clearAccount(active!.key);
+    active = _beforeGuest;
+    _beforeGuest = null;
+    server = active == null ? null : _cachedServer(active!.domain);
+    caps = active == null ? const Capabilities() : _cachedCaps(active!);
+    notifyListeners();
+    if (active != null) refreshFilters();
+  }
 
   Branding get branding => Branding(server?.theme ?? ServerTheme(const {}));
 
@@ -136,6 +162,7 @@ class AppState extends ChangeNotifier {
     if (s == null) return;
     final client = api;
     await _cacheMe(s, {name: value});
+    if (s.token.isEmpty) return; // a visitor's choices stay on the device
     try {
       await client.updateProfile({
         'preferences': {name: value},
@@ -239,7 +266,7 @@ class AppState extends ChangeNotifier {
   /// otherwise the session is gone.
   Future<bool> handleUnauthorized() async {
     final s = active;
-    if (s == null) return false;
+    if (s == null || guest) return false;
     if (s.refreshToken != null) {
       try {
         _replace(await OAuth.refresh(s));
@@ -261,7 +288,9 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> switchTo(Session s) async {
+    if (guest) FeedDb.clearAccount(active!.key);
     active = s;
+    _beforeGuest = null;
     filters = const [];
     server = _cachedServer(s.domain);
     caps = _cachedCaps(s);

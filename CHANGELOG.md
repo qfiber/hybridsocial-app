@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.1.0-beta.5 — 2026-12-16 (test build, unstable)
+
+New:
+- Looking around a server before signing up happens inside the app: its public feeds, Streams,
+  profiles and search. Whatever takes an account asks to sign in or sign up, and leaving goes
+  back to where you were. Other Mastodon-compatible servers still open on the web.
+- Wide videos, in Streams and opened from posts: a button turns them across the phone, also when
+  its rotation is locked, and another turns back. The video goes on without loading again.
+- Explore: the Shared tab, with the posts people of the server boosted, where the server has it.
+
+Fixed:
+- Desktop, Streams: the mouse wheel turns one clip at a time and no longer stops between two,
+  also from the empty margins.
+- Linux: sign-in links could go to the installed package instead of the AppImage in use.
+- A server's card could cut off a long error.
+
 ## 0.1.0-beta.4 — 2026-12-16 (test build, unstable)
 
 Phase 5, platforms: the first desktop builds.

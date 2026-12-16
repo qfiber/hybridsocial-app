@@ -12,6 +12,7 @@ import 'core/notify.dart';
 import 'l10n/strings.dart';
 import 'state/app_state.dart';
 import 'ui/desktop.dart';
+import 'ui/guest.dart';
 import 'ui/home_shell.dart';
 import 'ui/welcome_screen.dart';
 
@@ -57,11 +58,13 @@ class HybridSocialApp extends StatelessWidget {
       ],
       home: app.loading
           ? const Scaffold(body: Center(child: CircularProgressIndicator()))
-          : app.signedIn
-              ? const HomeShell()
-              : app.keyringLocked
-                  ? const KeyringScreen()
-                  : const WelcomeScreen(),
+          : app.guest
+              ? const GuestShell()
+              : app.signedIn
+                  ? const HomeShell()
+                  : app.keyringLocked
+                      ? const KeyringScreen()
+                      : const WelcomeScreen(),
     );
   }
 }

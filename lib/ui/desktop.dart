@@ -65,6 +65,78 @@ class _PageKeysState extends State<PageKeys> {
   Widget build(BuildContext context) => widget.child;
 }
 
+/// Turns whole pages with the mouse wheel: one for each notch, however far the
+/// system says a notch goes. Left to itself the list would jump by that
+/// distance and stay between two pages. Goes inside each page, as the innermost
+/// one to want the wheel is the one that gets it.
+class WheelTurns extends StatefulWidget {
+  final void Function(int by) onTurn;
+  final Widget child;
+  const WheelTurns({super.key, required this.onTurn, required this.child});
+  @override
+  State<WheelTurns> createState() => _WheelTurnsState();
+}
+
+/// Counts wheel movement into pages to turn: 1, -1 or 0. One count for all
+/// pages, as the wheel goes on over the next one.
+abstract final class _Notches {
+  static double _sum = 0;
+  static Duration _last = Duration.zero, _turned = Duration.zero;
+
+  static int turn(PointerScrollEvent e) {
+    final dy = e.scrollDelta.dy;
+    final pause = e.timeStamp - _last, since = e.timeStamp - _turned;
+    _last = e.timeStamp;
+    // Fine wheels send a notch in many small parts.
+    if (pause.inMilliseconds.abs() > 200 || _sum.sign != dy.sign) _sum = 0;
+    // The turn before is still under way; what is left of a quick spin is let go.
+    if (!since.isNegative && since < const Duration(milliseconds: 350)) return 0;
+    _sum += dy;
+    if (_sum.abs() < 30) return 0;
+    _sum = 0;
+    _turned = e.timeStamp;
+    return dy > 0 ? 1 : -1;
+  }
+}
+
+/// Over the pages of [controller], whose content feels no pointer while they
+/// move: the list itself would then take the wheel and stop halfway.
+class WheelHold extends StatelessWidget {
+  final PageController controller;
+  final Widget child;
+  const WheelHold({super.key, required this.controller, required this.child});
+
+  @override
+  Widget build(BuildContext context) => Stack(children: [
+        child,
+        // In front, so it is asked first, but letting every touch through.
+        Positioned.fill(
+          child: Listener(
+            behavior: HitTestBehavior.translucent,
+            onPointerSignal: (e) {
+              if (e is! PointerScrollEvent || !controller.hasClients || !controller.position.isScrollingNotifier.value) return;
+              GestureBinding.instance.pointerSignalResolver.register(e, (_) {});
+            },
+          ),
+        ),
+      ]);
+}
+
+class _WheelTurnsState extends State<WheelTurns> {
+  void _onWheel(PointerSignalEvent e) {
+    final by = _Notches.turn(e as PointerScrollEvent);    if (by != 0) widget.onTurn(by);
+  }
+
+  @override
+  Widget build(BuildContext context) => Listener(
+        behavior: HitTestBehavior.opaque,
+        onPointerSignal: (e) {
+          if (e is PointerScrollEvent && e.scrollDelta.dy != 0) GestureBinding.instance.pointerSignalResolver.register(e, _onWheel);
+        },
+        child: widget.child,
+      );
+}
+
 /// Lets the mouse wheel scroll the list in [child] from the empty margins
 /// beside it, as a web page does.
 class MarginScroll extends StatefulWidget {
@@ -84,7 +156,13 @@ class _MarginScrollState extends State<MarginScroll> {
       final c = _list;
       if (c == null || !c.mounted) return;
       final position = Scrollable.maybeOf(c)?.position;
-      if (position != null && position.haveDimensions) position.pointerScroll(e.scrollDelta.dy);
+      if (position == null || !position.haveDimensions) return;
+      if (position is! PageMetrics) return position.pointerScroll(e.scrollDelta.dy);
+      final by = _Notches.turn(e);
+      if (by == 0) return;
+      final page = position.viewportDimension;
+      final to = ((position.pixels / page).round() + by) * page;
+      position.animateTo(to.clamp(position.minScrollExtent, position.maxScrollExtent), duration: const Duration(milliseconds: 320), curve: Curves.easeOutCubic);
     });
   }
 

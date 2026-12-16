@@ -172,7 +172,10 @@ class KeyringScreen extends StatelessWidget {
 class ServerSheet extends StatefulWidget {
   final String domain;
   final bool adding;
-  const ServerSheet({super.key, required this.domain, this.adding = false});
+
+  /// What a visitor was about to do that takes an account.
+  final String? why;
+  const ServerSheet({super.key, required this.domain, this.adding = false, this.why});
   @override
   State<ServerSheet> createState() => _ServerSheetState();
 }
@@ -229,7 +232,7 @@ class _ServerSheetState extends State<ServerSheet> {
         height: 260,
         child: _error == null
             ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [const CircularProgressIndicator(), const SizedBox(height: 12), Text(s('checking'))]))
-            : Notice(icon: Icons.cloud_off, text: '${s('cantReach')}\n${widget.domain}\n$_error', onRetry: _load),
+            : SingleChildScrollView(child: Notice(icon: Icons.cloud_off, text: '${s('cantReach')}\n${widget.domain}\n$_error', onRetry: _load)),
       );
     }
     final info = c.info;
@@ -246,7 +249,6 @@ class _ServerSheetState extends State<ServerSheet> {
           child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Center(child: Container(width: 40, height: 4, margin: const EdgeInsets.only(bottom: 16), decoration: BoxDecoration(color: cs.outlineVariant, borderRadius: BorderRadius.circular(2)))),
               Container(
                 height: 120,
                 decoration: BoxDecoration(gradient: BrandExtras.of(context).gradient, borderRadius: BorderRadius.circular(brand.radius)),
@@ -263,7 +265,10 @@ class _ServerSheetState extends State<ServerSheet> {
               const SizedBox(height: 16),
               Text(info.title, textAlign: TextAlign.center, style: Theme.of(context).textTheme.headlineSmall?.copyWith(color: cs.onSurface)),
               Text(widget.domain, textAlign: TextAlign.center, style: TextStyle(color: cs.onSurfaceVariant)),
-              if (info.description != null) ...[
+              if (widget.why != null) ...[
+                const SizedBox(height: 12),
+                Text(widget.why!, textAlign: TextAlign.center, style: TextStyle(color: cs.onSurface, fontWeight: FontWeight.w600)),
+              ] else if (info.description != null) ...[
                 const SizedBox(height: 12),
                 Text(info.description!, textAlign: TextAlign.center, style: TextStyle(color: cs.onSurface)),
               ],
@@ -302,13 +307,23 @@ class _ServerSheetState extends State<ServerSheet> {
                 style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
               ),
               const SizedBox(height: 4),
-              // The website shows its public posts to anyone.
-              TextButton.icon(
-                onPressed: () => launchUrl(Uri.https(widget.domain, '/home'), mode: LaunchMode.externalApplication),
-                icon: const Icon(Icons.travel_explore),
-                label: Text(s('lookAround')),
-                style: TextButton.styleFrom(minimumSize: const Size.fromHeight(44)),
-              ),
+              // Its public posts are there for anyone. The app reads them from
+              // HybridSocial servers; others have a website.
+              if (widget.why == null)
+                TextButton.icon(
+                  onPressed: _signingIn
+                      ? null
+                      : c.isHybridSocial
+                          ? () {
+                              final app = context.read<AppState>();
+                              Navigator.of(context).popUntil((r) => r.isFirst);
+                              app.browse(info);
+                            }
+                          : () => launchUrl(Uri.https(widget.domain, '/explore'), mode: LaunchMode.externalApplication),
+                  icon: const Icon(Icons.travel_explore),
+                  label: Text(s('lookAround')),
+                  style: TextButton.styleFrom(minimumSize: const Size.fromHeight(44)),
+                ),
             ]),
           ),
         );

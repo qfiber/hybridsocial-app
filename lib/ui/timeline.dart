@@ -339,7 +339,7 @@ class PagedListState<T extends Object> extends State<PagedList<T>> with WidgetsB
       if (e.unauthorized && mounted) {
         final ok = await context.read<AppState>().handleUnauthorized();
         if (ok && mounted) return _fetch(reset: reset);
-        if (mounted) toast(context, S.of(context)('sessionExpired'));
+        if (mounted && !context.read<AppState>().guest) toast(context, S.of(context)('sessionExpired'));
       }
       if (mounted) setState(() => _error = e);
     } catch (e) {

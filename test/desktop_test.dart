@@ -69,6 +69,25 @@ void main() {
     }
   });
 
+  testWidgets('from the margins the wheel turns whole pages', (t) async {
+    t.view.physicalSize = const Size(1200, 600);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final c = PageController();
+    await t.pumpWidget(MaterialApp(
+      home: ContentWidth(child: PageView.builder(controller: c, scrollDirection: Axis.vertical, itemCount: 5, itemBuilder: (_, i) => Text('$i'))),
+    ));
+    await t.pump();
+    final mouse = TestPointer(1, PointerDeviceKind.mouse);
+    for (final (dy, to) in const [(53.0, 1.0), (120.0, 2.0), (-53.0, 1.0)]) {
+      final at = Duration(seconds: 100 + to.toInt() + (dy < 0 ? 5 : 0));
+      await t.sendEventToBinding(mouse.hover(const Offset(40, 300), timeStamp: at));
+      await t.sendEventToBinding(mouse.scroll(Offset(0, dy), timeStamp: at));
+      await t.pumpAndSettle();
+      expect(c.page, to);
+    }
+  });
+
   testWidgets('the mouse drags a list', (t) async {
     final c = ScrollController();
     await t.pumpWidget(MaterialApp(

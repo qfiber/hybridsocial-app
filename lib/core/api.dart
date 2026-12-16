@@ -265,6 +265,8 @@ class Api {
         return list('/api/v1/timelines/public', Post.fromJson, query: {'local': 'true'}, maxId: maxId);
       case 'global' || 'public':
         return list('/api/v1/timelines/global', Post.fromJson, maxId: maxId);
+      case 'community':
+        return list('/api/v1/timelines/community', Post.fromJson, maxId: maxId);
       case 'trending':
         return list('/api/v1/timelines/trending', Post.fromJson, maxId: maxId);
       case 'bookmarks':
