@@ -7,8 +7,10 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../core/api.dart';
 import '../core/branding.dart';
 import '../core/models.dart';
+import '../core/outbox.dart';
 import '../l10n/strings.dart';
 import '../state/app_state.dart';
 import 'widgets.dart';
@@ -23,7 +25,7 @@ class _Attachment {
   Widget image({double? height}) {
     Widget none(_, _, _) => const ColoredBox(color: Colors.black26);
     final m = uploaded;
-    return path.isEmpty && m != null
+    return path.isEmpty && m != null && m.url.isNotEmpty
         ? NetImage(m.previewUrl ?? m.url, height: height, fit: BoxFit.cover, fallback: none(null, null, null))
         : Image.file(File(path), height: height, fit: BoxFit.cover, errorBuilder: none);
   }
@@ -34,6 +36,12 @@ class _Attachment {
   _Attachment.remote(Media this.uploaded)
       : path = '',
         alt = uploaded.description ?? '';
+
+  _Attachment.waiting(OutboxFile f)
+      : path = f.path ?? '',
+        alt = f.alt {
+    if (f.mediaId != null) uploaded = Media(id: f.mediaId!, type: f.type ?? 'unknown', url: '');
+  }
 
   bool get isVideo => uploaded?.type == 'video' || RegExp(r'\.(mp4|mov|webm|mkv|m4v)$', caseSensitive: false).hasMatch(path);
 }
@@ -67,7 +75,27 @@ class ComposeScreen extends StatefulWidget {
 
   /// The group or page to post in, instead of the profile.
   final PostTarget? target;
-  const ComposeScreen({super.key, this.replyTo, this.quote, this.editing, this.initialText, this.initialVisibility, this.draft, this.draftMedia = const [], this.target});
+
+  /// A post that waits to be sent, to change first. It is replaced when this
+  /// one is sent or kept; see [ComposeScreen.forWaiting].
+  final OutboxItem? waiting;
+  const ComposeScreen({super.key, this.replyTo, this.quote, this.editing, this.initialText, this.initialVisibility, this.draft, this.draftMedia = const [], this.target, this.waiting});
+
+  factory ComposeScreen.forWaiting(OutboxItem item) {
+    final d = item.data;
+    Post? post(String k) => d[k] is Map ? Post.fromJson((d[k] as Map).cast()) : null;
+    final name = '${d['_target'] ?? ''}';
+    return ComposeScreen(
+      waiting: item,
+      replyTo: post('_reply'),
+      quote: post('_quote'),
+      target: d['group_id'] != null
+          ? PostTarget.group(d['group_id'], name)
+          : d['page_id'] != null
+              ? PostTarget.page(d['page_id'], name)
+              : null,
+    );
+  }
 
   /// The text of a post's HTML, with paragraphs and line breaks kept.
   static String plainText(String h) {
@@ -98,6 +126,9 @@ class _ComposeScreenState extends State<ComposeScreen> {
   Duration? _expiresIn;
   bool _markdown = true;
   String? _draftId;
+
+  /// Lets the server notice a post it already has.
+  final _key = Outbox.newKey();
 
   // @ and # suggestions.
   List<String> _suggestions = const [];
@@ -154,6 +185,25 @@ class _ComposeScreenState extends State<ComposeScreen> {
       }
       // A time that has passed would publish at once: choose a new one.
       if (d.scheduledAt?.isAfter(DateTime.now()) ?? false) _scheduledAt = d.scheduledAt;
+    }
+    final w = widget.waiting;
+    if (w != null) {
+      final d = w.data;
+      _draftId = d['_draft'];
+      _text.text = w.text;
+      _vis = d['visibility'];
+      _nsfw = d['sensitive'] == true;
+      _cw.text = d['spoiler_text'] ?? '';
+      _markdown = d['markdown'] != false;
+      _files.addAll(w.files.map(_Attachment.waiting));
+      if (d['options'] is List) {
+        _poll = [for (final o in d['options'] as List) TextEditingController(text: '$o')];
+        _pollMultiple = d['multiple_choice'] == true;
+        _pollDuration = Duration(seconds: d['poll_seconds']);
+      }
+      final at = DateTime.tryParse('${d['scheduled_at']}')?.toLocal();
+      if (at?.isAfter(DateTime.now()) ?? false) _scheduledAt = at;
+      if (d['expires_in'] is int) _expiresIn = Duration(seconds: d['expires_in']);
     }
     _text.addListener(_onText);
     _loadLimits();
@@ -403,6 +453,22 @@ class _ComposeScreenState extends State<ComposeScreen> {
     if (_vis == 'direct' && !text.contains('@')) return toast(context, s('directNeedsMention'));
     if (_poll != null && _pollOptions.length < 2) return;
     setState(() => _sending = true);
+    final body = Api.postBody(
+      content: text,
+      visibility: _vis,
+      sensitive: _nsfw,
+      spoiler: _nsfw ? _cw.text.trim() : null,
+      parentId: widget.replyTo?.id,
+      quoteId: widget.quote?.id,
+      target: widget.target,
+      pollOptions: _poll == null ? null : _pollOptions,
+      pollMultiple: _pollMultiple,
+      pollDuration: _pollDuration,
+      scheduledAt: _scheduledAt,
+      expiresIn: _expiresIn,
+      markdown: _limits.markdown == 'none' ? null : _markdown,
+    );
+    var tried = false;
     try {
       final ids = await _mediaIds();
       final e = widget.editing;
@@ -411,23 +477,9 @@ class _ComposeScreenState extends State<ComposeScreen> {
         if (mounted) Navigator.pop(context, true);
         return;
       }
-      await app.api.createPost(
-        content: text,
-        visibility: _vis,
-        sensitive: _nsfw,
-        spoiler: _nsfw ? _cw.text.trim() : null,
-        parentId: widget.replyTo?.id,
-        quoteId: widget.quote?.id,
-        mediaIds: ids,
-        mediaTypes: [for (final a in _files) a.uploaded!.type],
-        target: widget.target,
-        pollOptions: _poll == null ? null : _pollOptions,
-        pollMultiple: _pollMultiple,
-        pollDuration: _pollDuration,
-        scheduledAt: _scheduledAt,
-        expiresIn: _expiresIn,
-        markdown: _limits.markdown == 'none' ? null : _markdown,
-      );
+      tried = true;
+      await app.api.sendPost(body, mediaIds: ids, mediaTypes: [for (final a in _files) a.uploaded!.type], key: _key);
+      if (widget.waiting != null) Outbox.remove(widget.waiting!.id);
       // Published: the draft it came from is done. Failing to delete it must
       // not look like a failed post.
       if (_draftId != null) app.api.deleteDraft(_draftId!).catchError((_) {});
@@ -435,9 +487,36 @@ class _ComposeScreenState extends State<ComposeScreen> {
       toast(context, _scheduledAt != null ? s('postScheduled') : s('postPublished'));
       Navigator.pop(context, true);
     } catch (e) {
-      if (mounted) toast(context, '${s('publishFailed')}\n$e');
+      if (!_editing && noAnswer(e) && await _keep(app.active!.key, body, tried: tried && !Outbox.neverLeft(e))) {
+        if (!mounted) return;
+        toast(context, s('outboxKept'));
+        Navigator.pop(context);
+      } else if (mounted) {
+        toast(context, '${s('publishFailed')}\n$e');
+      }
     } finally {
       if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  /// Without a connection the post waits on the device.
+  Future<bool> _keep(String account, Map<String, dynamic> body, {required bool tried}) async {
+    final r = widget.replyTo, q = widget.quote;
+    try {
+      await Outbox.add(
+        account: account,
+        kind: 'post',
+        thread: r == null ? 'posts' : 'post:${r.rootId ?? r.id}',
+        data: {...body, '_reply': ?r?.raw, '_quote': ?q?.raw, '_target': ?widget.target?.name, '_draft': ?_draftId},
+        files: [for (final a in _files) OutboxFile(path: a.path.isEmpty ? null : a.path, alt: a.alt, mediaId: a.uploaded?.id, type: a.uploaded?.type)],
+        key: _key,
+        tried: tried,
+      );
+      if (widget.waiting != null) Outbox.remove(widget.waiting!.id);
+      return true;
+    } catch (e) {
+      debugPrint('outbox add: $e');
+      return false;
     }
   }
 
@@ -683,9 +762,12 @@ class _ComposeScreenState extends State<ComposeScreen> {
             padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
             child: Row(children: [
               Text('$left', style: TextStyle(fontWeight: FontWeight.w600, color: left < 0 ? cs.error : cs.onSurfaceVariant)),
-              const Spacer(),
-              if (!_editing)
-                TextButton(onPressed: _sending ? null : _saveDraft, child: Text(_draftId == null ? s('saveDraft') : s('updateDraft'))),
+              Expanded(
+                child: Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: _editing ? null : TextButton(onPressed: _sending ? null : _saveDraft, child: Text(_draftId == null ? s('saveDraft') : s('updateDraft'))),
+                ),
+              ),
               const SizedBox(width: 6),
               Opacity(
                 opacity: canSend ? 1 : .5,

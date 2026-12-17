@@ -9,6 +9,7 @@ import 'package:provider/provider.dart';
 
 import '../core/auth.dart';
 import '../core/branding.dart';
+import '../core/outbox.dart';
 import '../core/social.dart';
 import '../l10n/strings.dart';
 import '../state/app_state.dart';
@@ -29,6 +30,7 @@ import 'streams_screen.dart';
 import 'timeline.dart';
 import 'web_icons.dart';
 import 'welcome_screen.dart';
+import 'waiting_screen.dart';
 import 'widgets.dart';
 
 /// Main screen after sign-in, laid out like the web app on a phone
@@ -108,6 +110,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) {
       _refreshUnread();
       if (_app.signedIn && !_app.live.connected) _app.live.start();
+      _app.sendWaiting();
       // Preferences may have been changed on the web meanwhile.
       _app.refreshCaps();
       _app.refreshFilters();
@@ -210,7 +213,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
-        content: Text(s.f('signOutConfirm', {'acct': x.label})),
+        content: Text(signOutText(s, x)),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c, false), child: Text(s('cancel'))),
           FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(s('signOut'))),
@@ -226,6 +229,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     final app = context.read<AppState>();
     final session = app.active!;
     final cs = Theme.of(context).colorScheme;
+    final waiting = Outbox.items(session.key).length;
     final items = <(String, String, int, VoidCallback)>[
       (WebIcons.profile, s('profile'), 0, () => _push(ProfileScreen(accountId: session.accountId))),
       (WebIcons.messages, s('messages'), _unreadDms.value, () => _push(const MessagesScreen())),
@@ -235,6 +239,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       (WebIcons.notifications, s('notifications'), _unread.value, _openNotifications),
       (WebIcons.bookmarks, s('bookmarks'), 0, () => _push(const BookmarksScreen())),
       (WebIcons.scheduled, s('scheduled'), 0, () => _push(const ScheduledScreen())),
+      if (waiting > 0) (WebIcons.scheduled, s('outbox'), waiting, () => _push(const WaitingScreen())),
       (WebIcons.drafts, s('drafts'), 0, () => _push(const DraftsScreen())),
       (WebIcons.settings, s('settings'), 0, () => _push(const SettingsScreen())),
     ];

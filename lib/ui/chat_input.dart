@@ -10,6 +10,7 @@ import 'package:video_player/video_player.dart';
 
 import '../core/models.dart';
 import '../core/open_external.dart';
+import '../core/outbox.dart';
 import '../core/private_dir.dart';
 import '../core/social.dart';
 import '../l10n/strings.dart';
@@ -25,7 +26,9 @@ String clock(Duration d) => '${d.inMinutes}:${(d.inSeconds % 60).toString().padL
 class ChatInput extends StatefulWidget {
   final ChatMessage? replyTo;
   final VoidCallback onCancelReply, onTyping;
-  final Future<bool> Function(String text, Media? media) onSend;
+
+  /// [file] is an attachment that couldn't be uploaded for lack of a connection.
+  final Future<bool> Function(String text, Media? media, String? file) onSend;
   const ChatInput({super.key, this.replyTo, required this.onCancelReply, required this.onTyping, required this.onSend});
   @override
   State<ChatInput> createState() => _ChatInputState();
@@ -41,6 +44,7 @@ class _ChatInputState extends State<ChatInput> {
   /// The file whose upload failed, kept to try again: a voice message can't be
   /// picked a second time.
   String? _failed;
+  bool _offline = false;
 
   /// The last recording, deleted once it is uploaded or thrown away.
   String? _voice;
@@ -86,7 +90,8 @@ class _ChatInputState extends State<ChatInput> {
     try {
       m = await api.uploadMedia(path);
     } catch (e) {
-      if (mounted) toast(context, '${s('dm.upload_failed')}: ${errorText(s, e)}');
+      _offline = noAnswer(e);
+      if (mounted) toast(context, _offline ? s('outboxFile') : '${s('dm.upload_failed')}: ${errorText(s, e)}');
     }
     if (m != null || !mounted) _dropVoice();
     if (!mounted) return;
@@ -153,19 +158,23 @@ class _ChatInputState extends State<ChatInput> {
 
   Future<void> _send() async {
     final text = _text.text.trim();
-    final media = _media, name = _fileName;
-    if ((text.isEmpty && media == null) || _uploading || _failed != null) return;
+    final media = _media, name = _fileName, file = _failed;
+    if ((text.isEmpty && media == null && file == null) || _uploading || (file != null && !_offline)) return;
     setState(() {
       _text.clear();
       _media = null;
+      _failed = null;
       _fileName = null;
     });
-    if (!await widget.onSend(text, media) && mounted) {
+    if (await widget.onSend(text, media, file)) {
+      if (file != null && file == _voice) _dropVoice();
+    } else if (mounted) {
       // Not lost: back in the box, unless something new is there already.
       setState(() {
         if (_text.text.isEmpty) _text.text = text;
-        if (_media == null && !_uploading) {
+        if (_fileName == null) {
           _media = media;
+          _failed = file;
           _fileName = name;
         }
       });
@@ -178,7 +187,7 @@ class _ChatInputState extends State<ChatInput> {
     final cs = Theme.of(context).colorScheme;
     final reply = widget.replyTo;
     final since = _recordingSince;
-    final canSend = (_text.text.trim().isNotEmpty || _media != null) && !_uploading && _failed == null;
+    final canSend = (_text.text.trim().isNotEmpty || _media != null || _failed != null) && !_uploading && (_failed == null || _offline);
     return Material(
       color: cs.surfaceContainerLowest,
       child: SafeArea(

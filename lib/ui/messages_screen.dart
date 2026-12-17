@@ -10,6 +10,7 @@ import '../core/api.dart';
 import '../core/branding.dart';
 import '../core/live.dart';
 import '../core/models.dart';
+import '../core/outbox.dart';
 import '../core/social.dart';
 import '../l10n/strings.dart';
 import '../state/app_state.dart';
@@ -20,6 +21,7 @@ import 'media_viewer.dart';
 import 'post_actions.dart' show ReactionGlyph;
 import 'post_card.dart' show openLink, reactions;
 import 'profile_screen.dart';
+import 'waiting_screen.dart';
 import 'widgets.dart';
 
 /// Opens the conversation with [account], starting it if there is none. A
@@ -298,8 +300,9 @@ class ChatScreen extends StatefulWidget {
 }
 
 class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
+  late final AppState _app;
   late final Api _api;
-  late final String _me;
+  late final String _me, _account;
   late Conversation? _conv = widget.initial;
 
   /// Newest first, as the list is drawn from the bottom up.
@@ -320,9 +323,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    final app = context.read<AppState>();
+    final app = _app = context.read<AppState>();
     _api = app.api;
     _me = app.active!.accountId;
+    _account = app.active!.key;
+    _waiting = Outbox.items(_account, thread: _thread);
+    Outbox.changes.addListener(_onOutbox);
     _subs.add(app.live.events.where((e) => e.name.startsWith('chat.') && e.map['conversation_id'] == widget.id).listen(_onLive));
     _subs.add(app.live.opened.listen((_) {
       if (_loaded) _load();
@@ -342,6 +348,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     for (final t in _typing.values) {
       t.cancel();
     }
+    Outbox.changes.removeListener(_onOutbox);
     _scroll.dispose();
     super.dispose();
   }
@@ -350,6 +357,36 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _foreground = state == AppLifecycleState.resumed;
     if (_foreground && _loaded) _read();
+  }
+
+  /// Written here and waiting on the device, oldest first.
+  List<OutboxItem> _waiting = const [];
+  String get _thread => 'chat:${widget.id}';
+
+  void _onOutbox() {
+    final now = Outbox.items(_account, thread: _thread);
+    final ids = {for (final i in now) i.id};
+    final gone = _waiting.any((i) => !ids.contains(i.id));
+    setState(() => _waiting = now);
+    if (gone) _load();
+  }
+
+  Future<bool> _keep(String text, Media? media, String? file, String? replyTo, {String? key, bool tried = false}) async {
+    try {
+      await Outbox.add(
+        account: _account,
+        kind: 'message',
+        thread: _thread,
+        data: {'conversation': widget.id, 'content': text, 'reply_to_id': ?replyTo},
+        files: [if (media != null || file != null) OutboxFile(path: file, mediaId: media?.id, type: media?.type)],
+        key: key,
+        tried: tried,
+      );
+      return true;
+    } catch (e) {
+      debugPrint('outbox add: $e');
+      return false;
+    }
   }
 
   Future<void> _load() async {
@@ -451,8 +488,19 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   }
 
   /// Shows the message at once; true when the server took it.
-  Future<bool> _send(String text, Media? media) async {
+  Future<bool> _send(String text, Media? media, String? file) async {
     final s = S.of(context);
+    // After those that wait, so that they arrive in order.
+    if (file != null || _waiting.any((i) => i.state == OutboxState.waiting || i.state == OutboxState.sending)) {
+      final reply = _replyTo;
+      final kept = await _keep(text, media, file, reply?.id);
+      if (kept) _app.sendWaiting(now: false);
+      if (!mounted) return kept;
+      if (!kept) toast(context, s('dm.send_failed'));
+      if (kept) setState(() => _replyTo = null);
+      return kept;
+    }
+    final key = Outbox.newKey();
     final local = 'local-${DateTime.now().microsecondsSinceEpoch}';
     final reply = _replyTo;
     setState(() {
@@ -465,7 +513,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     });
     if (_scroll.hasClients) _scroll.jumpTo(0);
     try {
-      final m = await _api.sendMessage(widget.id, text: text, mediaId: media?.id, replyToId: reply?.id);
+      final m = await _api.sendMessage(widget.id, text: text, mediaId: media?.id, replyToId: reply?.id, key: key);
       if (!mounted) return true;
       setState(() {
         _sending.remove(local);
@@ -475,12 +523,14 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       });
       return true;
     } catch (e) {
-      if (!mounted) return false;
+      final kept = noAnswer(e) && await _keep(text, media, null, reply?.id, key: key, tried: !Outbox.neverLeft(e));
+      if (!mounted) return kept;
       setState(() {
         _sending.remove(local);
         _messages.removeWhere((x) => x.id == local);
-        _replyTo ??= reply;
+        if (!kept) _replyTo ??= reply;
       });
+      if (kept) return true;
       toast(context, e is ApiException && e.status != 0 ? errorText(s, e) : s('dm.send_failed'));
       return false;
     }
@@ -594,21 +644,26 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final request = c?.isRequestFor(_me) ?? false;
     final typing = [for (final id in _typing.keys) others.where((p) => p.id == id).firstOrNull?.name].nonNulls;
 
+    final all = [
+      for (final i in _waiting.reversed)
+        ChatMessage(id: 'out-${i.id}', text: i.text.isEmpty ? s('dm.attachment') : i.text, replyToId: i.data['reply_to_id'], createdAt: i.createdAt),
+      ..._messages,
+    ];
     final Widget body;
     if (!_loaded) {
       body = _error == null
           ? const Center(child: CircularProgressIndicator())
           : Notice(icon: Symbols.cloud_off, text: '${s('dm.load_failed')}\n${errorText(s, _error!)}', onRetry: _load);
-    } else if (_messages.isEmpty) {
+    } else if (all.isEmpty) {
       body = Center(child: SingleChildScrollView(child: Notice(icon: Symbols.waving_hand, text: '${s('dm.no_messages')}\n${s('dm.no_messages_hint')}')));
     } else {
       body = ListView.builder(
         controller: _scroll,
         reverse: true,
         padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-        itemCount: _messages.length + 1,
+        itemCount: all.length + 1,
         itemBuilder: (_, i) {
-          if (i == _messages.length) {
+          if (i == all.length) {
             if (!_all) {
               WidgetsBinding.instance.addPostFrameCallback((_) => _loadOlder());
               return const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator()));
@@ -618,8 +673,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               child: Text(s(c?.federated ?? false ? 'federatedNote' : 'atRestNote'), textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
             );
           }
-          final m = _messages[i];
-          final above = i + 1 < _messages.length ? _messages[i + 1] : null;
+          final m = all[i];
+          final above = i + 1 < all.length ? all[i + 1] : null;
+          final waiting = i < _waiting.length ? _waiting[_waiting.length - 1 - i] : null;
           final newDay = above == null || !_sameDay(above.createdAt, m.createdAt);
           return Column(key: ValueKey(m.id), crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             if (newDay)
@@ -629,13 +685,15 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               ),
             _Bubble(
               m: m,
-              mine: m.sender?.id == _me || _sending.contains(m.id),
+              mine: waiting != null || m.sender?.id == _me || _sending.contains(m.id),
               me: _me,
               showSender: (c?.isGroup ?? false) && (newDay || above.sender?.id != m.sender?.id),
               sending: _sending.contains(m.id),
+              note: waiting == null ? null : outboxStatus(s, waiting),
               last: i == 0,
               quoted: m.replyToId == null ? null : _messages.where((x) => x.id == m.replyToId).firstOrNull,
-              onLongPress: () => _actions(m),
+              onTap: waiting == null ? null : () => outboxActions(context, waiting),
+              onLongPress: () => waiting == null ? _actions(m) : outboxActions(context, waiting),
               onReact: (code) => _react(m, code),
             ),
           ]);
@@ -717,6 +775,10 @@ class _Bubble extends StatelessWidget {
   final bool mine, showSender, sending, last;
   final String me;
   final ChatMessage? quoted;
+
+  /// Why it is still on the device.
+  final String? note;
+  final VoidCallback? onTap;
   final VoidCallback onLongPress;
   final ValueChanged<String> onReact;
   const _Bubble({
@@ -727,6 +789,8 @@ class _Bubble extends StatelessWidget {
     required this.sending,
     required this.last,
     this.quoted,
+    this.note,
+    this.onTap,
     required this.onLongPress,
     required this.onReact,
   });
@@ -764,14 +828,14 @@ class _Bubble extends StatelessWidget {
       const SizedBox(height: 2),
       Text([time, if (m.editedAt != null) s('dm.edited')].join(' · '), style: TextStyle(fontSize: 11, color: faint)),
     ]);
-    final status = sending
+    final status = note ?? (sending
         ? s('dm.sending')
         : switch (m.delivery) {
             'read' => s('seen'),
             'delivered' => s('deliveredMark'),
             'sent' => s('sentMark'),
             _ => null,
-          };
+          });
     return Align(
       alignment: mine ? AlignmentDirectional.centerEnd : AlignmentDirectional.centerStart,
       child: Padding(
@@ -785,12 +849,13 @@ class _Bubble extends StatelessWidget {
                 child: Text(m.sender?.name ?? s('dm.unknown_sender'), style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: cs.onSurfaceVariant)),
               ),
             Opacity(
-              opacity: sending ? .6 : 1,
+              opacity: sending || note != null ? .6 : 1,
               child: Material(
                 color: mine ? cs.primary : cs.surfaceContainerHigh,
                 borderRadius: BorderRadiusDirectional.only(topStart: r, topEnd: r, bottomStart: mine ? r : tail, bottomEnd: mine ? tail : r),
                 clipBehavior: Clip.antiAlias,
                 child: InkWell(
+                  onTap: onTap,
                   onLongPress: onLongPress,
                   child: Padding(padding: const EdgeInsets.fromLTRB(14, 9, 14, 7), child: content),
                 ),
@@ -819,7 +884,7 @@ class _Bubble extends StatelessWidget {
                     ),
                 ]),
               ),
-            if (mine && status != null && (last || sending))
+            if (mine && status != null && (last || sending || note != null))
               Padding(padding: const EdgeInsets.only(top: 2, left: 4, right: 4), child: Text(status, style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant))),
           ]),
         ),

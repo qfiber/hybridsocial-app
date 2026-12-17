@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -8,10 +9,12 @@ import 'package:hybridsocial/core/auth.dart';
 import 'package:hybridsocial/core/filters.dart';
 import 'package:hybridsocial/core/live.dart';
 import 'package:hybridsocial/core/models.dart';
+import 'package:hybridsocial/core/outbox.dart';
 import 'package:hybridsocial/core/social.dart';
 import 'package:hybridsocial/l10n/strings.dart';
 import 'package:hybridsocial/state/app_state.dart';
 import 'package:hybridsocial/ui/account_settings.dart';
+import 'package:hybridsocial/ui/compose_screen.dart';
 import 'package:hybridsocial/ui/group_manage.dart';
 import 'package:hybridsocial/ui/groups_screen.dart';
 import 'package:hybridsocial/ui/lists_screen.dart';
@@ -19,6 +22,7 @@ import 'package:hybridsocial/ui/messages_screen.dart';
 import 'package:hybridsocial/ui/pages_screen.dart';
 import 'package:hybridsocial/ui/settings_screen.dart';
 import 'package:hybridsocial/ui/timeline.dart';
+import 'package:hybridsocial/ui/waiting_screen.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -43,7 +47,7 @@ final _page = {
 
 class _App extends AppState {
   final sent = <http.Request>[];
-  bool accepted = true;
+  bool accepted = true, offline = false;
   _App() {
     active = Session(domain: 'example.social', token: 't', accountId: 'me', handle: 'me');
     caps = const Capabilities(voice: true);
@@ -51,6 +55,7 @@ class _App extends AppState {
 
   Object? _answer(http.Request r) {
     final p = r.url.path.replaceFirst('/api/v1/', '');
+    if (offline) throw const SocketException('Failed host lookup');
     if (r.method != 'GET') {
       if (p == 'conversations/c1/messages') return _message('m9', 'me', '${(jsonDecode(r.body) as Map)['content']}');
       if (p.endsWith('/reactions')) return {'reactions': [{'emoji': 'love', 'count': 1, 'accounts': [{'id': 'me'}]}]};
@@ -188,6 +193,50 @@ void main() {
     await settle(t);
     expect(find.text('Replying to Name of amal'), findsOneWidget);
     await close(t);
+  });
+
+  testWidgets('without a connection a message and a post wait, and can be changed', (t) async {
+    final dir = Directory.systemTemp.createTempSync('outbox');
+    Outbox.openAt(dir);
+    final account = app.active!.key;
+    await open(t, const ChatScreen(id: 'c1'));
+    app.offline = true;
+    await t.enterText(find.byType(TextField), 'later');
+    await t.pump();
+    await t.tap(find.byTooltip('Send message'));
+    await settle(t);
+    expect(find.text('later'), findsOneWidget);
+    expect(find.text('Waiting for a connection'), findsOneWidget);
+    expect(Outbox.items(account).single.data, {'conversation': 'c1', 'content': 'later'});
+    await t.tap(find.text('later'));
+    await settle(t);
+    expect(find.text('Send now'), findsOneWidget);
+    await close(t);
+
+    await open(t, ComposeScreen(initialText: 'a post', replyTo: Post.fromJson(_postJson('p9', 'first'))));
+    await t.enterText(find.byType(TextField).first, 'a post');
+    await t.pump();
+    await t.tap(find.widgetWithText(FilledButton, 'Reply').evaluate().isEmpty ? find.byType(FilledButton).last : find.widgetWithText(FilledButton, 'Reply'));
+    await settle(t);
+    final post = Outbox.items(account).last;
+    expect((post.kind, post.text, post.thread, post.data['parent_id']), ('post', 'a post', 'post:p9', 'p9'));
+    await close(t);
+
+    await open(t, const WaitingScreen());
+    expect(find.text('a post'), findsOneWidget);
+    await close(t);
+
+    // Changed and sent: the one that waited is replaced.
+    app.offline = false;
+    await open(t, ComposeScreen.forWaiting(post));
+    expect(find.text('a post'), findsOneWidget);
+    await t.tap(find.byType(FilledButton).last);
+    await settle(t);
+    expect(app.did('POST'), contains('statuses'));
+    expect(Outbox.items(account).map((i) => i.text), ['later']);
+    await close(t);
+    Outbox.clearAccount(account);
+    dir.deleteSync(recursive: true);
   });
 
   testWidgets('a message request isn\'t marked as read, and asks', (t) async {

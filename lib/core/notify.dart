@@ -14,6 +14,7 @@ import '../l10n/strings.dart';
 import 'api.dart';
 import 'auth.dart';
 import 'models.dart';
+import 'outbox.dart';
 
 /// Real notifications, three ways, so they arrive on every setup:
 ///
@@ -144,6 +145,26 @@ class Notify {
         debugPrint('poll ${session.label}: $e');
       }
     }
+  }
+
+  /// Sends what waits in the [Outbox], and tells of what was refused. Returns
+  /// the accounts whose session is over.
+  static Future<Set<String>> sendWaiting(List<Session> sessions, {bool now = false}) async {
+    final List<OutboxItem> failed;
+    final Set<String> expired;
+    try {
+      (:failed, :expired) = await Outbox.flush(sessions, now: now);
+    } catch (e) {
+      debugPrint('outbox: $e'); // a full disk, say: what waits is still there
+      return const {};
+    }
+    if (failed.isNotEmpty) {
+      final s = S((await SharedPreferences.getInstance()).getString('lang') ?? _lang());
+      for (final i in failed) {
+        await show(s(i.isPost ? 'outboxPostFailed' : 'outboxMessageFailed'), i.text, tag: 'outbox:${i.id}');
+      }
+    }
+    return expired;
   }
 
   /// Marks the newest notification as seen so polling won't repeat it after
@@ -307,6 +328,8 @@ void callbackDispatcher() {
   Workmanager().executeTask((task, _) async {
     WidgetsFlutterBinding.ensureInitialized();
     DartPluginRegistrant.ensureInitialized();
+    await Outbox.open();
+    await Notify.sendWaiting(await SessionStore.load());
     await Notify.checkAll();
     return true;
   });

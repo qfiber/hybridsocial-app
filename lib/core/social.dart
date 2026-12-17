@@ -415,11 +415,11 @@ extension MessagesApi on Api {
   /// Newest first.
   Future<List<ChatMessage>> messages(String id, {int offset = 0}) async =>
       [for (final m in rows(await get('$_c/$id/messages', {'limit': '$pageSize', 'offset': '$offset'}))) ChatMessage.fromJson(m)];
-  Future<ChatMessage> sendMessage(String id, {String text = '', String? mediaId, String? replyToId}) async => ChatMessage.fromJson(_m(await post('$_c/$id/messages', {
+  Future<ChatMessage> sendMessage(String id, {String text = '', String? mediaId, String? replyToId, String? key}) async => ChatMessage.fromJson(_m(await post('$_c/$id/messages', {
         'content': text,
         if (mediaId != null) 'media_ids': [mediaId],
         if (replyToId != null) 'reply_to_id': replyToId,
-      })));
+      }, key)));
   Future<void> editMessage(String id, String message, String text) => put('$_c/$id/messages/$message', {'content': text});
   Future<void> deleteMessage(String id, String message) => delete('$_c/$id/messages/$message');
   Future<void> readConversation(String id, bool read) => post('$_c/$id/${read ? 'read' : 'unread'}');

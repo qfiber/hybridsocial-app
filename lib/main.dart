@@ -9,6 +9,7 @@ import 'core/desktop_sign_in.dart';
 import 'core/feed_db.dart';
 import 'core/image_cache.dart';
 import 'core/notify.dart';
+import 'core/outbox.dart';
 import 'l10n/strings.dart';
 import 'state/app_state.dart';
 import 'ui/desktop.dart';
@@ -28,6 +29,7 @@ Future<void> main(List<String> args) async {
   if (args.contains('--unifiedpush-bg')) return;
 
   await FeedDb.open();
+  await Outbox.open();
   // Keep the image cache within 7 days / 500 MB; no need to wait for it.
   AppImageCache.trim();
 
