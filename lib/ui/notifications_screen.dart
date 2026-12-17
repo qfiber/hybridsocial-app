@@ -169,7 +169,7 @@ class _NotificationRowState extends State<NotificationRow> {
           child: media.type == 'audio'
               ? ColoredBox(color: cs.surfaceContainerHigh, child: Icon(Symbols.graphic_eq, color: cs.onSurfaceVariant))
               : Stack(fit: StackFit.expand, children: [
-                  NetImage(thumb, fit: BoxFit.cover),
+                  NetImage(thumb, width: 56, height: 56, fit: BoxFit.cover),
                   if (media.type == 'video') const Center(child: Icon(Symbols.play_arrow, fill: 1, color: Colors.white)),
                 ]),
         ),

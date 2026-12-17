@@ -24,6 +24,9 @@ class ContentFilter {
 
   bool get expired => expiresAt != null && expiresAt!.isBefore(DateTime.now());
 
+  /// Everything the server said, to tell whether a filter changed.
+  Object get all => (id, phrase, hide, wholeWord, contexts.join(','), expiresAt);
+
   /// Letters and marks of any script count as part of a word: \b knows only
   /// Latin ones, so a filter for an Arabic word would never match.
   late final RegExp _pattern = () {

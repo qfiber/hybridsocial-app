@@ -983,7 +983,8 @@ class _MediaGrid extends StatelessWidget {
             CachedNetworkImage(
               cacheManager: AppImageCache.instance,
               imageUrl: img,
-                  memCacheWidth: 1080,
+              // The width of the cell on a sharp phone; square cells cut more off wide pictures.
+              memCacheWidth: switch (m.length) { 1 => 1080, 2 => 810, _ => 600 },
               fit: BoxFit.cover,
               errorWidget: (_, _, _) => const ColoredBox(color: Colors.black, child: Icon(Symbols.movie, color: Colors.white54)),
             )

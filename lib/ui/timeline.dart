@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:math' as math;
 
+import 'package:flutter/rendering.dart' show RenderSliverMultiBoxAdaptor;
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -118,8 +120,21 @@ class PagedListState<T extends Object> extends State<PagedList<T>> with WidgetsB
   String? _next;
   bool _loading = false, _done = false;
   Object? _error;
-  final _scroll = ScrollController();
-  Timer? _saveTimer;
+  late final ScrollController _scroll;
+  Timer? _saveTimer, _liveTimer;
+
+  /// The row the list was opened at, by [PagedList.idOf]. The rows above it
+  /// grow upwards from there, so none of them is built before it is needed.
+  /// Null: the list starts at its top, as usual.
+  String? _anchor;
+  static const _below = ValueKey('below');
+  final _aboveList = GlobalKey(), _belowList = GlobalKey();
+
+  /// What each row of those two lists shows; null for the rest (the header).
+  List<String?> _aboveIds = const [], _belowIds = const [];
+
+  /// Live rows that are about to be shown together.
+  final _arriving = <T>[];
 
   /// Newer rows fetched while the reader is down the list.
   List<T> _pending = const [];
@@ -134,14 +149,19 @@ class PagedListState<T extends Object> extends State<PagedList<T>> with WidgetsB
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    final at = _restore();
+    _scroll = ScrollController(initialScrollOffset: at ?? 0, keepScrollOffset: false);
     _scroll.addListener(() {
       if (_scroll.position.extentAfter < 800) _more();
       if (_store != null) {
         _saveTimer?.cancel();
-        _saveTimer = Timer(const Duration(milliseconds: 600), () => FeedDb.saveOffset(_store!.key, _scroll.offset));
+        _saveTimer = Timer(const Duration(milliseconds: 600), () {
+          final (id, at) = _place();
+          FeedDb.savePlace(_store!.key, id, at);
+        });
       }
     });
-    if (_restore()) return;
+    if (at != null) return;
     _items.addAll(widget.initial);
     refresh();
   }
@@ -156,53 +176,85 @@ class PagedListState<T extends Object> extends State<PagedList<T>> with WidgetsB
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _saveTimer?.cancel();
+    _liveTimer?.cancel();
     _save();
     _scroll.dispose();
     super.dispose();
   }
 
-  /// Shows the stored copy, back at its scroll position, then looks for
-  /// newer rows. False when there is nothing stored.
-  bool _restore() {
+  /// Shows the stored copy where the reader was, then looks for newer rows.
+  /// Returns the offset to open at, or null when there is nothing stored.
+  double? _restore() {
     final st = _store;
-    if (st == null) return false;
+    if (st == null) return null;
     final stored = FeedDb.load(st.key);
-    if (stored == null || stored.items.isEmpty) return false;
+    if (stored == null || stored.items.isEmpty) return null;
     for (final j in stored.items) {
       try {
         _items.add(st.decode(j));
       } catch (_) {}
     }
-    if (_items.isEmpty) return false;
+    if (_items.isEmpty) return null;
     _next = stored.nextMaxId;
     _done = _next == null;
-    _jumpTo(stored.offset);
+    final found = stored.topId != null && _items.any((x) => st.idOf(x) == stored.topId);
+    if (found) _anchor = stored.topId;
     widget.onLoaded?.call(_items);
     _checkNew();
-    return true;
+    final at = found || stored.topId == null ? stored.offset : 0.0;
+    _last = (_anchor, at);
+    return at;
   }
 
-  /// Scrolls to [offset] once the list is laid out; rows below the fold are
-  /// built lazily, so this may take a few frames to reach.
-  void _jumpTo(double offset, [int tries = 8]) {
-    if (offset <= 0) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_scroll.hasClients) return;
-      final max = _scroll.position.maxScrollExtent;
-      _scroll.jumpTo(offset.clamp(0, max));
-      if (offset > max && tries > 0) _jumpTo(offset, tries - 1);
-    });
+  /// The row at the top of the screen and how much of it is scrolled away; no
+  /// row, and the offset from the top of the list, while that is the header.
+  /// Once the list is being taken down, the last place that was seen.
+  (String?, double) _place() {
+    final view = _scroll.hasClients ? _scroll.position.context.notificationContext?.findRenderObject() : null;
+    if (view is! RenderBox || !view.attached) return _last;
+    RenderBox? top;
+    String? id;
+    var y = double.negativeInfinity;
+    for (final (list, ids) in [(_aboveList, _aboveIds), (_belowList, _belowIds)]) {
+      final sliver = list.currentContext?.findRenderObject();
+      if (sliver is! RenderSliverMultiBoxAdaptor) continue;
+      for (var row = sliver.firstChild; row != null; row = sliver.childAfter(row)) {
+        final at = row.localToGlobal(Offset.zero, ancestor: view).dy;
+        // The last row that starts at or above the top edge.
+        if (at > .5 || at <= y) continue;
+        (top, y, id) = (row, at, ids.elementAtOrNull(sliver.indexOf(row)));
+      }
+    }
+    if (top == null || id == null) return _last = (null, _scroll.position.extentBefore);
+    return _last = (id.startsWith('fold ') ? id.substring(5) : id, -y);
+  }
+
+  (String?, double) _last = (null, 0);
+
+  bool get _atTop => !_scroll.hasClients || _scroll.position.extentBefore < 24;
+
+  /// Starts the list at its first row again.
+  void _toTop() {
+    _anchor = null;
+    _last = (null, 0);
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+  }
+
+  /// [row] is going: the list then hangs on the one after it.
+  void _unanchor(T row) {
+    final idOf = widget.idOf;
+    if (idOf == null || _anchor == null || idOf(row) != _anchor) return;
+    final at = _items.indexOf(row);
+    final next = at + 1 < _items.length ? _items[at + 1] : null;
+    if (next == null) return _toTop();
+    _anchor = idOf(next);
   }
 
   void _save() {
     final st = _store;
     if (st == null || _items.isEmpty) return;
-    final rows = <(String, Map<String, dynamic>)>[];
-    for (final it in _items) {
-      final e = st.encode(it);
-      if (e != null) rows.add(e);
-    }
-    FeedDb.save(st.key, rows, _next, _scroll.hasClients ? _scroll.offset : 0);
+    final (id, at) = _place();
+    FeedDb.save(st.key, [for (final it in _items) ?st.encode(it)], _next, topId: id, offset: at);
   }
 
   /// Fetches the newest page behind the stored rows. Rows already shown get
@@ -229,9 +281,7 @@ class PagedListState<T extends Object> extends State<PagedList<T>> with WidgetsB
         _pendingGap = !overlap;
         if (!overlap) _pendingNext = page.nextMaxId;
       });
-      final atTop = !_scroll.hasClients || _scroll.offset < 24;
-      if (fresh.isNotEmpty && atTop) _takePending();
-      _save();
+      if (fresh.isNotEmpty && _atTop) _takePending();
     } on ApiException catch (e) {
       if (e.unauthorized && mounted) await context.read<AppState>().handleUnauthorized();
     } catch (_) {
@@ -256,38 +306,59 @@ class PagedListState<T extends Object> extends State<PagedList<T>> with WidgetsB
     final idOf = widget.idOf;
     if (idOf == null || (_items.isEmpty && _loading)) return;
     final id = idOf(item);
-    if (_items.any((x) => idOf(x) == id) || _pending.any((x) => idOf(x) == id)) return;
-    final atTop = !_scroll.hasClients || _scroll.offset < 24;
+    if ([_items, _pending, _arriving].any((l) => l.any((x) => idOf(x) == id))) return;
+    _arriving.insert(0, item);
+    // On a busy server several come within a moment: one change for them all.
+    _liveTimer ??= Timer(const Duration(milliseconds: 250), _showArrived);
+  }
+
+  void _showArrived() {
+    _liveTimer = null;
+    final idOf = widget.idOf!;
+    // A reload may have brought them meanwhile.
+    final have = {for (final x in _items) idOf(x)};
+    final rows = [for (final x in _arriving) if (!have.contains(idOf(x))) x];
+    _arriving.clear();
+    if (rows.isEmpty) return;
+    final show = _atTop && _pending.isEmpty;
     setState(() {
-      if (atTop && _pending.isEmpty) {
-        _items.insert(0, item);
-        if (_items.length == 1) _done = true;
+      if (show) {
+        if (_items.isEmpty) _done = true;
+        _items.insertAll(0, rows);
+        if (_anchor != null) _toTop();
       } else {
-        if (_pending.length >= _livePending) _overflow = true;
-        _pending = [item, ..._pending.take(_livePending - 1)];
+        final all = [...rows, ..._pending];
+        if (all.length > _livePending) _overflow = true;
+        _pending = all.take(_livePending).toList();
       }
     });
-    if (atTop) widget.onLoaded?.call(_items);
+    if (show) widget.onLoaded?.call(_items);
   }
 
   void removeLive(String id) {
     final idOf = widget.idOf;
     if (idOf == null) return;
     bool gone(T x) => idOf(x).split('@').first == id;
+    _arriving.removeWhere(gone);
     if (!_items.any(gone) && !_pending.any(gone)) return;
     setState(() {
-      _items.removeWhere(gone);
+      for (final x in _items.where(gone).toList()) {
+        _unanchor(x);
+        _items.remove(x);
+      }
       _pending = [for (final x in _pending) if (!gone(x)) x];
     });
   }
 
   void _takePending() {
     if (_overflow) {
-      if (_scroll.hasClients) _scroll.jumpTo(0);
+      setState(_toTop);
       refresh();
       return;
     }
+    final gap = _pendingGap;
     setState(() {
+      _toTop();
       if (_pendingGap) {
         _items
           ..clear()
@@ -300,14 +371,19 @@ class PagedListState<T extends Object> extends State<PagedList<T>> with WidgetsB
       _pending = const [];
       _pendingGap = false;
     });
-    if (_scroll.hasClients) _scroll.jumpTo(0);
     widget.onLoaded?.call(_items);
-    _save();
+    // The stored rows no longer lead to the next page. Otherwise saving waits
+    // until the reader leaves.
+    if (gap) _save();
   }
 
   void scrollToTop() {
     if (_pending.isNotEmpty) return _takePending();
-    if (_scroll.hasClients) _scroll.animateTo(0, duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
+    if (!_scroll.hasClients) return;
+    final p = _scroll.position;
+    // Far down, scrolling there would build every post on the way.
+    if (p.extentBefore > 3 * p.viewportDimension) return setState(_toTop);
+    _scroll.animateTo(p.minScrollExtent, duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
   }
 
   Future<void> refresh() async {
@@ -334,14 +410,22 @@ class PagedListState<T extends Object> extends State<PagedList<T>> with WidgetsB
       final page = await widget.load(reset ? null : _next);
       if (!mounted) return;
       setState(() {
-        if (reset) _items.clear();
+        if (reset) {
+          _items.clear();
+          if (_anchor != null) _toTop();
+        }
         _items.addAll(page.items);
         _next = page.nextMaxId;
         // An empty page, or a cursor that doesn't move, is the end too.
         _done = page.nextMaxId == null || page.items.isEmpty || (!reset && page.nextMaxId == before);
       });
       widget.onLoaded?.call(_items);
-      _save();
+      final st = _store;
+      if (st != null && !reset) {
+        FeedDb.append(st.key, [for (final it in page.items) ?st.encode(it)], _next);
+      } else {
+        _save();
+      }
     } on ApiException catch (e) {
       if (e.unauthorized && mounted) {
         final ok = await context.read<AppState>().handleUnauthorized();
@@ -371,38 +455,74 @@ class PagedListState<T extends Object> extends State<PagedList<T>> with WidgetsB
     } else {
       final idOf = widget.idOf, authorOf = widget.authorOf;
       final rows = idOf == null || authorOf == null ? _items : foldRuns(_items, after: widget.foldAfter, idOf: idOf, authorOf: authorOf, unfolded: _unfolded);
-      body = ListView.builder(
+      // A row keeps its state when others come above it, so each has a name.
+      final seen = <String>{};
+      final ids = <String?>[
+        for (final (i, row) in rows.indexed)
+          if (idOf == null) null else if (row is FoldedRun) 'fold ${row.ids.first}' else if (idOf(row as T) case final id) seen.add(id) ? id : '$id $i',
+      ];
+      final anchor = _anchor;
+      final start = anchor == null ? 0 : math.max(0, rows.indexWhere((r) => r is FoldedRun ? r.ids.contains(anchor) : idOf!(r as T) == anchor));
+
+      Widget row(BuildContext c, int idx) {
+        if (idx < 0) return head!;
+        if (idx == rows.length) {
+          if (_error != null) return Notice(icon: Icons.cloud_off, text: s('error'), onRetry: _next == null ? refresh : _fetch);
+          if (_done) return const SizedBox(height: 24);
+          // The end of the list is on screen: a short list never scrolls,
+          // so ask for the next page from here, not only from scrolling.
+          WidgetsBinding.instance.addPostFrameCallback((_) => _more());
+          return const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator()));
+        }
+        final x = rows[idx];
+        if (x is FoldedRun) {
+          return Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            child: Center(
+              child: OutlinedButton(
+                onPressed: () => setState(() => _unfolded.addAll(x.ids)),
+                child: Text(morePostsFrom(s, x.ids.length, x.name), maxLines: 1, overflow: TextOverflow.ellipsis),
+              ),
+            ),
+          );
+        }
+        final item = x as T;
+        return widget.itemBuilder(c, item, () => setState(() {
+          _unanchor(item);
+          _items.remove(item);
+        }));
+      }
+
+      // Above: what comes before [start], nearest first. Below: the rest.
+      final above = anchor == null ? 0 : start + extra, first = anchor == null ? -extra : start;
+      String? idAt(int idx) => idx < 0 ? null : ids.elementAtOrNull(idx);
+      _aboveIds = [for (var i = 0; i < above; i++) idAt(start - 1 - i)];
+      _belowIds = [for (var i = first; i < rows.length; i++) idAt(i)];
+      SliverChildBuilderDelegate children(List<String?> names, int count, int Function(int i) at) {
+        final places = {for (final (i, n) in names.indexed) ?n: i};
+        return SliverChildBuilderDelegate(
+          (c, i) {
+            final name = names.elementAtOrNull(i);
+            return name == null ? row(c, at(i)) : KeyedSubtree(key: ValueKey(name), child: row(c, at(i)));
+          },
+          childCount: count,
+          findChildIndexCallback: (key) => key is ValueKey<String> ? places[key.value] : null,
+        );
+      }
+
+      body = CustomScrollView(
         controller: _scroll,
+        center: _below,
         // Build a screen or so ahead, so posts are ready before they show.
         scrollCacheExtent: const ScrollCacheExtent.pixels(1500),
-        padding: const EdgeInsets.only(bottom: 96),
-        itemCount: rows.length + extra + 1,
-        itemBuilder: (c, i) {
-          if (head != null && i == 0) return head;
-          final idx = i - extra;
-          if (idx == rows.length) {
-            if (_error != null) return Notice(icon: Icons.cloud_off, text: s('error'), onRetry: _next == null ? refresh : _fetch);
-            if (_done) return const SizedBox(height: 24);
-            // The end of the list is on screen: a short list never scrolls,
-            // so ask for the next page from here, not only from scrolling.
-            WidgetsBinding.instance.addPostFrameCallback((_) => _more());
-            return const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator()));
-          }
-          final row = rows[idx];
-          if (row is FoldedRun) {
-            return Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-              child: Center(
-                child: OutlinedButton(
-                  onPressed: () => setState(() => _unfolded.addAll(row.ids)),
-                  child: Text(morePostsFrom(s, row.ids.length, row.name), maxLines: 1, overflow: TextOverflow.ellipsis),
-                ),
-              ),
-            );
-          }
-          final item = row as T;
-          return widget.itemBuilder(c, item, () => setState(() => _items.remove(item)));
-        },
+        slivers: [
+          SliverList(key: _aboveList, delegate: children(_aboveIds, above, (i) => start - 1 - i)),
+          SliverPadding(
+            key: _below,
+            padding: const EdgeInsets.only(bottom: 96),
+            sliver: SliverList(key: _belowList, delegate: children(_belowIds, rows.length - first + 1, (i) => first + i)),
+          ),
+        ],
       );
     }
     final list = RefreshIndicator(onRefresh: refresh, child: ContentWidth(child: body));

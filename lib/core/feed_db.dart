@@ -5,13 +5,15 @@ import 'package:path_provider/path_provider.dart';
 import 'package:sqlite3/sqlite3.dart';
 
 /// What was stored for one feed: its rows, the cursor for the page after
-/// them, and where the reader had scrolled to.
+/// them, and where the reader was: [offset] pixels below the top of the row
+/// [topId], or of the list when that is null.
 class StoredFeed {
   final List<Map<String, dynamic>> items;
   final String? nextMaxId;
+  final String? topId;
   final double offset;
   final DateTime savedAt;
-  StoredFeed(this.items, this.nextMaxId, this.offset, this.savedAt);
+  StoredFeed(this.items, this.nextMaxId, this.topId, this.offset, this.savedAt);
 }
 
 /// A local SQLite copy of the feeds, so opening the app shows the last
@@ -62,6 +64,10 @@ class FeedDb {
           saved_at INTEGER NOT NULL
         );
       ''');
+      if (!db.select('PRAGMA table_info(feeds)').any((c) => c['name'] == 'top_id')) {
+        // Before this, offsets counted from the top of the whole list.
+        db.execute('ALTER TABLE feeds ADD COLUMN top_id TEXT; UPDATE feeds SET offset = 0;');
+      }
       final cutoff = DateTime.now().subtract(maxAge).millisecondsSinceEpoch;
       db.execute('DELETE FROM feed_posts WHERE feed IN (SELECT feed FROM feeds WHERE saved_at < ?)', [cutoff]);
       db.execute('DELETE FROM feeds WHERE saved_at < ?', [cutoff]);
@@ -75,7 +81,7 @@ class FeedDb {
     final db = _db;
     if (db == null) return null;
     try {
-      final meta = db.select('SELECT next_id, offset, saved_at FROM feeds WHERE feed = ?', [feed]);
+      final meta = db.select('SELECT next_id, top_id, offset, saved_at FROM feeds WHERE feed = ?', [feed]);
       if (meta.isEmpty) return null;
       final rows = db.select('SELECT json FROM feed_posts WHERE feed = ? ORDER BY pos', [feed]);
       final items = <Map<String, dynamic>>[];
@@ -87,6 +93,7 @@ class FeedDb {
       return StoredFeed(
         items,
         m['next_id'] as String?,
+        m['top_id'] as String?,
         (m['offset'] as num).toDouble(),
         DateTime.fromMillisecondsSinceEpoch(m['saved_at'] as int),
       );
@@ -97,21 +104,45 @@ class FeedDb {
   }
 
   /// Replaces what is stored for [feed] with [items] (newest first).
-  static void save(String feed, List<(String id, Map<String, dynamic> json)> items, String? nextMaxId, double offset) {
+  static void save(String feed, List<(String id, Map<String, dynamic> json)> items, String? nextMaxId, {String? topId, double offset = 0}) =>
+      _write(feed, (db) {
+        db.execute('DELETE FROM feed_posts WHERE feed = ?', [feed]);
+        final next = _insert(db, feed, 0, items, nextMaxId);
+        db.execute(
+          'INSERT OR REPLACE INTO feeds (feed, next_id, top_id, offset, saved_at) VALUES (?, ?, ?, ?, ?)',
+          [feed, next, topId, offset, DateTime.now().millisecondsSinceEpoch],
+        );
+      });
+
+  /// Adds the next page after the rows that are stored.
+  static void append(String feed, List<(String id, Map<String, dynamic> json)> items, String? nextMaxId) => _write(feed, (db) {
+        final m = db.select(
+          'SELECT count(*) AS n, (SELECT max(pos) FROM feed_posts WHERE feed = ?1) AS last FROM feed_posts WHERE feed = ?1 AND EXISTS (SELECT 1 FROM feeds WHERE feed = ?1)',
+          [feed],
+        ).first;
+        final count = m['n'] as int;
+        if (count == 0 || count >= maxItems) return;
+        final next = _insert(db, feed, (m['last'] as int) + 1, items, nextMaxId, room: maxItems - count);
+        db.execute('UPDATE feeds SET next_id = ? WHERE feed = ?', [next, feed]);
+      });
+
+  /// Stores what there is room for, and returns the cursor for what follows:
+  /// when rows were dropped, the next page starts after the last kept one.
+  static String? _insert(Database db, String feed, int at, List<(String, Map<String, dynamic>)> items, String? next, {int room = maxItems}) {
+    final ins = db.prepare('INSERT INTO feed_posts (feed, pos, id, json) VALUES (?, ?, ?, ?)');
+    for (final (i, e) in items.take(room).indexed) {
+      ins.execute([feed, at + i, e.$1, jsonEncode(e.$2)]);
+    }
+    ins.close();
+    return items.length > room ? items[room - 1].$1 : next;
+  }
+
+  static void _write(String feed, void Function(Database db) run) {
     final db = _db;
     if (db == null) return;
     try {
-      final keep = items.take(maxItems).toList();
-      // When rows were dropped, the next page starts after the last kept one.
-      final next = keep.length < items.length ? keep.last.$1 : nextMaxId;
       db.execute('BEGIN');
-      db.execute('DELETE FROM feed_posts WHERE feed = ?', [feed]);
-      final ins = db.prepare('INSERT INTO feed_posts (feed, pos, id, json) VALUES (?, ?, ?, ?)');
-      for (var i = 0; i < keep.length; i++) {
-        ins.execute([feed, i, keep[i].$1, jsonEncode(keep[i].$2)]);
-      }
-      ins.close();
-      _upsertMeta(db, feed, next, offset);
+      run(db);
       db.execute('COMMIT');
     } catch (e) {
       debugPrint('feed db save: $e');
@@ -121,12 +152,12 @@ class FeedDb {
     }
   }
 
-  /// Remembers only the scroll position (cheap; called as the user scrolls).
-  static void saveOffset(String feed, double offset) {
+  /// Remembers only the reader's place (cheap; called as the user scrolls).
+  static void savePlace(String feed, String? topId, double offset) {
     final db = _db;
     if (db == null) return;
     try {
-      db.execute('UPDATE feeds SET offset = ?, saved_at = ? WHERE feed = ?', [offset, DateTime.now().millisecondsSinceEpoch, feed]);
+      db.execute('UPDATE feeds SET top_id = ?, offset = ?, saved_at = ? WHERE feed = ?', [topId, offset, DateTime.now().millisecondsSinceEpoch, feed]);
     } catch (e) {
       debugPrint('feed db offset: $e');
     }
@@ -145,13 +176,5 @@ class FeedDb {
     } catch (e) {
       debugPrint('feed db clear: $e');
     }
-  }
-
-  static void _upsertMeta(Database db, String feed, String? next, double offset) {
-    db.execute(
-      'INSERT INTO feeds (feed, next_id, offset, saved_at) VALUES (?, ?, ?, ?) '
-      'ON CONFLICT(feed) DO UPDATE SET next_id = excluded.next_id, offset = excluded.offset, saved_at = excluded.saved_at',
-      [feed, next, offset, DateTime.now().millisecondsSinceEpoch],
-    );
   }
 }
