@@ -10,6 +10,7 @@ import 'account_settings.dart';
 import 'forms.dart';
 import 'timeline.dart';
 import 'welcome_screen.dart';
+import 'waiting_screen.dart';
 import 'widgets.dart';
 
 const appVersion = '0.1.0-beta.5';
@@ -234,7 +235,7 @@ class AccountsPage extends StatelessWidget {
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
-        content: Text(s.f('signOutConfirm', {'acct': x.label})),
+        content: Text(signOutText(s, x)),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c, false), child: Text(s('cancel'))),
           FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(s('signOut'))),

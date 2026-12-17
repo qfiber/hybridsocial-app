@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
@@ -12,6 +13,7 @@ import '../core/image_cache.dart';
 import '../core/live.dart';
 import '../core/models.dart';
 import '../core/notify.dart';
+import '../core/outbox.dart';
 import '../core/secrets.dart';
 import '../core/social.dart';
 
@@ -110,6 +112,26 @@ class AppState extends ChangeNotifier {
     loading = false;
     notifyListeners();
     if (sessions.isNotEmpty) Notify.startBackground();
+    Outbox.changes.addListener(_planSending);
+    live.opened.listen((_) => sendWaiting());
+    sendWaiting();
+  }
+
+  Timer? _sendTimer;
+
+  /// Sends what waits on the device, of every account.
+  Future<void> sendWaiting({bool now = true}) async {
+    final expired = await Notify.sendWaiting(sessions, now: now);
+    // Signs out if the session can't be renewed; what waits stays for the next
+    // sign-in to the account.
+    if (expired.contains(active?.key) && await handleUnauthorized()) await Notify.sendWaiting(sessions, now: true);
+    _planSending();
+  }
+
+  void _planSending() {
+    _sendTimer?.cancel();
+    final due = sessions.isEmpty ? null : Outbox.dueIn(sessions);
+    if (due != null) _sendTimer = Timer(Duration(milliseconds: due.clamp(1000, 3600000)), () => sendWaiting(now: false));
   }
 
   ServerInfo? _cachedServer(String domain) {
@@ -227,6 +249,8 @@ class AppState extends ChangeNotifier {
 
   @override
   void dispose() {
+    _sendTimer?.cancel();
+    Outbox.changes.removeListener(_planSending);
     live.dispose();
     super.dispose();
   }
@@ -323,6 +347,7 @@ class AppState extends ChangeNotifier {
     await Notify.unregisterPush(s);
     if (revoke) await OAuth.revoke(s);
     FeedDb.clearAccount(s.key);
+    if (revoke) Outbox.clearAccount(s.key);
     await AppImageCache.clear();
     await _prefs.remove('caps:${s.key}');
     sessions = sessions.where((x) => x.key != s.key).toList();

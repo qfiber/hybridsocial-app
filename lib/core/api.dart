@@ -87,8 +87,9 @@ class Api {
   Future<dynamic> get(String path, [Map<String, String>? q]) async =>
       _json(await _send(() => _http.get(uri(path, q), headers: _headers)));
 
-  Future<dynamic> post(String path, [Object? body]) async => _json(await _send(() => _http.post(uri(path),
-      headers: {..._headers, 'Content-Type': 'application/json'}, body: jsonEncode(body ?? {}))));
+  /// With [key], sending the same again doesn't do it twice (posts and messages).
+  Future<dynamic> post(String path, [Object? body, String? key]) async => _json(await _send(() => _http.post(uri(path),
+      headers: {..._headers, 'Content-Type': 'application/json', 'Idempotency-Key': ?key}, body: jsonEncode(body ?? {}))));
 
   Future<dynamic> put(String path, [Object? body]) async => _json(await _send(() => _http.put(uri(path),
       headers: {..._headers, 'Content-Type': 'application/json'}, body: jsonEncode(body ?? {}))));
@@ -170,7 +171,7 @@ class Api {
       ..headers.addAll(_headers)
       ..files.add(await http.MultipartFile.fromPath('file', filePath));
     if (description != null && description.isNotEmpty) req.fields.addAll({'description': description, 'alt_text': description});
-    final streamed = await req.send().timeout(const Duration(minutes: 5));
+    final streamed = await _http.send(req).timeout(const Duration(minutes: 5));
     final r = await http.Response.fromStream(streamed);
     if (r.statusCode < 200 || r.statusCode >= 300) throw _error(r);
     return Media.fromJson((_json(r) as Map).cast<String, dynamic>());
@@ -409,16 +410,49 @@ class Api {
     DateTime? scheduledAt,
     Duration? expiresIn,
     bool? markdown,
-  }) async {
-    final j = await post('/api/v1/statuses', {
+  }) =>
+      sendPost(
+        postBody(
+          content: content,
+          visibility: visibility,
+          spoiler: spoiler,
+          sensitive: sensitive,
+          parentId: parentId,
+          quoteId: quoteId,
+          target: target,
+          pollOptions: pollOptions,
+          pollMultiple: pollMultiple,
+          pollDuration: pollDuration,
+          scheduledAt: scheduledAt,
+          expiresIn: expiresIn,
+          markdown: markdown,
+        ),
+        mediaIds: mediaIds,
+        mediaTypes: mediaTypes,
+      );
+
+  /// A post without its media. `poll_seconds` counts from when it is sent.
+  static Map<String, dynamic> postBody({
+    required String content,
+    String visibility = 'public',
+    String? spoiler,
+    bool sensitive = false,
+    String? parentId,
+    String? quoteId,
+    PostTarget? target,
+    List<String>? pollOptions,
+    bool pollMultiple = false,
+    Duration? pollDuration,
+    DateTime? scheduledAt,
+    Duration? expiresIn,
+    bool? markdown,
+  }) => {
       'content': content,
       'status': content, // Mastodon name, harmless if ignored
       'visibility': visibility,
       if (sensitive || (spoiler != null && spoiler.isNotEmpty)) 'sensitive': true,
       if (spoiler != null && spoiler.isNotEmpty) 'spoiler_text': spoiler,
       if (parentId != null) ...{'parent_id': parentId, 'in_reply_to_id': parentId},
-      if (mediaIds.isNotEmpty) 'media_ids': mediaIds,
-      if (mediaIds.isNotEmpty) 'post_type': ?_mediaPostType(mediaTypes, content),
       if (target?.groupId != null) 'group_id': target!.groupId,
       if (target?.pageId != null) 'page_id': target!.pageId,
       if (quoteId != null) 'quote_id': quoteId,
@@ -426,12 +460,25 @@ class Api {
         'post_type': 'poll',
         'options': pollOptions,
         'multiple_choice': pollMultiple,
-        'expires_at': DateTime.now().add(pollDuration ?? const Duration(days: 1)).toUtc().toIso8601String(),
+        'poll_seconds': (pollDuration ?? const Duration(days: 1)).inSeconds,
       },
       if (scheduledAt != null) 'scheduled_at': scheduledAt.toUtc().toIso8601String(),
       if (expiresIn != null) 'expires_in': expiresIn.inSeconds,
       if (markdown == false) 'markdown': false,
-    });
+    };
+
+  /// Sends what [postBody] made. Returns null for a scheduled post.
+  Future<Post?> sendPost(Map<String, dynamic> body, {List<String> mediaIds = const [], List<String> mediaTypes = const [], String? key}) async {
+    final poll = body['poll_seconds'];
+    final j = await post(
+        '/api/v1/statuses',
+        {
+          for (final e in body.entries)
+            if (e.key != 'poll_seconds') e.key: e.value,
+          if (poll is int) 'expires_at': DateTime.now().add(Duration(seconds: poll)).toUtc().toIso8601String(),
+          if (mediaIds.isNotEmpty) ...{'media_ids': mediaIds, 'post_type': ?_mediaPostType(mediaTypes, '${body['content']}')},
+        },
+        key);
     if (j is Map && j['account'] is Map) return Post.fromJson(j.cast());
     return null;
   }
