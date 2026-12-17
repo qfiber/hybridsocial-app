@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.1.0-beta.6 — 2026-12-17 (test build, unstable)
+
+New:
+- Without a connection: posts, replies, messages, reactions, boosts, bookmarks and follows are
+  kept on the device and sent when the connection returns. On Android that also happens in the
+  background. What the server refuses stays, with its reason, to change, send or delete.
+- Recent conversations and the latest notifications can be read without a connection. The copies
+  are encrypted, and signing out deletes them.
+- The composer saves as you write and offers to continue if the app was closed.
+- Voice messages and audio posts show a waveform, with a tap or a drag to seek, and a recording
+  can be heard before it is sent. Platforms other than Android show a flat line for now.
+- Settings has links to the website's account and security pages.
+
+Faster:
+- The feed reopens at the post that was being read and keeps its cards when new posts arrive.
+- Fewer requests at launch, smaller images in memory, and less work in the background.
+
+Fixed:
+- A lost connection no longer signs the account out.
+- Only web and mail links open outside the app, and unencrypted pushes are dropped.
+- Signing out clears cached images and posts, and Android no longer backs up the app's data.
+- Images inside text follow the "load remote media" setting.
+- Linux: cached images and voice recordings are in a folder only the user can read.
+- Windows: a current libmpv.
+
 ## 0.1.0-beta.5 — 2026-12-16 (test build, unstable)
 
 New:
