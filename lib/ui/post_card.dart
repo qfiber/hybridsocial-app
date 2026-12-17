@@ -25,6 +25,7 @@ import 'post_actions.dart';
 import 'post_screen.dart';
 import 'profile_screen.dart';
 import 'timeline.dart';
+import 'voice.dart';
 import 'widgets.dart';
 
 /// The platform's seven reactions, in the web's order and with its glyphs
@@ -972,7 +973,20 @@ class _MediaGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final m = media;
+    final cs = Theme.of(context).colorScheme;
+    // Sounds are played where they are; the rest opens over the page.
+    final m = [for (final x in media) if (x.type != 'audio') x];
+    final sounds = [
+      for (final x in media)
+        if (x.type == 'audio')
+          Container(
+            margin: const EdgeInsets.only(top: 12),
+            padding: const EdgeInsets.fromLTRB(4, 6, 8, 6),
+            decoration: BoxDecoration(color: cs.surfaceContainerHigh, borderRadius: BorderRadius.circular(12)),
+            child: Semantics(label: x.description, child: VoicePlayer(url: x.url, color: cs.primary, width: null)),
+          ),
+    ];
+    if (m.isEmpty) return Column(children: sounds);
     Widget tile(int i) {
       final it = m[i];
       final img = it.previewUrl ?? it.url;
@@ -1011,9 +1025,12 @@ class _MediaGrid extends StatelessWidget {
         children: [for (var i = 0; i < m.length; i++) tile(i)],
       );
     }
-    return Padding(
-      padding: const EdgeInsets.only(top: 12),
-      child: ClipRRect(borderRadius: BorderRadius.circular(12), child: grid),
-    );
+    return Column(children: [
+      Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: ClipRRect(borderRadius: BorderRadius.circular(12), child: grid),
+      ),
+      ...sounds,
+    ]);
   }
 }

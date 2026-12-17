@@ -6,20 +6,16 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:record/record.dart';
-import 'package:video_player/video_player.dart';
 
 import '../core/models.dart';
-import '../core/open_external.dart';
 import '../core/outbox.dart';
 import '../core/private_dir.dart';
 import '../core/social.dart';
 import '../l10n/strings.dart';
 import '../state/app_state.dart';
 import 'forms.dart';
-import 'media_viewer.dart' show Player;
+import 'voice.dart';
 import 'widgets.dart';
-
-String clock(Duration d) => '${d.inMinutes}:${(d.inSeconds % 60).toString().padLeft(2, '0')}';
 
 /// The bar under a conversation: attach, text, then send, or record a voice
 /// message while there is nothing to send. A message carries one file.
@@ -58,6 +54,10 @@ class _ChatInputState extends State<ChatInput> {
   AudioRecorder? _recorder;
   DateTime? _recordingSince;
   Timer? _tick;
+
+  /// How loud it was, ten times a second, up to now.
+  final _heard = ValueNotifier<List<double>>(const []);
+  StreamSubscription<Amplitude>? _hearing;
   bool _starting = false;
 
   @override
@@ -84,6 +84,8 @@ class _ChatInputState extends State<ChatInput> {
   @override
   void dispose() {
     _tick?.cancel();
+    _hearing?.cancel();
+    _heard.dispose();
     // Leaving mid-recording throws it away and lets go of the microphone.
     final r = _recorder;
     if (r != null) r.cancel().catchError((_) {}).whenComplete(r.dispose);
@@ -156,6 +158,13 @@ class _ChatInputState extends State<ChatInput> {
     }
     if (!mounted) return;
     setState(() => _recordingSince = DateTime.now());
+    _heard.value = const [];
+    _hearing = r.onAmplitudeChanged(const Duration(milliseconds: 100)).listen((a) {
+      // In decibels below the loudest; exactly 0 where it can't be told.
+      final level = a.current == 0 ? 0.0 : ((a.current + 50) / 50).clamp(0.0, 1.0);
+      final before = _heard.value;
+      _heard.value = [...before.length < 300 ? before : before.sublist(1), level];
+    }, onError: (_) {});
     _tick = Timer.periodic(const Duration(milliseconds: 500), (_) {
       if (DateTime.now().difference(_recordingSince!) >= max) {
         _finish(true);
@@ -167,6 +176,7 @@ class _ChatInputState extends State<ChatInput> {
 
   Future<void> _finish(bool keep) async {
     _tick?.cancel();
+    _hearing?.cancel();
     final s = S.of(context);
     final since = _recordingSince;
     if (since == null) return;
@@ -229,7 +239,10 @@ class _ChatInputState extends State<ChatInput> {
             ListTile(
               dense: true,
               leading: _uploading ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)) : Icon(_failed == null ? Symbols.attach_file : Symbols.error, color: _failed == null ? null : cs.error),
-              title: Text(_fileName!, maxLines: 1, overflow: TextOverflow.ellipsis),
+              // A recording can be heard before it is sent.
+              title: _media?.type == 'audio'
+                  ? VoicePlayer(url: _media!.url, color: cs.primary, width: null)
+                  : Text(_fileName!, maxLines: 1, overflow: TextOverflow.ellipsis),
               subtitle: _uploading ? Text(s('dm.uploading')) : null,
               trailing: _uploading
                   ? null
@@ -254,7 +267,14 @@ class _ChatInputState extends State<ChatInput> {
                     IconButton(tooltip: s('dm.cancel_recording'), icon: Icon(Symbols.delete, color: cs.error), onPressed: () => _finish(false)),
                     Icon(Symbols.fiber_manual_record, fill: 1, size: 16, color: cs.error),
                     const SizedBox(width: 8),
-                    Expanded(child: Text('${s('dm.recording')} ${clock(DateTime.now().difference(since))}')),
+                    Text(clock(DateTime.now().difference(since)), semanticsLabel: '${s('dm.recording')} ${clock(DateTime.now().difference(since))}'),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: ExcludeSemantics(
+                        child: ValueListenableBuilder(valueListenable: _heard, builder: (_, heard, _) => Waveform(levels: heard, color: cs.error, live: true)),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
                     IconButton.filled(tooltip: s('dm.stop_recording'), icon: const Icon(Symbols.check), onPressed: () => _finish(true)),
                   ])
                 : Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
@@ -291,87 +311,5 @@ class _ChatInputState extends State<ChatInput> {
         ]),
       ),
     );
-  }
-}
-
-/// A voice message: loads when first played.
-class VoicePlayer extends StatefulWidget {
-  final String url;
-  final Color color;
-  const VoicePlayer({super.key, required this.url, required this.color});
-  @override
-  State<VoicePlayer> createState() => _VoicePlayerState();
-}
-
-class _VoicePlayerState extends State<VoicePlayer> {
-  VideoPlayerController? _c;
-  bool _loading = false;
-
-  @override
-  void dispose() {
-    _c?.dispose();
-    super.dispose();
-  }
-
-  Future<void> _toggle() async {
-    if (_loading) return;
-    final uri = Uri.parse(widget.url);
-    if (!Player.supported) {
-      openExternal(uri);
-      return;
-    }
-    var c = _c;
-    if (c == null) {
-      setState(() => _loading = true);
-      c = VideoPlayerController.networkUrl(uri);
-      try {
-        await c.initialize();
-      } catch (_) {
-        await c.dispose();
-        if (!mounted) return;
-        setState(() => _loading = false);
-        openExternal(uri);
-        return;
-      }
-      if (!mounted) return c.dispose();
-      setState(() {
-        _c = c;
-        _loading = false;
-      });
-    }
-    if (c.value.isPlaying) return c.pause();
-    if (c.value.position >= c.value.duration) await c.seekTo(Duration.zero);
-    await c.play();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final s = S.of(context);
-    final c = _c;
-    Widget row(VideoPlayerValue? v) {
-      final total = v?.duration ?? Duration.zero, at = v?.position ?? Duration.zero;
-      return Row(mainAxisSize: MainAxisSize.min, children: [
-        IconButton(
-          tooltip: s(v?.isPlaying ?? false ? 'dm.voice_pause' : 'dm.voice_play'),
-          color: widget.color,
-          onPressed: _toggle,
-          icon: _loading
-              ? SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: widget.color))
-              : Icon(v?.isPlaying ?? false ? Symbols.pause : Symbols.play_arrow, fill: 1),
-        ),
-        SizedBox(
-          width: 120,
-          child: LinearProgressIndicator(
-            value: total.inMilliseconds == 0 ? 0 : (at.inMilliseconds / total.inMilliseconds).clamp(0, 1),
-            color: widget.color,
-            backgroundColor: widget.color.withValues(alpha: .25),
-          ),
-        ),
-        const SizedBox(width: 10),
-        Text(v == null ? '🎤' : clock(v.isPlaying || at > Duration.zero ? at : total), style: TextStyle(fontSize: 12, color: widget.color)),
-      ]);
-    }
-
-    return c == null ? row(null) : ValueListenableBuilder(valueListenable: c, builder: (_, v, _) => row(v));
   }
 }
