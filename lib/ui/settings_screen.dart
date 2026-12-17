@@ -43,6 +43,7 @@ class SettingsScreen extends StatelessWidget {
           (icon: Icons.people_outline, title: s('accounts'), hint: s('accountsHint'), page: const AccountsPage()),
           (icon: Icons.badge_outlined, title: s('editProfile'), hint: s('settings.nav_profile_desc'), page: const ProfileEditPage()),
           (icon: Icons.person_add_alt, title: s('settings.nav_follow_requests'), hint: s('settings.nav_follow_requests_desc'), page: const FollowRequestsPage()),
+          (icon: Icons.manage_accounts_outlined, title: s('accountOnWeb'), hint: s('accountOnWebHint'), page: const AccountOnWebPage()),
         ]
       ),
       (
@@ -402,6 +403,41 @@ class _PushPageState extends State<PushPage> {
   }
 }
 
+/// What can take an account over or end it. Servers refuse these to apps, so
+/// the account's own website does them.
+class AccountOnWebPage extends StatelessWidget {
+  const AccountOnWebPage({super.key});
+
+  static const pages = [
+    (Icons.alternate_email, 'webEmail', 'account'),
+    (Icons.password, 'webPassword', 'security'),
+    (Icons.devices, 'webDevices', 'security'),
+    (Icons.drive_file_move_outline, 'webMove', 'import-export'),
+    (Icons.delete_outline, 'webDelete', 'account'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final s = S.of(context);
+    final domain = context.watch<AppState>().active!.domain;
+    return Scaffold(
+      appBar: AppBar(title: Text(s('accountOnWeb'))),
+      body: ContentWidth(
+        child: ListView(children: [
+          Padding(padding: const EdgeInsets.all(16), child: Text(s.f('accountOnWebIntro', {'server': domain}))),
+          for (final (icon, title, page) in pages)
+            ListTile(
+              leading: Icon(icon),
+              title: Text(s(title)),
+              trailing: const Icon(Icons.open_in_new, size: 20),
+              onTap: () => launchUrl(Uri.https(domain, '/settings/$page'), mode: LaunchMode.externalApplication),
+            ),
+        ]),
+      ),
+    );
+  }
+}
+
 class ServerInfoPage extends StatelessWidget {
   const ServerInfoPage({super.key});
 
@@ -426,12 +462,6 @@ class ServerInfoPage extends StatelessWidget {
             leading: const Icon(Icons.open_in_browser),
             title: Text(s('openInBrowser')),
             onTap: () => launchUrl(Uri.https(app.active!.domain, '/'), mode: LaunchMode.externalApplication),
-          ),
-          // Email, password, devices, export and moving stay on the website.
-          ListTile(
-            leading: const Icon(Icons.manage_accounts_outlined),
-            title: Text(s('onWebMore')),
-            onTap: () => launchUrl(Uri.https(app.active!.domain, '/settings'), mode: LaunchMode.externalApplication),
           ),
         ]),
       ),

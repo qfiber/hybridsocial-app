@@ -13,8 +13,8 @@ import 'timeline.dart';
 import 'widgets.dart';
 
 // The website's settings that daily use needs, page by page
-// (frontend/src/routes/(app)/settings). Account, security, moving and
-// developer settings stay on the website.
+// (frontend/src/routes/(app)/settings). Account, security and moving
+// open there (AccountOnWebPage); developer settings are only there.
 
 Widget _page(BuildContext context, String title, Widget body, {Widget? bottom}) =>
     Scaffold(appBar: AppBar(title: Text(title)), body: ContentWidth(child: body), bottomNavigationBar: bottom);
