@@ -1,9 +1,9 @@
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../core/models.dart';
+import '../core/open_external.dart';
 import '../core/social.dart';
 import '../l10n/strings.dart';
 import '../state/app_state.dart';
@@ -210,7 +210,7 @@ class _SocialPageScreenState extends State<SocialPageScreen> {
               TextButton.icon(
                 icon: const Icon(Symbols.link, size: 18),
                 label: Text(site.host, textDirection: TextDirection.ltr),
-                onPressed: () => launchUrl(site, mode: LaunchMode.externalApplication),
+                onPressed: () => openExternal(site),
               ),
             const SizedBox(height: 12),
             if (_fresh)

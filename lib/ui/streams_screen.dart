@@ -8,11 +8,11 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:url_launcher/url_launcher.dart';
 import 'package:video_player/video_player.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../core/models.dart';
+import '../core/open_external.dart';
 import '../l10n/strings.dart';
 import '../state/app_state.dart';
 import 'compose_screen.dart';
@@ -588,7 +588,7 @@ class _StreamClipState extends State<StreamClip> {
 
   void _toggle() {
     if (!Player.supported) {
-      launchUrl(Uri.parse(widget.video.url), mode: LaunchMode.externalApplication);
+      openExternal(Uri.tryParse(widget.video.url));
       return;
     }
     final on = !_wanted;

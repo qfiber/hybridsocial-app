@@ -7,13 +7,13 @@ import 'package:flutter/services.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
-import 'package:url_launcher/url_launcher.dart';
 import 'package:video_player/video_player.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../core/api.dart';
 import '../core/image_cache.dart';
 import '../core/models.dart';
+import '../core/open_external.dart';
 import '../l10n/strings.dart';
 import '../state/app_state.dart';
 import 'desktop.dart';
@@ -584,7 +584,7 @@ class _StoryViewerState extends State<StoryViewer> with SingleTickerProviderStat
               if (st.isVideo && !Player.supported)
                 Center(
                   child: FilledButton.icon(
-                    onPressed: () => launchUrl(Uri.parse(st.mediaUrl), mode: LaunchMode.externalApplication),
+                    onPressed: () => openExternal(Uri.tryParse(st.mediaUrl)),
                     icon: const Icon(Symbols.open_in_new),
                     label: Text(s('openInBrowser')),
                   ),

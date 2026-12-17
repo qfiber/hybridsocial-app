@@ -232,6 +232,9 @@ class Notify {
   }
 
   static Future<void> _onMessage(PushMessage message, String instance) async {
+    // The server encrypts every push. One that isn't came from someone else
+    // who learned the endpoint's address.
+    if (!message.decrypted) return;
     String title = 'HybridSocial', body = '';
     String? tag;
     try {
@@ -242,7 +245,7 @@ class Notify {
         tag = (j['tag'] ?? j['notification_id'])?.toString();
       }
     } catch (_) {
-      body = message.decrypted ? utf8.decode(message.content, allowMalformed: true) : '';
+      body = utf8.decode(message.content, allowMalformed: true);
     }
     final sessions = await SessionStore.load();
     if (sessions.length > 1) {

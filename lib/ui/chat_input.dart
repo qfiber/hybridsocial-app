@@ -4,13 +4,13 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
 import 'package:record/record.dart';
-import 'package:url_launcher/url_launcher.dart';
 import 'package:video_player/video_player.dart';
 
 import '../core/models.dart';
+import '../core/open_external.dart';
+import '../core/private_dir.dart';
 import '../core/social.dart';
 import '../l10n/strings.dart';
 import '../state/app_state.dart';
@@ -121,7 +121,7 @@ class _ChatInputState extends State<ChatInput> {
         if (mounted) toast(context, s('micDenied'));
         return;
       }
-      final dir = await getTemporaryDirectory();
+      final dir = await privateTempDir();
       await r.start(const RecordConfig(encoder: AudioEncoder.aacLc, bitRate: 64000, numChannels: 1), path: '${dir.path}/voice-${DateTime.now().millisecondsSinceEpoch}.m4a');
     } catch (_) {
       if (mounted) toast(context, s('dm.no_microphone'));
@@ -285,7 +285,7 @@ class _VoicePlayerState extends State<VoicePlayer> {
     if (_loading) return;
     final uri = Uri.parse(widget.url);
     if (!Player.supported) {
-      launchUrl(uri, mode: LaunchMode.externalApplication);
+      openExternal(uri);
       return;
     }
     var c = _c;
@@ -298,7 +298,7 @@ class _VoicePlayerState extends State<VoicePlayer> {
         await c.dispose();
         if (!mounted) return;
         setState(() => _loading = false);
-        launchUrl(uri, mode: LaunchMode.externalApplication);
+        openExternal(uri);
         return;
       }
       if (!mounted) return c.dispose();

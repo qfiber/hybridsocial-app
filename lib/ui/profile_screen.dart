@@ -2,11 +2,11 @@ import 'package:flutter/services.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../core/api.dart';
 import '../core/branding.dart';
 import '../core/models.dart';
+import '../core/open_external.dart';
 import '../l10n/strings.dart';
 import '../state/app_state.dart';
 import 'account_settings.dart';
@@ -144,7 +144,7 @@ class _ProfileViewState extends State<ProfileView> {
 
     switch (choice) {
       case 'remote':
-        launchUrl(Uri.parse(a.url!), mode: LaunchMode.externalApplication);
+        openExternal(Uri.tryParse(a.url!));
       case 'copy':
         await Clipboard.setData(ClipboardData(text: a.url!));
         if (mounted) toast(context, s('copied'));

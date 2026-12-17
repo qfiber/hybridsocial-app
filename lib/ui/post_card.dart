@@ -6,7 +6,6 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../core/api.dart';
 import '../core/branding.dart';
@@ -14,6 +13,7 @@ import '../core/filters.dart';
 import '../core/hashtags.dart';
 import '../core/image_cache.dart';
 import '../core/models.dart';
+import '../core/open_external.dart';
 import '../l10n/strings.dart';
 import '../state/app_state.dart';
 import 'compose_screen.dart';
@@ -38,21 +38,27 @@ const reactions = {
   'lol': '😂',
 };
 
+final _tag = RegExp(r'^[\p{L}\p{M}\p{N}_·-]+$', unicode: true);
+final _postId = RegExp(r'^[A-Za-z0-9-]+$');
+
 /// Opens hashtags, mentions and posts of this server inside the app;
 /// everything else in the browser.
+///
+/// What goes into an API path is checked first: an encoded `../` in a link
+/// would otherwise reach another endpoint with the account's token.
 void openLink(BuildContext context, Uri u) {
   final app = context.read<AppState>();
   final domain = app.active?.domain;
   final seg = u.pathSegments;
-  if (seg.length >= 2 && (seg[0] == 'tags' || seg[0] == 'tag') && (u.host == domain || u.host.isEmpty)) {
+  if (seg.length >= 2 && (seg[0] == 'tags' || seg[0] == 'tag') && (u.host == domain || u.host.isEmpty) && _tag.hasMatch(seg[1])) {
     Navigator.push(context, MaterialPageRoute(builder: (_) => TagScreen(tag: seg[1])));
     return;
   }
-  if (u.host == domain && seg.length == 2 && (seg[0] == 'post' || seg[0] == 'posts')) {
+  if (u.host == domain && seg.length == 2 && (seg[0] == 'post' || seg[0] == 'posts') && _postId.hasMatch(seg[1])) {
     Navigator.push(context, PostScreen.route(seg[1]));
     return;
   }
-  launchUrl(u, mode: LaunchMode.externalApplication);
+  openExternal(u);
 }
 
 /// A post, laid out like the web's PostCard on a phone
@@ -274,7 +280,7 @@ class _PostCardState extends State<PostCard> {
       saved == null ? messenger.hideCurrentSnackBar() : say(s('downloaded'));
     } catch (_) {
       say(s('downloadFallback'));
-      launchUrl(url, mode: LaunchMode.externalApplication);
+      openExternal(url);
     } finally {
       client.close();
     }
@@ -345,7 +351,7 @@ class _PostCardState extends State<PostCard> {
     if (!_forAnyone.contains(choice) && needsAccount(context)) return;
     switch (choice) {
       case 'origin':
-        launchUrl(Uri.parse(p.url!), mode: LaunchMode.externalApplication);
+        openExternal(Uri.tryParse(p.url!));
       case 'quote':
         Navigator.of(context, rootNavigator: true).push(MaterialPageRoute(builder: (_) => ComposeScreen(quote: p), fullscreenDialog: true));
       case 'group':
@@ -894,7 +900,7 @@ class _LinkPreview extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     final tertiary = BrandExtras.of(context).textTertiary;
     final yt = card.youtubeId;
-    void open() => launchUrl(Uri.parse(card.url), mode: LaunchMode.externalApplication);
+    void open() => openExternal(Uri.tryParse(card.url));
     if (yt != null) {
       return Padding(
         padding: const EdgeInsets.only(top: 12),

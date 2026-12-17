@@ -8,6 +8,7 @@ import '../core/auth.dart';
 import '../core/branding.dart';
 import '../core/feed_db.dart';
 import '../core/filters.dart';
+import '../core/image_cache.dart';
 import '../core/live.dart';
 import '../core/models.dart';
 import '../core/notify.dart';
@@ -248,12 +249,30 @@ class AppState extends ChangeNotifier {
   Future<void> _refreshTokenIfNeeded() async {
     final s = active;
     if (s == null || !s.needsRefresh) return;
-    try {
-      _replace(await OAuth.refresh(s));
-    } catch (e) {
-      debugPrint('token refresh: $e');
-    }
+    await _refresh(s);
   }
+
+  final _refreshing = <String, Future<bool?>>{};
+
+  /// True: new tokens. False: the server refused, so the session is over. Null:
+  /// no answer, which says nothing about the session.
+  ///
+  /// One at a time per account: the server replaces the refresh token on use, so
+  /// a second request with the old one would be refused.
+  Future<bool?> _refresh(Session s) => _refreshing[s.key] ??= () async {
+        try {
+          _replace(await refreshSession(s));
+          return true;
+        } catch (e) {
+          debugPrint('token refresh: $e');
+          return e is ApiException && (e.status == 400 || e.status == 401) ? false : null;
+        } finally {
+          _refreshing.remove(s.key);
+        }
+      }();
+
+  @visibleForTesting
+  Future<Session> refreshSession(Session s) => OAuth.refresh(s);
 
   void _replace(Session s) {
     sessions = [for (final x in sessions) x.key == s.key ? s : x];
@@ -263,15 +282,13 @@ class AppState extends ChangeNotifier {
   }
 
   /// Called when any request answered 401: try the refresh token once,
-  /// otherwise the session is gone.
+  /// sign out only when the server refuses that too.
   Future<bool> handleUnauthorized() async {
     final s = active;
     if (s == null || guest) return false;
     if (s.refreshToken != null) {
-      try {
-        _replace(await OAuth.refresh(s));
-        return true;
-      } catch (_) {}
+      final refreshed = await _refresh(s);
+      if (refreshed != false) return refreshed ?? false;
     }
     await signOut(s, revoke: false);
     return false;
@@ -306,6 +323,7 @@ class AppState extends ChangeNotifier {
     await Notify.unregisterPush(s);
     if (revoke) await OAuth.revoke(s);
     FeedDb.clearAccount(s.key);
+    await AppImageCache.clear();
     await _prefs.remove('caps:${s.key}');
     sessions = sessions.where((x) => x.key != s.key).toList();
     await SessionStore.save(sessions);

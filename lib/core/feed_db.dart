@@ -47,6 +47,7 @@ class FeedDb {
       final db = sqlite3.open(path);
       db.execute('''
         PRAGMA journal_mode = WAL;
+        PRAGMA secure_delete = ON;
         CREATE TABLE IF NOT EXISTS feed_posts (
           feed TEXT NOT NULL,
           pos  INTEGER NOT NULL,
@@ -139,6 +140,8 @@ class FeedDb {
       final like = '${accountKey.replaceAll('%', r'\%').replaceAll('_', r'\_')}|%';
       db.execute(r"DELETE FROM feed_posts WHERE feed LIKE ? ESCAPE '\'", [like]);
       db.execute(r"DELETE FROM feeds WHERE feed LIKE ? ESCAPE '\'", [like]);
+      // The log still holds the deleted posts until it is written back.
+      db.execute('PRAGMA wal_checkpoint(TRUNCATE)');
     } catch (e) {
       debugPrint('feed db clear: $e');
     }
