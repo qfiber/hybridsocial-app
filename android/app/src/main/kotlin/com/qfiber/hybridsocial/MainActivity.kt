@@ -4,6 +4,7 @@ import android.media.AudioFormat
 import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
+import android.media.audiofx.NoiseSuppressor
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -17,6 +18,7 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "hybridsocial/sound").setMethodCallHandler { call, result ->
+            if (call.method == "canReduceNoise") return@setMethodCallHandler result.success(NoiseSuppressor.isAvailable())
             val path = call.argument<String>("path")
             if (call.method != "levels" || path == null) return@setMethodCallHandler result.notImplemented()
             worker.execute {

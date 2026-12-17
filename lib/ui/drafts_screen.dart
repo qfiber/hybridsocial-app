@@ -7,6 +7,7 @@ import '../core/models.dart';
 import '../l10n/strings.dart';
 import '../state/app_state.dart';
 import 'compose_screen.dart';
+import 'forms.dart';
 import 'widgets.dart';
 
 // The web's Drafts and Scheduled pages (frontend/src/routes/(app)/drafts and
@@ -65,7 +66,7 @@ class _CardListState<T> extends State<_CardList<T>> {
     } catch (e) {
       if (!mounted) return;
       // A failed refresh keeps the list that is already there.
-      _items == null ? setState(() => _error = e) : toast(context, '$e');
+      _items == null ? setState(() => _error = e) : toast(context, errorText(S.of(context), e));
     }
   }
 
@@ -78,7 +79,7 @@ class _CardListState<T> extends State<_CardList<T>> {
       setState(() => _items?.remove(item));
       toast(context, S.of(context)('done'));
     } catch (e) {
-      if (mounted) toast(context, '$e');
+      if (mounted) toast(context, errorText(S.of(context), e));
     }
   }
 
@@ -93,7 +94,7 @@ class _CardListState<T> extends State<_CardList<T>> {
           ? const Center(child: CircularProgressIndicator())
           : Notice(
               icon: Symbols.cloud_off,
-              text: '${s('error')}\n$_error',
+              text: '${s('error')}\n${errorText(s, _error!)}',
               onRetry: () {
                 setState(() => _error = null);
                 reload();
@@ -164,7 +165,7 @@ class DraftsScreen extends StatelessWidget {
       ));
       if (list.mounted) list.reload();
     } catch (e) {
-      if (context.mounted) toast(context, '${s('error')}\n$e');
+      if (context.mounted) toast(context, '${s('error')}\n${errorText(s, e)}');
     }
   }
 
@@ -302,7 +303,7 @@ class _EditScheduledState extends State<_EditScheduled> {
       if (!mounted) return;
       setState(() => _saving = false);
       // A snack bar would be under this sheet.
-      showDialog<void>(context: context, builder: (c) => AlertDialog(content: Text('$e')));
+      showDialog<void>(context: context, builder: (c) => AlertDialog(content: Text(errorText(S.of(c), e))));
     }
   }
 

@@ -93,6 +93,7 @@ class AppState extends ChangeNotifier {
     lang = _prefs.getString('lang');
     settingsStyle = _prefs.getString('settings_style') ?? settingsStyle;
     remoteMedia = _prefs.getBool('remote_media') ?? true;
+    cleanVoice = _prefs.getBool('clean_voice') ?? true;
     final String? key;
     try {
       sessions = await SessionStore.load();
@@ -249,6 +250,15 @@ class AppState extends ChangeNotifier {
     remoteMedia = on;
     notifyListeners();
     await _prefs.setBool('remote_media', on);
+  }
+
+  /// This device only: record voice messages with the phone's noise reduction.
+  bool cleanVoice = true;
+
+  Future<void> setCleanVoice(bool on) async {
+    cleanVoice = on;
+    notifyListeners();
+    await _prefs.setBool('clean_voice', on);
   }
 
   /// Live updates of the active account; [HomeShell] opens and closes it.

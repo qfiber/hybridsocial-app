@@ -232,7 +232,7 @@ class _ServerSheetState extends State<ServerSheet> {
         height: 260,
         child: _error == null
             ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [const CircularProgressIndicator(), const SizedBox(height: 12), Text(s('checking'))]))
-            : SingleChildScrollView(child: Notice(icon: Icons.cloud_off, text: '${s('cantReach')}\n${widget.domain}\n$_error', onRetry: _load)),
+            : SingleChildScrollView(child: Notice(icon: Icons.cloud_off, text: '${s('cantReach')}\n${widget.domain}', onRetry: _load)),
       );
     }
     final info = c.info;

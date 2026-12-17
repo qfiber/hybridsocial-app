@@ -11,6 +11,7 @@ import '../core/open_external.dart';
 import '../l10n/strings.dart';
 import '../state/app_state.dart';
 import 'account_settings.dart';
+import 'forms.dart';
 import 'guest.dart';
 import 'media_viewer.dart';
 import 'messages_screen.dart';
@@ -89,7 +90,7 @@ class _ProfileViewState extends State<ProfileView> {
           Relationship(following: on, followedBy: old.followedBy, blocking: old.blocking, muting: old.muting);
       if (mounted) setState(() => _rel = r);
     } catch (e) {
-      if (mounted) toast(context, '$e');
+      if (mounted) toast(context, errorText(S.of(context), e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -141,7 +142,7 @@ class _ProfileViewState extends State<ProfileView> {
           toast(context, s('done'));
         }
       } catch (e) {
-        if (mounted) toast(context, '$e');
+        if (mounted) toast(context, errorText(S.of(context), e));
       }
     }
 

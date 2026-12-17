@@ -10,6 +10,7 @@ import '../state/app_state.dart';
 import 'compose_screen.dart' show formatWhen;
 import 'forms.dart';
 import 'timeline.dart';
+import 'voice.dart';
 import 'widgets.dart';
 
 // The website's settings that daily use needs, page by page
@@ -279,6 +280,7 @@ class FeedPreferences extends StatelessWidget {
         value: app.remoteMedia,
         onChanged: app.setRemoteMedia,
       ),
+      if (CleanVoiceSwitch.offered) const CleanVoiceSwitch(),
     ]);
   }
 }

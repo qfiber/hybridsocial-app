@@ -23,9 +23,9 @@ String isolated(String text) => '\u{2068}$text\u{2069}';
 /// for them, else what the server said.
 String errorText(S s, Object e) {
   // Uploads go around the API's own request, so the network's errors arrive raw.
-  if (e is TimeoutException || e is SocketException || e is http.ClientException) return s('cantReach');
+  if (e is TimeoutException || e is SocketException || e is http.ClientException) return s('checkConnection');
   if (e is! ApiException) return '$e';
-  if (e.status == 0) return s('cantReach');
+  if (e.status == 0) return s('checkConnection');
   final key = 'e.${e.code}';
   if (s.t(key) == key) return e.message;
   var details = e.body['details'];

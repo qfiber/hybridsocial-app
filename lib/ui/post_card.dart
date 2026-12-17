@@ -18,6 +18,7 @@ import '../core/open_external.dart';
 import '../l10n/strings.dart';
 import '../state/app_state.dart';
 import 'compose_screen.dart';
+import 'forms.dart';
 import 'guest.dart';
 import 'media_viewer.dart';
 import 'messages_screen.dart';
@@ -158,7 +159,7 @@ class _PostCardState extends State<PostCard> {
     } catch (e) {
       if (mounted) {
         setState(undo);
-        toast(context, '$e');
+        toast(context, errorText(S.of(context), e));
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -207,7 +208,7 @@ class _PostCardState extends State<PostCard> {
     } catch (e) {
       if (mounted) {
         setState(() => _followed = null);
-        toast(context, '$e');
+        toast(context, errorText(S.of(context), e));
       }
     }
   }
@@ -221,9 +222,9 @@ class _PostCardState extends State<PostCard> {
       final t = await api.translate(p.id, Localizations.localeOf(context).languageCode);
       if (mounted) setState(() => _translated = t);
     } on ApiException catch (e) {
-      if (mounted) toast(context, e.status == 503 ? s('translationOff') : '$e');
+      if (mounted) toast(context, e.status == 503 ? s('translationOff') : errorText(s, e));
     } catch (e) {
-      if (mounted) toast(context, '$e');
+      if (mounted) toast(context, errorText(S.of(context), e));
     } finally {
       if (mounted) setState(() => _translating = false);
     }
@@ -255,7 +256,7 @@ class _PostCardState extends State<PostCard> {
       setState(() => after?.call());
       toast(context, s('done'));
     } catch (e) {
-      if (mounted) toast(context, '$e');
+      if (mounted) toast(context, errorText(S.of(context), e));
     }
   }
 
@@ -411,7 +412,7 @@ class _PostCardState extends State<PostCard> {
             await api.deletePost(p.id);
             widget.onDeleted?.call();
           } catch (e) {
-            if (mounted) toast(context, '$e');
+            if (mounted) toast(context, errorText(S.of(context), e));
           }
         }
     }

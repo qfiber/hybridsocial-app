@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+New:
+- Noise reduction for voice messages on Android, on by default: hold the microphone button or open
+  the display settings to turn it off. It uses the phone's own, where there is one.
+- A comment written in the comments sheet without a connection is kept and sent later, as posts
+  already were.
+
+Fixed:
+- A video that can't load without a connection says so and offers to try again, instead of opening
+  the browser. The same goes for voice messages and Streams.
+- Network errors are in the app's language instead of "Failed host lookup".
+
 ## 0.1.0-beta.6 — 2026-12-17 (test build, unstable)
 
 New:

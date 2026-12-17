@@ -22,7 +22,9 @@ import 'package:hybridsocial/ui/compose_screen.dart';
 import 'package:hybridsocial/ui/group_manage.dart';
 import 'package:hybridsocial/ui/groups_screen.dart';
 import 'package:hybridsocial/ui/lists_screen.dart';
+import 'package:hybridsocial/ui/media_viewer.dart';
 import 'package:hybridsocial/ui/messages_screen.dart';
+import 'package:hybridsocial/ui/post_actions.dart';
 import 'package:hybridsocial/ui/pages_screen.dart';
 import 'package:hybridsocial/ui/settings_screen.dart';
 import 'package:hybridsocial/ui/notifications_screen.dart';
@@ -247,6 +249,52 @@ void main() {
     await close(t);
     Outbox.clearAccount(account);
     dir.deleteSync(recursive: true);
+  });
+
+  testWidgets('a comment without a connection waits under its post, then is sent', (t) async {
+    final dir = Directory.systemTemp.createTempSync('outbox');
+    Outbox.openAt(dir);
+    final account = app.active!.key;
+    final post = Post.fromJson(_postJson('p9', 'first'));
+    await open(t, Builder(builder: (c) => Scaffold(body: TextButton(onPressed: () => showCommentsSheet(c, post), child: const Text('comments')))));
+    app.offline = true;
+    await t.tap(find.text('comments'));
+    await settle(t);
+    expect(find.textContaining('Check your connection'), findsOneWidget);
+    await t.enterText(find.byType(TextField), 'nice');
+    await t.pump();
+    await t.tap(find.byTooltip('Reply'));
+    await settle(t);
+    expect(find.textContaining('Failed host lookup'), findsNothing);
+    expect(find.text('Waiting for a connection'), findsOneWidget);
+    expect(t.widget<TextField>(find.byType(TextField)).controller!.text, isEmpty);
+    final kept = Outbox.items(account).single;
+    expect((kept.kind, kept.text, kept.thread, kept.data['parent_id']), ('post', 'nice', 'post:p9', 'p9'));
+    // Sent from elsewhere: it leaves the list and the replies load again.
+    app.offline = false;
+    app.sent.clear();
+    Outbox.remove(kept.id);
+    await settle(t);
+    expect(find.text('Waiting for a connection'), findsNothing);
+    expect(app.did('GET').any((p) => p.contains('p9')), isTrue);
+    await close(t);
+    dir.deleteSync(recursive: true);
+  });
+
+  testWidgets('a video without a connection says so, and offers the browser only when there is one', (t) async {
+    final was = Player.reachable;
+    addTearDown(() => Player.reachable = was);
+    for (final there in [false, true]) {
+      Player.reachable = (_) async => there;
+      await open(t, Scaffold(body: Player(key: ValueKey(there), url: 'https://example.social/a.mp4')));
+      expect(find.text('Retry'), findsOneWidget);
+      expect(find.textContaining('No connection'), there ? findsNothing : findsOneWidget);
+      expect(find.text('Open in browser'), there ? findsOneWidget : findsNothing);
+      await t.tap(find.text('Retry'));
+      await settle(t);
+      expect(find.text('Retry'), findsOneWidget);
+      await close(t);
+    }
   });
 
   testWidgets('messages and notifications open without a connection', (t) async {
