@@ -951,7 +951,7 @@ class _Bubble extends StatelessWidget {
           width: 240,
           height: 180,
           child: Stack(fit: StackFit.expand, children: [
-            if (thumb != null) NetImage(thumb, fit: BoxFit.cover, fallback: const ColoredBox(color: Colors.black26)) else const ColoredBox(color: Colors.black54),
+            if (thumb != null) NetImage(thumb, width: 240, height: 180, fit: BoxFit.cover, fallback: const ColoredBox(color: Colors.black26)) else const ColoredBox(color: Colors.black54),
             if (!x.isImage) const Center(child: Icon(Symbols.play_circle, fill: 1, size: 48, color: Colors.white)),
           ]),
         ),

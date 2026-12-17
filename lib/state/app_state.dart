@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -70,7 +71,12 @@ class AppState extends ChangeNotifier {
     if (active != null) refreshFilters();
   }
 
-  Branding get branding => Branding(server?.theme ?? ServerTheme(const {}));
+  Branding get branding {
+    final theme = server?.theme ?? ServerTheme(const {});
+    return mapEquals(_branding.theme.raw, theme.raw) ? _branding : _branding = Branding(theme);
+  }
+
+  Branding _branding = Branding(ServerTheme(const {}));
 
   ThemeMode get themeMode => switch (themePref) {
         'light' => ThemeMode.light,
@@ -112,7 +118,6 @@ class AppState extends ChangeNotifier {
     }
     loading = false;
     notifyListeners();
-    if (sessions.isNotEmpty) Notify.startBackground();
     Outbox.changes.addListener(_planSending);
     live.opened.listen((_) => sendWaiting());
     sendWaiting();
@@ -132,6 +137,7 @@ class AppState extends ChangeNotifier {
   void _planSending() {
     _sendTimer?.cancel();
     final due = sessions.isEmpty ? null : Outbox.dueIn(sessions);
+    Notify.planBackground(sessions, waiting: due != null);
     if (due != null) _sendTimer = Timer(Duration(milliseconds: due.clamp(1000, 3600000)), () => sendWaiting(now: false));
   }
 
@@ -228,7 +234,7 @@ class AppState extends ChangeNotifier {
     if (s == null) return;
     try {
       final f = await api.filters();
-      if (active?.key != s.key) return;
+      if (active?.key != s.key || listEquals([for (final x in f) x.all], [for (final x in filters) x.all])) return;
       filters = f;
       notifyListeners();
     } catch (e) {
@@ -260,10 +266,11 @@ class AppState extends ChangeNotifier {
     final s = active;
     if (s == null) return;
     try {
-      final r = await Api(s.domain).get('/api/v1/instance');
-      await _prefs.setString('server:${s.domain}', jsonEncode(r));
+      final raw = jsonEncode(await Api(s.domain).get('/api/v1/instance'));
+      if (raw == _prefs.getString('server:${s.domain}')) return;
+      await _prefs.setString('server:${s.domain}', raw);
       if (active?.domain == s.domain) {
-        server = await Api(s.domain).instance();
+        server = _cachedServer(s.domain);
         notifyListeners();
       }
     } catch (e) {
@@ -326,7 +333,7 @@ class AppState extends ChangeNotifier {
     await switchTo(s);
     await Notify.requestPermission();
     await enablePush(s);
-    Notify.startBackground();
+    _planSending();
   }
 
   Future<void> switchTo(Session s) async {
@@ -363,9 +370,10 @@ class AppState extends ChangeNotifier {
       if (active != null) {
         _refreshServer();
         refreshCaps();
+        refreshFilters();
       }
     }
-    if (sessions.isEmpty) await Notify.stopBackground();
+    _planSending();
     notifyListeners();
   }
 

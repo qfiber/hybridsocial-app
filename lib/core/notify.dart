@@ -174,8 +174,23 @@ class Notify {
     await prefs.setString(_seenKey(s), newestId);
   }
 
-  static Future<void> startBackground() async {
+  static bool? _planned;
+
+  /// The periodic check runs only while some account has no working push, or
+  /// something is [waiting] to be sent.
+  static Future<void> planBackground(List<Session> sessions, {required bool waiting}) async {
     if (isAndroid) {
+      final prefs = await SharedPreferences.getInstance();
+      final needed = waiting || sessions.any((s) => !(prefs.getBool(pushOkKey(s)) ?? false));
+      if (needed != _planned) await (needed ? _startBackground() : _stopBackground());
+    } else {
+      await (sessions.isEmpty ? _stopBackground() : _startBackground());
+    }
+  }
+
+  static Future<void> _startBackground() async {
+    if (isAndroid) {
+      _planned = true;
       try {
         await Workmanager().initialize(callbackDispatcher);
         await Workmanager().registerPeriodicTask(
@@ -189,14 +204,15 @@ class Notify {
         debugPrint('workmanager: $e');
       }
     } else if (isDesktop) {
-      _desktopTimer?.cancel();
-      _desktopTimer = Timer.periodic(const Duration(minutes: 2), (_) => checkAll(skipPushed: false));
+      _desktopTimer ??= Timer.periodic(const Duration(minutes: 2), (_) => checkAll(skipPushed: false));
     }
   }
 
-  static Future<void> stopBackground() async {
+  static Future<void> _stopBackground() async {
     _desktopTimer?.cancel();
+    _desktopTimer = null;
     if (isAndroid) {
+      _planned = false;
       try {
         await Workmanager().cancelByUniqueName(pollTask);
       } catch (_) {}
@@ -227,6 +243,9 @@ class Notify {
   static Future<void> _setPushOk(String instance, bool ok) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('push_ok:$instance', ok);
+    // Push stopped working: the check takes over, even if the app isn't opened.
+    // The other way round is left to the app, which knows what waits.
+    if (!ok) await _startBackground();
   }
 
   static Future<Session?> _sessionFor(String instance) async {

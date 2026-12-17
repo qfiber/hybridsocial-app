@@ -475,11 +475,14 @@ class StreamClip extends StatefulWidget {
 }
 
 class _StreamClipState extends State<StreamClip> {
+  static final _noVideo = ValueNotifier(const VideoPlayerValue.uninitialized());
   VideoPlayerController? _c;
   bool _wanted = false; // should be playing as soon as it can
   bool _caption = false;
   bool _playing = false, _ended = false;
   bool _impression = false, _endReported = false;
+  late String _text = ComposeScreen.plainText(widget.post.contentHtml);
+  Object? _shown; // what the clip's look depends on, besides the position
   bool? _glyph; // true: play, false: pause
   Timer? _glyphTimer;
 
@@ -492,6 +495,7 @@ class _StreamClipState extends State<StreamClip> {
   @override
   void didUpdateWidget(StreamClip old) {
     super.didUpdateWidget(old);
+    if (old.post.contentHtml != widget.post.contentHtml) _text = ComposeScreen.plainText(widget.post.contentHtml);
     if (old.muted != widget.muted) _c?.setVolume(widget.muted ? 0 : 1);
     if (old.active == widget.active && old.autoplay == widget.autoplay) return;
     if (_wide) return; // it is being watched over the page
@@ -583,7 +587,8 @@ class _StreamClipState extends State<StreamClip> {
       }
       _ended = v.isCompleted;
     }
-    setState(() {});
+    final look = (_wanted, v.isInitialized, v.isBuffering, v.size, v.duration);
+    if (look != _shown) setState(() => _shown = look);
   }
 
   void _toggle() {
@@ -615,7 +620,7 @@ class _StreamClipState extends State<StreamClip> {
     final ready = v != null && v.isInitialized;
     // Only a clip known to be vertical is cropped to fill the frame.
     final fit = (video.aspect ?? 1) < 1 ? BoxFit.cover : BoxFit.contain;
-    final text = ComposeScreen.plainText(p.contentHtml);
+    final text = _text;
     const shadow = [Shadow(color: Color(0x99000000), offset: Offset(0, 1), blurRadius: 2)];
     final poster = video.previewUrl;
 
@@ -748,10 +753,9 @@ class _StreamClipState extends State<StreamClip> {
           PositionedDirectional(
             top: 12 - _SeekRing.margin,
             start: 12 - _SeekRing.margin,
-            child: _SeekRing(
-              position: ready ? v.position : Duration.zero,
-              duration: ready ? v.duration : Duration.zero,
-              onSeek: _seek,
+            child: ValueListenableBuilder(
+              valueListenable: _c ?? _noVideo,
+              builder: (_, v, child) => _SeekRing(position: v.position, duration: v.duration, onSeek: _seek, child: child!),
               child: Semantics(
                 button: true,
                 label: s(widget.muted ? 'unmute' : 'mute'),

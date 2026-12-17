@@ -55,6 +55,9 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   var _explore = GlobalKey<ExploreViewState>();
   var _streams = GlobalKey<StreamsViewState>();
   var _navs = List.generate(3, (_) => GlobalKey<NavigatorState>());
+
+  /// The tabs that were opened: the others aren't built, so they load nothing.
+  final _opened = <int>{};
   String? _account;
 
   void _keysFor(String account) {
@@ -63,6 +66,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       _explore = GlobalKey();
       _streams = GlobalKey();
       _navs = List.generate(3, (_) => GlobalKey());
+      _opened.clear();
     }
     _account = account;
   }
@@ -83,18 +87,34 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     _live.add(_app.live.events.listen((e) {
       if (e.name == 'notification' || e.name == 'chat.new_message' || e.name == 'chat.read') {
         // Several may come at once: count them together.
-        _soon?.cancel();
-        _soon = Timer(const Duration(milliseconds: 800), _refreshUnread);
+        _countSoon(const Duration(milliseconds: 800));
       }
     }));
-    _live.add(_app.live.opened.listen((_) => _refreshUnread()));
+    _live.add(_app.live.opened.listen((_) => _countSoon(Duration.zero)));
     _followAccount();
     WidgetsBinding.instance.addPostFrameCallback((_) => _offerUnfinished());
-    // The stream tells of new ones; polling remains for when it can't.
+    _startPolling();
+  }
+
+  /// The stream tells of new ones; polling remains for when it can't.
+  void _startPolling() {
+    _poll?.cancel();
     _poll = Timer.periodic(const Duration(minutes: 1), (_) {
       if (!_app.live.connected || ++_ticks % 10 == 0) _refreshUnread();
     });
   }
+
+  /// Counts once for everything that asks within [wait].
+  void _countSoon(Duration wait) {
+    _soon?.cancel();
+    _soon = Timer(wait, _refreshUnread);
+  }
+
+  /// The stream counts when it opens; this is for when it doesn't.
+  static const _streamOpens = Duration(seconds: 2);
+
+  /// When the preferences and filters were last read.
+  DateTime _checked = DateTime.now();
 
   /// The app was closed while a post was being written.
   void _offerUnfinished() {
@@ -116,21 +136,26 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     _liveAccount = key;
     if (key == null) return _app.live.stop();
     _app.live.start();
-    _refreshUnread();
+    _countSoon(_streamOpens);
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      _refreshUnread();
+      _startPolling();
+      _countSoon(_streamOpens);
       if (_app.signedIn && !_app.live.connected) _app.live.start();
       _app.sendWaiting();
       // Preferences may have been changed on the web meanwhile.
+      if (DateTime.now().difference(_checked) < const Duration(minutes: 5)) return;
+      _checked = DateTime.now();
       _app.refreshCaps();
       _app.refreshFilters();
     } else if (state == AppLifecycleState.paused) {
       // In the background, push and the periodic check take over.
       _app.live.stop();
+      _poll?.cancel();
+      _soon?.cancel();
     }
   }
 
@@ -362,6 +387,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final session = context.watch<AppState>().active!;
     _keysFor(session.key);
+    _opened.add(_tab);
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
@@ -392,6 +418,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
               key: ValueKey(session.key),
               child: IndexedStack(index: _tab, children: [
                 for (var i = 0; i < _navs.length; i++)
+                  if (!_opened.contains(i)) const SizedBox.shrink() else
                   // Off in the tabs behind the open one: that is how a clip in
                   // Streams knows it can't be seen and pauses.
                   TickerMode(

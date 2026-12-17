@@ -46,7 +46,13 @@ class Api {
   final String? token;
   final http.Client _http;
 
-  Api(this.domain, {this.token, http.Client? client}) : _http = client ?? http.Client();
+  /// One for all, so that connections are used again.
+  static final _shared = http.Client();
+
+  /// An event stream's own client: closing it is what ends the stream.
+  http.Client? _streaming;
+
+  Api(this.domain, {this.token, http.Client? client}) : _http = client ?? _shared;
 
   Uri uri(String path, [Map<String, String>? query]) =>
       Uri.https(domain, path, (query == null || query.isEmpty) ? null : query);
@@ -123,7 +129,8 @@ class Api {
   /// Opens one of the server's event streams (`/api/v1/streaming/…`). The
   /// caller closes it with [close], which ends this client.
   Future<Stream<List<int>>> openStream(String path) async {
-    final r = await _http
+    final client = _streaming = identical(_http, _shared) ? http.Client() : _http;
+    final r = await client
         .send(http.Request('GET', uri(path))..headers.addAll({..._headers, 'Accept': 'text/event-stream', 'Cache-Control': 'no-cache'}))
         .timeout(const Duration(seconds: 30));
     if (r.statusCode != 200) {
@@ -133,7 +140,7 @@ class Api {
     return r.stream;
   }
 
-  void close() => _http.close();
+  void close() => _streaming?.close();
 
   /// GET a list. The server answers either a bare array (Link header holds the
   /// cursor) or `{data, next_cursor}`; both come back as a [Page].

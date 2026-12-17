@@ -71,6 +71,9 @@ class NetImage extends StatelessWidget {
       imageUrl: url,
       height: height,
       width: width,
+      // No wider than it can be shown. One that fills its place is cut at the
+      // sides, so it needs more.
+      memCacheWidth: ((width == null ? MediaQuery.sizeOf(context).width : fit == BoxFit.cover ? width! * 2 : width!) * MediaQuery.devicePixelRatioOf(context)).round(),
       fit: fit,
       alignment: alignment.resolve(Directionality.of(context)),
       errorWidget: (_, _, _) => SvgPicture.network(url, height: height, width: width, fit: fit, alignment: alignment, errorBuilder: (_, _, _) => fb),

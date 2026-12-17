@@ -31,7 +31,7 @@ class _Attachment {
     final m = uploaded;
     return path.isEmpty && m != null && m.url.isNotEmpty
         ? NetImage(m.previewUrl ?? m.url, height: height, fit: BoxFit.cover, fallback: none(null, null, null))
-        : Image.file(File(path), height: height, fit: BoxFit.cover, errorBuilder: none);
+        : Image.file(File(path), height: height, cacheWidth: 800, fit: BoxFit.cover, errorBuilder: none);
   }
 
   _Attachment(this.path) : alt = '';

@@ -2,8 +2,10 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_test/flutter_test.dart' as ft show group;
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:hybridsocial/core/feed_db.dart';
 import 'package:hybridsocial/core/api.dart';
 import 'package:hybridsocial/core/auth.dart';
 import 'package:hybridsocial/core/filters.dart';
@@ -13,6 +15,8 @@ import 'package:hybridsocial/core/outbox.dart';
 import 'package:hybridsocial/core/social.dart';
 import 'package:hybridsocial/l10n/strings.dart';
 import 'package:hybridsocial/state/app_state.dart';
+import 'package:hybridsocial/ui/explore_screen.dart';
+import 'package:hybridsocial/ui/home_shell.dart';
 import 'package:hybridsocial/ui/account_settings.dart';
 import 'package:hybridsocial/ui/compose_screen.dart';
 import 'package:hybridsocial/ui/group_manage.dart';
@@ -98,6 +102,9 @@ class _App extends AppState {
       }));
   Iterable<String> did(String method) => sent.where((r) => r.method == method).map((r) => r.url.path.replaceFirst('/api/v1/', ''));
 }
+
+/// `group` is a sample group in these tests.
+void feedTests(void Function() body) => ft.group('the feed', body);
 
 void main() {
   late _App app;
@@ -347,7 +354,7 @@ void main() {
     await settle(t);
     expect(find.textContaining('first live', findRichText: true), findsWidgets);
     expect(find.textContaining('New posts'), findsNothing);
-    await t.drag(find.byType(ListView), const Offset(0, -600));
+    await t.drag(find.byType(CustomScrollView), const Offset(0, -600));
     await settle(t);
     key.currentState!.addLive(Post.fromJson(_postJson('new2', 'second live')));
     key.currentState!.addLive(Post.fromJson(_postJson('new3', 'third live')));
@@ -360,4 +367,148 @@ void main() {
     expect(find.textContaining('second live', findRichText: true), findsWidgets);
     await close(t);
   });
+
+  testWidgets('the app asks once at launch, only for what shows, and not in the background', (t) async {
+    await open(t, const HomeShell());
+    final asked = [for (final r in app.sent) r.url.path.replaceFirst('/api/v1/', '')];
+    expect(asked.where((p) => p == 'conversations'), hasLength(1));
+    expect(asked.where((p) => p.startsWith('timelines/')), hasLength(1), reason: '$asked');
+    expect(find.byType(ExploreView, skipOffstage: false), findsNothing);
+
+    for (final s in [AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused]) {
+      t.binding.handleAppLifecycleStateChanged(s);
+    }
+    await t.pump(const Duration(seconds: 1));
+    app.sent.clear();
+    await t.pump(const Duration(minutes: 11));
+    expect(app.sent, isEmpty);
+    for (final s in [AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]) {
+      t.binding.handleAppLifecycleStateChanged(s);
+    }
+    await settle(t);
+    final again = [for (final r in app.sent) r.url.path.replaceFirst('/api/v1/', '')];
+    expect(again, contains('conversations'));
+    await close(t);
+  });
+
+  feedTests(() {
+    late Directory dir;
+    final built = <String>{};
+    final made = <String>[];
+    setUp(() {
+      dir = Directory.systemTemp.createTempSync('feed');
+      FeedDb.openAt('${dir.path}/f.sqlite');
+      built.clear();
+      made.clear();
+    });
+    tearDown(() => dir.deleteSync(recursive: true));
+
+    Post row(String id) => Post.fromJson(_postJson(id, 'number $id'));
+    double height(String id) => 80.0 + id.hashCode % 5 * 40;
+    Widget feed(GlobalKey<PagedListState<Post>> key, {Widget? header}) => Scaffold(
+          body: PagedList<Post>(
+            key: key,
+            idOf: PostList.idOf,
+            header: header,
+            load: (m) async {
+              final from = m == null ? 200 : int.parse(m) - 1;
+              return ResultPage([for (var i = from; i > from - 40; i--) row('$i')], '${from - 39}');
+            },
+            store: FeedStore(key: 'a|home', encode: (p) => (p.id, p.toCache()!), decode: Post.fromJson, idOf: PostList.idOf),
+            itemBuilder: (_, p, _) {
+              built.add(p.id);
+              return _Row(p.id, height(p.id), made.add);
+            },
+          ),
+        );
+    String onTop(WidgetTester t) {
+      for (final e in find.byType(_Row).evaluate()) {
+        final r = t.getRect(find.byWidget(e.widget));
+        if (r.top <= 0 && r.bottom > 0) return '${(e.widget as _Row).id} ${r.top.round()}';
+      }
+      return 'header';
+    }
+
+    testWidgets('opens where it was left without building what is above', (t) async {
+      for (final header in [null, const SizedBox(height: 130)]) {
+        await open(t, feed(GlobalKey(), header: header));
+        for (var i = 0; i < 6; i++) {
+          await t.drag(find.byType(CustomScrollView), const Offset(0, -1500));
+          await settle(t);
+        }
+        await t.pump(const Duration(seconds: 1));
+        final at = onTop(t);
+        expect(at, isNot('header'));
+        await close(t);
+
+        built.clear();
+        final key = GlobalKey<PagedListState<Post>>();
+        await open(t, feed(key, header: header));
+        expect(onTop(t), at);
+        expect(built, isNot(contains('200')));
+        expect(built.length, lessThan(45));
+
+        // Up to the very top, by hand, and the header is there.
+        for (var i = 0; i < 12; i++) {
+          await t.drag(find.byType(CustomScrollView), const Offset(0, 1500));
+          await settle(t);
+        }
+        expect(built, contains('200'));
+        expect(t.getRect(find.byWidgetPredicate((w) => w is _Row && w.id == '200')).top, header == null ? 0 : 130);
+        key.currentState!.addLive(row('201'));
+        await settle(t);
+        expect(t.getRect(find.byWidgetPredicate((w) => w is _Row && w.id == '201')).top, header == null ? 0 : 130);
+        await close(t);
+        FeedDb.clearAccount('a');
+      }
+    });
+
+    testWidgets('keeps its place when rows go, and its cards when others come', (t) async {
+      final key = GlobalKey<PagedListState<Post>>();
+      await open(t, feed(key));
+      made.clear();
+      key.currentState!.addLive(row('201'));
+      key.currentState!.addLive(row('202'));
+      await settle(t);
+      expect(made, unorderedEquals(['201', '202']), reason: 'the cards that were there are kept');
+      expect(t.getRect(find.byWidgetPredicate((w) => w is _Row && w.id == '202')).top, 0);
+
+      await t.drag(find.byType(CustomScrollView), const Offset(0, -3000));
+      await settle(t);
+      await t.pump(const Duration(seconds: 1));
+      await close(t);
+      final again = GlobalKey<PagedListState<Post>>();
+      await open(t, feed(again));
+      final top = onTop(t).split(' ').first;
+      again.currentState!.removeLive(top);
+      await settle(t);
+      // The next one, or the one after when that is shorter than what was scrolled past.
+      expect(int.parse(onTop(t).split(' ').first), inInclusiveRange(int.parse(top) - 2, int.parse(top) - 1));
+      again.currentState!.scrollToTop();
+      await settle(t);
+      expect(t.getRect(find.byWidgetPredicate((w) => w is _Row && w.id == '202')).top, 0);
+      await close(t);
+    });
+  });
+}
+
+/// A row of a known height, which says when its state is made.
+class _Row extends StatefulWidget {
+  final String id;
+  final double height;
+  final void Function(String id) onMade;
+  const _Row(this.id, this.height, this.onMade);
+  @override
+  State<_Row> createState() => _RowState();
+}
+
+class _RowState extends State<_Row> {
+  @override
+  void initState() {
+    super.initState();
+    widget.onMade(widget.id);
+  }
+
+  @override
+  Widget build(BuildContext context) => SizedBox(height: widget.height, child: Text(widget.id));
 }

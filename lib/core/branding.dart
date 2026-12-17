@@ -137,8 +137,10 @@ class Branding {
     return first.isEmpty || generic.contains(first) ? null : first;
   }
 
-  ThemeData light() => _build(Brightness.light);
-  ThemeData dark() => _build(Brightness.dark);
+  // Built once: a new theme never equals the last, and the app would animate to it.
+  late final _light = _build(Brightness.light), _dark = _build(Brightness.dark);
+  ThemeData light() => _light;
+  ThemeData dark() => _dark;
 
   /// A token for this brightness: in dark only `dark_<key>` (or, for brand
   /// keys, the lifted light value); in light the plain key.
