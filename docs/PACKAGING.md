@@ -7,7 +7,7 @@ Raise the build number (`+N`) on every store upload.
 
 | Target | Command | Output |
 |---|---|---|
-| Android APK | `flutter build apk --release --split-per-abi` | `build/app/outputs/flutter-apk/*.apk` |
+| Android APK | from CI, see below (or `flutter build apk --release --split-per-abi`) | `build/dist/*.apk` |
 | Android App Bundle (Play Store) | `flutter build appbundle --release` | `build/app/outputs/bundle/release/app-release.aab` |
 | Linux | from CI, see below | `.deb` and AppImage |
 | Windows | from CI, see below | installer and portable zip |
@@ -31,6 +31,17 @@ Certificate SHA-256, to check an APK with `apksigner verify --print-certs`:
 
 ```
 46:2E:3F:FA:8C:8C:69:CF:F4:2D:41:DC:16:02:36:81:5C:2E:ED:D3:0D:44:88:50:69:2C:C9:C5:B6:A0:36:8B
+```
+
+## Android
+
+The **Android** workflow (`.github/workflows/android.yml`) builds the APKs on GitHub. The official
+key isn't there and must not be: the APKs are signed afterwards, on the computer that has it.
+
+```bash
+git push origin main:android/<version>     # or: gh workflow run android.yml
+gh run download <run id> -n android-unsigned -D /tmp/apks
+packaging/android/sign.sh /tmp/apks        # signs, checks the certificate, writes build/dist/
 ```
 
 ## Linux and Windows

@@ -1,0 +1,5 @@
+* Works without a connection: what you write and react to is kept, and sent when it returns
+* Read recent conversations and notifications offline, from encrypted copies
+* Waveforms for voice messages and audio, and hearing a recording before sending it
+* The feed reopens where you were reading; fewer requests, less memory
+* Losing the connection no longer signs you out
