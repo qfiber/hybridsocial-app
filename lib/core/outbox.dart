@@ -39,10 +39,13 @@ class OutboxFile {
 /// [ask]: only the person can tell whether to send it, see [OutboxItem.why].
 enum OutboxState { waiting, sending, failed, ask }
 
-/// One post or message that waits to be sent.
+/// One post, message or action that waits to be sent.
 class OutboxItem {
   final int id;
-  final String account, kind, thread, key;
+  final String account, thread, key;
+
+  /// `post`, `message` or `action`.
+  final String kind;
 
   /// What a post is made of (see [Api.postBody]), or a message's `conversation`,
   /// `content` and `reply_to_id`. Names that start with `_` stay on the device:
@@ -133,6 +136,12 @@ class Outbox {
         error         TEXT,
         created_at    INTEGER NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS chat_drafts (
+        account TEXT NOT NULL,
+        thread  TEXT NOT NULL,
+        text    TEXT NOT NULL,
+        PRIMARY KEY (account, thread)
+      );
       CREATE TABLE IF NOT EXISTS lease (id INTEGER PRIMARY KEY, until INTEGER NOT NULL);
       INSERT OR IGNORE INTO lease VALUES (1, 0);
     ''');
@@ -148,9 +157,9 @@ class Outbox {
 
   // ---- The store ------------------------------------------------------------
 
-  /// The account's items, oldest first.
+  /// The account's posts and messages, oldest first.
   static List<OutboxItem> items(String account, {String? thread}) => [
-        for (final r in _db?.select('SELECT * FROM outbox WHERE account = ? AND (?2 IS NULL OR thread = ?2) ORDER BY id', [account, thread]) ?? const <Row>[])
+        for (final r in _db?.select("SELECT * FROM outbox WHERE account = ? AND kind <> 'action' AND (?2 IS NULL OR thread = ?2) ORDER BY id", [account, thread]) ?? const <Row>[])
           OutboxItem._(r),
       ];
 
@@ -169,16 +178,8 @@ class Outbox {
   }) async {
     final db = _db;
     if (db == null) throw StateError('outbox');
-    final copies = <OutboxFile>[];
+    final copies = await _copy(files);
     try {
-      for (final f in files) {
-        final from = f.path;
-        final name = from?.split(RegExp(r'[/\\]')).last ?? '';
-        final dot = name.lastIndexOf('.');
-        final to = from == null ? null : '${_dir.path}/${newKey()}${dot < 0 ? '' : name.substring(dot)}';
-        copies.add(OutboxFile(path: to, alt: f.alt, mediaId: f.mediaId, type: f.type));
-        if (from != null) await File(from).copy(to!);
-      }
       db.execute(
         'INSERT INTO outbox (account, kind, thread, data, files, key, maybe_sent_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
         [account, kind, thread, jsonEncode(data), jsonEncode(copies), key ?? newKey(), tried ? _now : null, _now],
@@ -190,6 +191,102 @@ class Outbox {
     final item = _get(db.lastInsertRowId)!;
     changes.value++;
     return item;
+  }
+
+  /// Copies of [files] in the app's own folder; those in [have] are there already.
+  static Future<List<OutboxFile>> _copy(List<OutboxFile> files, {Set<String?> have = const {}}) async {
+    final made = <OutboxFile>[], all = <OutboxFile>[];
+    try {
+      for (final f in files) {
+        final from = f.path;
+        if (from == null || have.contains(from)) {
+          all.add(f);
+          continue;
+        }
+        final name = from.split(RegExp(r'[/\\]')).last;
+        final dot = name.lastIndexOf('.');
+        final copy = OutboxFile(path: '${_dir.path}/${newKey()}${dot < 0 ? '' : name.substring(dot)}', alt: f.alt, mediaId: f.mediaId, type: f.type);
+        made.add(copy);
+        all.add(copy);
+        await File(from).copy(copy.path!);
+      }
+      return all;
+    } catch (_) {
+      _deleteFiles(made);
+      rethrow;
+    }
+  }
+
+  /// Keeps a post as it is being written, as item [id] when there is one
+  /// already. It isn't sent until the person says so.
+  static Future<OutboxItem> keepUnfinished({
+    int? id,
+    required String account,
+    required String thread,
+    required Map<String, dynamic> data,
+    required List<OutboxFile> files,
+    required String key,
+  }) async {
+    final old = id == null ? null : _get(id);
+    if (old == null) {
+      final item = await add(account: account, kind: 'post', thread: thread, data: data, files: files, key: key);
+      hold(item.id);
+      return item;
+    }
+    final copies = await _copy(files, have: {for (final f in old.files) f.path});
+    _db!.execute('UPDATE outbox SET data = ?, files = ?, key = ?, maybe_sent_at = NULL WHERE id = ?', [jsonEncode(data), jsonEncode(copies), key, old.id]);
+    final used = {for (final f in copies) f.path};
+    _deleteFiles([for (final f in old.files) if (!used.contains(f.path)) f]);
+    changes.value++;
+    return _get(old.id)!;
+  }
+
+  /// Notes that the composer is sending an unfinished post itself.
+  static void markTried(int id) => _db!.execute('UPDATE outbox SET maybe_sent_at = ? WHERE id = ?', [_now, id]);
+
+  /// What was typed in a conversation and not sent.
+  static String chatDraft(String account, String thread) =>
+      _db?.select('SELECT text FROM chat_drafts WHERE account = ? AND thread = ?', [account, thread]).firstOrNull?['text'] as String? ?? '';
+
+  static void setChatDraft(String account, String thread, String text) => text.trim().isEmpty
+      ? _db?.execute('DELETE FROM chat_drafts WHERE account = ? AND thread = ?', [account, thread])
+      : _db?.execute('INSERT OR REPLACE INTO chat_drafts VALUES (?, ?, ?)', [account, thread, text]);
+
+  // ---- Reactions, boosts, bookmarks and follows ---------------------------------
+
+  /// Does [call], which sets [action] of the post or account [id] to [value].
+  /// Without a connection only the last choice is kept, to be sent later; null
+  /// then. [was] is how it stood before: going back to it leaves nothing to send.
+  static Future<T?> toggle<T>(Session s, String action, String id, {required Object? value, required Object? was, required Future<T> Function() call}) async {
+    final thread = 'act:$action:$id';
+    const mine = "FROM outbox WHERE account = ? AND thread = ? AND state = 'waiting'";
+    try {
+      final r = await call();
+      _db?.execute('DELETE $mine', [s.key, thread]);
+      return r;
+    } catch (e) {
+      final db = _db;
+      if (db == null || !noAnswer(e)) rethrow;
+      final old = db.select('SELECT * $mine', [s.key, thread]).map(OutboxItem._).firstOrNull;
+      db.execute('DELETE $mine', [s.key, thread]);
+      // Only sure when no attempt can have reached the server.
+      final sure = neverLeft(e) && (old == null || old.data.containsKey('was'));
+      final before = old == null ? was : old.data['was'];
+      if (!sure || value != before) {
+        await add(account: s.key, kind: 'action', thread: thread, data: {'action': action, 'id': id, 'value': value, if (sure) 'was': before});
+      }
+      return null;
+    }
+  }
+
+  static Future<void> _act(Api api, Map<String, dynamic> d) {
+    final id = d['id'] as String, value = d['value'];
+    return switch (d['action']) {
+      'react' => value is String ? api.react(id, value) : api.unreact(id),
+      'boost' => api.boost(id, value == true),
+      'bookmark' => api.bookmark(id, value == true),
+      _ => api.follow(id, value == true),
+    };
   }
 
   static void _deleteFiles(List<OutboxFile> files) {
@@ -237,6 +334,7 @@ class Outbox {
     if (db == null) return;
     final gone = items(account);
     db.execute('DELETE FROM outbox WHERE account = ?', [account]);
+    db.execute('DELETE FROM chat_drafts WHERE account = ?', [account]);
     for (final i in gone) {
       _deleteFiles(i.files);
     }
@@ -282,7 +380,7 @@ class Outbox {
       db.execute("UPDATE outbox SET state = 'waiting' WHERE state = 'sending'");
       for (final s in sessions) {
         final held = <String>{};
-        for (final id in [for (final i in items(s.key)) i.id]) {
+        for (final id in [for (final r in db.select('SELECT id FROM outbox WHERE account = ? ORDER BY id', [s.key])) r['id'] as int]) {
           final item = _get(id);
           if (item == null || item.state != OutboxState.waiting) continue;
           final due = now || (db.select('SELECT next_at FROM outbox WHERE id = ?', [id]).first['next_at'] as int) <= _now;
@@ -310,6 +408,12 @@ class Outbox {
               // The others would meet the same: wait together.
               _postpone(s.key, _wait(item.attempts + 1));
               break;
+            }
+            if (item.kind == 'action') {
+              db.execute('DELETE FROM outbox WHERE id = ?', [id]);
+              // Gone, or already so: nothing to tell.
+              if (!(e is ApiException && (e.status == 404 || e.status == 409))) failed.add(item);
+              continue;
             }
             _set(id, 'failed', e is ApiException ? {'status': e.status, 'message': e.message, 'body': e.body} : {'status': -1, 'message': '$e'});
             final it = _get(id);
@@ -341,6 +445,11 @@ class Outbox {
     _set(item.id, 'sending');
     final api = apiFor(s);
     try {
+      if (item.kind == 'action') {
+        await _act(api, item.data);
+        db.execute('DELETE FROM outbox WHERE id = ?', [item.id]);
+        return;
+      }
       final since = item.maybeSentAt;
       if (since != null && !await _safeToRepeat(api, since)) return _set(item.id, 'ask', {'why': 'maybe_sent'});
 

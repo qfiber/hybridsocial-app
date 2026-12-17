@@ -153,10 +153,61 @@ void main() {
     expect((jsonDecode(posts.single.body) as Map).containsKey('scheduled_at'), isFalse);
   });
 
+  Future<void> boost(bool on, Object error) => Outbox.toggle(me, 'boost', 'p1', value: on, was: !on, call: () async => throw error);
+  const offline = SocketException('Failed host lookup');
+
+  test('of reactions and follows only the last choice is sent, and none when it is back as it was', () async {
+    await boost(true, offline);
+    await boost(false, offline);
+    expect(Outbox.dueIn([me]), isNull);
+
+    for (final (value, was) in [('love', null), ('haha', 'love')]) {
+      await Outbox.toggle(me, 'react', 'p1', value: value, was: was, call: () async => throw offline);
+    }
+    expect(Outbox.items(me.key), isEmpty); // not in the list of posts and messages
+    answer = (_) async => http.Response('{"error":"status.not_found"}', 404);
+    expect((await Outbox.flush([me])).failed, isEmpty); // the post is gone: no word of it
+    expect(jsonDecode(posts.single.body), {'type': 'haha'});
+    expect(Outbox.dueIn([me]), isNull);
+  });
+
+  test('an action that may have arrived is not cancelled by its opposite', () async {
+    await boost(true, http.ClientException('Connection closed'));
+    await boost(false, offline);
+    await Outbox.flush([me]);
+    expect((posts.single.method, posts.single.url.path), ('DELETE', '/api/v1/statuses/p1/boost'));
+  });
+
+  test('a refused action is not kept on the device', () async {
+    await expectLater(Outbox.toggle(me, 'boost', 'p1', value: true, was: false, call: () async => throw ApiException(403, 'no')), throwsA(isA<ApiException>()));
+    expect(Outbox.dueIn([me]), isNull);
+  });
+
+  test('an unfinished post is updated in place, keeps its files, and is not sent', () async {
+    final a = File('${dir.path}/a.jpg')..writeAsStringSync('a');
+    final b = File('${dir.path}/b.jpg')..writeAsStringSync('b');
+    Future<OutboxItem> save(int? id, String text, List<String> paths) => Outbox.keepUnfinished(
+        id: id, account: me.key, thread: 'posts', data: Api.postBody(content: text), files: [for (final p in paths) OutboxFile(path: p)], key: 'k');
+    final one = await save(null, 'one', [a.path]);
+    final kept = one.files.single.path!;
+    final two = await save(one.id, 'two', [kept, b.path]);
+    expect((two.id, two.text, two.files.first.path), (one.id, 'two', kept));
+    expect(File(kept).readAsStringSync(), 'a');
+    await save(one.id, 'three', [two.files.last.path!]);
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(File(kept).existsSync(), isFalse);
+    await Outbox.flush([me], now: true);
+    expect(posts, isEmpty);
+    expect(Outbox.items(me.key).single.why, 'editing');
+  });
+
   test('signing out deletes only that account', () async {
     await message('mine');
     await message('theirs', as: other);
+    Outbox.setChatDraft(me.key, 'chat:c', 'typed');
+    expect(Outbox.chatDraft(me.key, 'chat:c'), 'typed');
     Outbox.clearAccount(me.key);
+    expect(Outbox.chatDraft(me.key, 'chat:c'), '');
     expect(Outbox.items(me.key), isEmpty);
     expect(Outbox.items(other.key), hasLength(1));
   });

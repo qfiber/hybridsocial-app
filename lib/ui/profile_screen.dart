@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../core/api.dart';
 import '../core/branding.dart';
 import '../core/models.dart';
+import '../core/outbox.dart';
 import '../core/open_external.dart';
 import '../l10n/strings.dart';
 import '../state/app_state.dart';
@@ -79,11 +80,13 @@ class _ProfileViewState extends State<ProfileView> {
 
   Future<void> _toggleFollow() async {
     if (needsAccount(context)) return;
-    final api = context.read<AppState>().api;
+    final app = context.read<AppState>();
+    final old = _rel ?? Relationship();
     final on = !(_rel?.following ?? false) && !(_rel?.requested ?? false);
     setState(() => _busy = true);
     try {
-      final r = await api.follow(widget.accountId, on);
+      final r = await Outbox.toggle(app.active!, 'follow', widget.accountId, value: on, was: !on, call: () => app.api.follow(widget.accountId, on)) ??
+          Relationship(following: on, followedBy: old.followedBy, blocking: old.blocking, muting: old.muting);
       if (mounted) setState(() => _rel = r);
     } catch (e) {
       if (mounted) toast(context, '$e');

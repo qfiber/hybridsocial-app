@@ -28,7 +28,8 @@ String signOutText(S s, Session x) {
   return [s.f('signOutConfirm', {'acct': x.label}), if (n > 0) s.f('signOutWaiting', {'n': n})].join('\n\n');
 }
 
-Future<void> _edit(BuildContext context, OutboxItem i) async {
+/// Opens a waiting item to change it.
+Future<void> editWaiting(BuildContext context, OutboxItem i) async {
   final s = S.of(context);
   final app = context.read<AppState>();
   // The first attempt may have arrived, and the server can't tell that the
@@ -71,7 +72,7 @@ Future<void> outboxActions(BuildContext context, OutboxItem i) async {
       Outbox.retry(i);
       app.sendWaiting();
     case 'edit':
-      await _edit(context, i);
+      await editWaiting(context, i);
     case 'delete':
       if (await confirm(context, s('outboxDelete'), s('delete')) && !Outbox.remove(i.id) && context.mounted) toast(context, s('dm.sending'));
   }

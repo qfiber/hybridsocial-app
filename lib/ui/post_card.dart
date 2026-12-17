@@ -13,6 +13,7 @@ import '../core/filters.dart';
 import '../core/hashtags.dart';
 import '../core/image_cache.dart';
 import '../core/models.dart';
+import '../core/outbox.dart';
 import '../core/open_external.dart';
 import '../l10n/strings.dart';
 import '../state/app_state.dart';
@@ -144,14 +145,15 @@ class _PostCardState extends State<PostCard> {
     }();
   }
 
-  Future<void> _act(Future<Post?> Function() call, void Function() optimistic, void Function() undo) async {
+  Future<void> _act(String action, {required Object? value, required Object? was, required Future<Post?> Function(Api api) call, required void Function() optimistic, required void Function() undo}) async {
     if (_busy) return;
+    final app = context.read<AppState>();
     setState(() {
       _busy = true;
       optimistic();
     });
     try {
-      await call();
+      await Outbox.toggle(app.active!, action, p.id, value: value, was: was, call: () => call(app.api));
     } catch (e) {
       if (mounted) {
         setState(undo);
@@ -164,12 +166,11 @@ class _PostCardState extends State<PostCard> {
 
   void _boost() {
     if (needsAccount(context)) return;
-    final api = context.read<AppState>().api;
     final on = !p.isBoosted;
-    _act(() => api.boost(p.id, on), () {
+    _act('boost', value: on, was: !on, call: (api) => api.boost(p.id, on), optimistic: () {
       p.isBoosted = on;
       p.boostCount += on ? 1 : -1;
-    }, () {
+    }, undo: () {
       p.isBoosted = !on;
       p.boostCount -= on ? 1 : -1;
     });
@@ -177,21 +178,19 @@ class _PostCardState extends State<PostCard> {
 
   void _bookmark() {
     if (needsAccount(context)) return;
-    final api = context.read<AppState>().api;
     final on = !p.isBookmarked;
-    _act(() => api.bookmark(p.id, on), () => p.isBookmarked = on, () => p.isBookmarked = !on);
+    _act('bookmark', value: on, was: !on, call: (api) => api.bookmark(p.id, on), optimistic: () => p.isBookmarked = on, undo: () => p.isBookmarked = !on);
   }
 
   void _react(String? type) {
     if (needsAccount(context)) return;
-    final api = context.read<AppState>().api;
     final before = p.myReaction;
     final next = (type == null || type == before) ? null : type;
-    _act(() => next == null ? api.unreact(p.id) : api.react(p.id, next), () {
+    _act('react', value: next, was: before, call: (api) => next == null ? api.unreact(p.id) : api.react(p.id, next), optimistic: () {
       if (before == null && next != null) p.reactionCount++;
       if (before != null && next == null) p.reactionCount--;
       p.myReaction = next;
-    }, () {
+    }, undo: () {
       if (before == null && next != null) p.reactionCount--;
       if (before != null && next == null) p.reactionCount++;
       p.myReaction = before;
@@ -200,10 +199,10 @@ class _PostCardState extends State<PostCard> {
 
   Future<void> _follow() async {
     if (needsAccount(context)) return;
-    final api = context.read<AppState>().api;
+    final app = context.read<AppState>();
     setState(() => _followed = true);
     try {
-      await api.follow(p.account.id, true);
+      await Outbox.toggle(app.active!, 'follow', p.account.id, value: true, was: false, call: () => app.api.follow(p.account.id, true));
     } catch (e) {
       if (mounted) {
         setState(() => _followed = null);

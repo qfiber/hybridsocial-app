@@ -239,6 +239,39 @@ void main() {
     dir.deleteSync(recursive: true);
   });
 
+  testWidgets('what is being written is kept, until it is sent or discarded', (t) async {
+    final dir = Directory.systemTemp.createTempSync('outbox');
+    Outbox.openAt(dir);
+    final account = app.active!.key;
+    await open(t, const ChatScreen(id: 'c1'));
+    await t.enterText(find.byType(TextField), 'half a message');
+    await close(t);
+    await open(t, const ChatScreen(id: 'c1'));
+    expect(find.text('half a message'), findsOneWidget);
+    await t.tap(find.byTooltip('Send message'));
+    await settle(t);
+    expect(Outbox.chatDraft(account, 'chat:c1'), '');
+    await close(t);
+
+    await open(t, const ComposeScreen());
+    await t.enterText(find.byType(TextField).first, 'half a post');
+    await t.pump(const Duration(seconds: 2));
+    final left = Outbox.items(account).single;
+    expect((left.text, left.why), ('half a post', 'editing'));
+    await close(t); // the app is closed
+
+    await open(t, ComposeScreen.forWaiting(left));
+    await t.enterText(find.byType(TextField).first, 'a whole post');
+    await t.pump(const Duration(seconds: 2));
+    expect(Outbox.items(account).single.text, 'a whole post');
+    await t.tap(find.byType(FilledButton).last);
+    await settle(t);
+    expect(app.did('POST').last, 'statuses');
+    expect(Outbox.items(account), isEmpty);
+    await close(t);
+    dir.deleteSync(recursive: true);
+  });
+
   testWidgets('a message request isn\'t marked as read, and asks', (t) async {
     app.accepted = false;
     await open(t, const ChatScreen(id: 'c1'));

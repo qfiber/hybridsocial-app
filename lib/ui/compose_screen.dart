@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
@@ -22,6 +23,9 @@ class _Attachment {
   Object? error;
   bool uploading = false;
 
+  /// The copy that is kept with the unfinished post.
+  String? copy;
+
   Widget image({double? height}) {
     Widget none(_, _, _) => const ColoredBox(color: Colors.black26);
     final m = uploaded;
@@ -39,6 +43,7 @@ class _Attachment {
 
   _Attachment.waiting(OutboxFile f)
       : path = f.path ?? '',
+        copy = f.path,
         alt = f.alt {
     if (f.mediaId != null) uploaded = Media(id: f.mediaId!, type: f.type ?? 'unknown', url: '');
   }
@@ -127,6 +132,14 @@ class _ComposeScreenState extends State<ComposeScreen> {
   bool _markdown = true;
   String? _draftId;
 
+  /// The unfinished post as kept on the device, and what it held.
+  late int? _savedId = widget.waiting?.id;
+  late final String _account;
+  String _last = '';
+  Timer? _saveTimer;
+  bool _saving = false;
+  int _forgotten = 0;
+
   /// Lets the server notice a post it already has.
   final _key = Outbox.newKey();
 
@@ -207,11 +220,102 @@ class _ComposeScreenState extends State<ComposeScreen> {
     }
     _text.addListener(_onText);
     _loadLimits();
+    _account = context.read<AppState>().active!.key;
+    _last = _snapshot();
+  }
+
+  /// Every change goes through here, so none is missed.
+  @override
+  void setState(VoidCallback fn) {
+    super.setState(fn);
+    if (_editing || _sending) return;
+    _saveTimer?.cancel();
+    _saveTimer = Timer(const Duration(seconds: 1), _saveHere);
+  }
+
+  // ---- Kept on the device while writing ---------------------------------------
+
+  Map<String, dynamic> get _body => Api.postBody(
+        content: _text.text.trim(),
+        visibility: _vis,
+        sensitive: _nsfw,
+        spoiler: _nsfw ? _cw.text.trim() : null,
+        parentId: widget.replyTo?.id,
+        quoteId: widget.quote?.id,
+        target: widget.target,
+        pollOptions: _poll == null ? null : _pollOptions,
+        pollMultiple: _pollMultiple,
+        pollDuration: _pollDuration,
+        scheduledAt: _scheduledAt,
+        expiresIn: _expiresIn,
+        markdown: _limits.markdown == 'none' ? null : _markdown,
+      );
+
+  String get _thread {
+    final r = widget.replyTo;
+    return r == null ? 'posts' : 'post:${r.rootId ?? r.id}';
+  }
+
+  Map<String, dynamic> _keptData(Map<String, dynamic> body) =>
+      {...body, '_reply': ?widget.replyTo?.raw, '_quote': ?widget.quote?.raw, '_target': ?widget.target?.name, '_draft': ?_draftId};
+
+  List<OutboxFile> get _keptFiles =>
+      [for (final a in _files) OutboxFile(path: a.copy ?? (a.path.isEmpty ? null : a.path), alt: a.alt, mediaId: a.uploaded?.id, type: a.uploaded?.type)];
+
+  String _snapshot() => jsonEncode([_body, for (final a in _files) [a.path, a.alt, a.uploaded?.id]]);
+
+  /// True when what is written is on the device.
+  Future<bool> _saveHere() async {
+    if (_saving) {
+      _saveTimer = Timer(const Duration(seconds: 1), _saveHere);
+      return false;
+    }
+    final now = _snapshot();
+    if (!_hasContent) {
+      _forget();
+      return false;
+    }
+    if (now == _last) return _savedId != null;
+    _saving = true;
+    final run = _forgotten;
+    final files = [..._files];
+    try {
+      final item = await Outbox.keepUnfinished(id: _savedId, account: _account, thread: _thread, data: _keptData(_body), files: _keptFiles, key: _key);
+      if (run != _forgotten) {
+        Outbox.remove(item.id); // sent or discarded meanwhile
+        return false;
+      }
+      _savedId = item.id;
+      _last = now;
+      for (final (i, a) in files.indexed) {
+        a.copy = item.files[i].path;
+      }
+      return true;
+    } catch (e) {
+      debugPrint('keep unfinished: $e');
+      return false;
+    } finally {
+      _saving = false;
+    }
+  }
+
+  /// Sent, saved elsewhere or discarded: nothing to continue.
+  void _forget() {
+    _saveTimer?.cancel();
+    _forgotten++;
+    _last = _snapshot();
+    final id = _savedId;
+    _savedId = null;
+    for (final a in _files) {
+      if (a.copy != a.path) a.copy = null;
+    }
+    if (id != null) Outbox.remove(id);
   }
 
   @override
   void dispose() {
     _suggestTimer?.cancel();
+    _saveTimer?.cancel();
     _text.dispose();
     _cw.dispose();
     _focus.dispose();
@@ -232,7 +336,10 @@ class _ComposeScreenState extends State<ComposeScreen> {
     try {
       final l = await app.api.composeLimits();
       _limitsCache[key] = l;
-      if (mounted) setState(() => _limits = l);
+      if (!mounted) return;
+      final same = _snapshot() == _last;
+      setState(() => _limits = l);
+      if (same) _last = _snapshot(); // the limits are no change to the post
     } catch (_) {
       // Keep the defaults: the server still enforces its own limits.
     }
@@ -453,21 +560,8 @@ class _ComposeScreenState extends State<ComposeScreen> {
     if (_vis == 'direct' && !text.contains('@')) return toast(context, s('directNeedsMention'));
     if (_poll != null && _pollOptions.length < 2) return;
     setState(() => _sending = true);
-    final body = Api.postBody(
-      content: text,
-      visibility: _vis,
-      sensitive: _nsfw,
-      spoiler: _nsfw ? _cw.text.trim() : null,
-      parentId: widget.replyTo?.id,
-      quoteId: widget.quote?.id,
-      target: widget.target,
-      pollOptions: _poll == null ? null : _pollOptions,
-      pollMultiple: _pollMultiple,
-      pollDuration: _pollDuration,
-      scheduledAt: _scheduledAt,
-      expiresIn: _expiresIn,
-      markdown: _limits.markdown == 'none' ? null : _markdown,
-    );
+    _saveTimer?.cancel();
+    final body = _body;
     var tried = false;
     try {
       final ids = await _mediaIds();
@@ -478,8 +572,9 @@ class _ComposeScreenState extends State<ComposeScreen> {
         return;
       }
       tried = true;
+      if (_savedId != null) Outbox.markTried(_savedId!);
       await app.api.sendPost(body, mediaIds: ids, mediaTypes: [for (final a in _files) a.uploaded!.type], key: _key);
-      if (widget.waiting != null) Outbox.remove(widget.waiting!.id);
+      _forget();
       // Published: the draft it came from is done. Failing to delete it must
       // not look like a failed post.
       if (_draftId != null) app.api.deleteDraft(_draftId!).catchError((_) {});
@@ -501,18 +596,9 @@ class _ComposeScreenState extends State<ComposeScreen> {
 
   /// Without a connection the post waits on the device.
   Future<bool> _keep(String account, Map<String, dynamic> body, {required bool tried}) async {
-    final r = widget.replyTo, q = widget.quote;
     try {
-      await Outbox.add(
-        account: account,
-        kind: 'post',
-        thread: r == null ? 'posts' : 'post:${r.rootId ?? r.id}',
-        data: {...body, '_reply': ?r?.raw, '_quote': ?q?.raw, '_target': ?widget.target?.name, '_draft': ?_draftId},
-        files: [for (final a in _files) OutboxFile(path: a.path.isEmpty ? null : a.path, alt: a.alt, mediaId: a.uploaded?.id, type: a.uploaded?.type)],
-        key: _key,
-        tried: tried,
-      );
-      if (widget.waiting != null) Outbox.remove(widget.waiting!.id);
+      await Outbox.add(account: account, kind: 'post', thread: _thread, data: _keptData(body), files: _keptFiles, key: _key, tried: tried);
+      _forget();
       return true;
     } catch (e) {
       debugPrint('outbox add: $e');
@@ -546,9 +632,15 @@ class _ComposeScreenState extends State<ComposeScreen> {
         'poll_multiple': _poll != null && _pollMultiple,
         'poll_expires_at': _poll == null ? null : DateTime.now().add(_pollDuration).toUtc().toIso8601String(),
       }, id: _draftId);
-      if (mounted) toast(context, s('draftSaved'));
+      if (!mounted) return true;
+      _forget();
+      toast(context, s('draftSaved'));
       return true;
     } catch (e) {
+      if (mounted && noAnswer(e) && await _saveHere()) {
+        if (mounted) toast(context, s('draftOnDevice'));
+        return true;
+      }
       if (mounted) toast(context, '$e');
       return false;
     }
@@ -556,7 +648,11 @@ class _ComposeScreenState extends State<ComposeScreen> {
 
   /// Closing with unsaved text asks first: keep writing, save, or discard.
   Future<bool> _confirmClose() async {
-    if (!_hasContent || _editing) return true;
+    if (_editing) return true;
+    if (!_hasContent) {
+      _forget();
+      return true;
+    }
     final s = S.of(context);
     final v = await showDialog<String>(
       context: context,
@@ -575,6 +671,7 @@ class _ComposeScreenState extends State<ComposeScreen> {
       ),
     );
     if (v == 'draft') return _saveDraft();
+    if (v == 'discard') _forget();
     return v == 'discard';
   }
 
