@@ -6,11 +6,13 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
 
+import '../core/sound.dart';
 import '../core/image_cache.dart';
 import '../core/models.dart';
 import '../core/open_external.dart';
 import '../l10n/strings.dart';
 import 'desktop.dart';
+import 'voice.dart';
 
 /// Full-screen swipeable media: images zoom, videos and audio play in the
 /// app. On a computer the arrows turn the pages and Esc closes.
@@ -228,10 +230,16 @@ class Player extends StatefulWidget {
 class _PlayerState extends State<Player> {
   late final VideoPlayerController _c = VideoPlayerController.networkUrl(Uri.parse(widget.url));
   Object? _error;
+  Sound? _sound;
 
   @override
   void initState() {
     super.initState();
+    if (widget.audio) {
+      soundOf(context, widget.url, limit: Sound.asked).then((s) {
+        if (mounted) setState(() => _sound = s);
+      });
+    }
     _c.initialize().then((_) {
       if (!mounted) return;
       _c.setLooping(widget.looping);
@@ -272,7 +280,18 @@ class _PlayerState extends State<Player> {
       onTap: () => playing ? _c.pause() : _c.play(),
       child: Stack(alignment: Alignment.center, children: [
         if (widget.audio)
-          const Icon(Icons.graphic_eq, size: 96, color: Colors.white54)
+          _sound == null
+              ? const Icon(Icons.graphic_eq, size: 96, color: Colors.white54)
+              : Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                  child: Waveform(
+                    levels: _sound!.levels,
+                    progress: _c.value.duration <= Duration.zero ? 0 : (_c.value.position.inMilliseconds / _c.value.duration.inMilliseconds).clamp(0, 1),
+                    color: Colors.white,
+                    height: 140,
+                    onSeek: (to) => _c.seekTo(_c.value.duration * to),
+                  ),
+                )
         else
           AspectRatio(aspectRatio: _c.value.aspectRatio, child: VideoPlayer(_c)),
         if (!playing) const Icon(Icons.play_circle_fill, size: 72, color: Colors.white70),

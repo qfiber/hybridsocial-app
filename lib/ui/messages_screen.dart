@@ -21,6 +21,7 @@ import 'media_viewer.dart';
 import 'post_actions.dart' show ReactionGlyph;
 import 'post_card.dart' show openLink, reactions;
 import 'profile_screen.dart';
+import 'voice.dart';
 import 'waiting_screen.dart';
 import 'widgets.dart';
 
