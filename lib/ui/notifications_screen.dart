@@ -9,6 +9,7 @@ import '../core/filters.dart';
 import '../core/live.dart';
 import '../core/models.dart';
 import '../core/notify.dart';
+import '../core/outbox.dart';
 import '../l10n/strings.dart';
 import '../state/app_state.dart';
 import 'account_settings.dart';
@@ -42,10 +43,19 @@ class NotificationsView extends StatelessWidget {
     final app = context.read<AppState>();
     final s = S.of(context);
     final cs = Theme.of(context).colorScheme;
+    final account = app.active?.key, name = ['notifications', ...?types].join(' ');
     return PagedList<AppNotification>(
       key: listKey,
       idOf: (n) => n.id,
-      load: (m) => app.api.notifications(maxId: m, types: types),
+      initial: [
+        if (account != null)
+          for (final j in (Outbox.kept(account, name) as List?) ?? const []) AppNotification.fromJson((j as Map).cast()),
+      ],
+      load: (m) async {
+        final page = await app.api.notifications(maxId: m, types: types);
+        if (m == null && account != null) Outbox.keep(account, name, [for (final n in page.items) ?n.raw]);
+        return page;
+      },
       onLoaded: (items) {
         // Opening the list counts as seen: the background check won't repeat them.
         if (types == null && items.isNotEmpty && app.active != null) Notify.markSeen(app.active!, items.first.id);

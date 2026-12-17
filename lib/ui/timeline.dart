@@ -80,6 +80,10 @@ class PagedList<T extends Object> extends StatefulWidget {
   /// position, and newer rows wait behind a "new posts" button.
   final FeedStore<T>? store;
 
+  /// Rows to show until the first page arrives, or instead of it without a
+  /// connection.
+  final List<T> initial;
+
   /// Shown when there is nothing at all (in place of the plain "empty").
   final Widget? empty;
 
@@ -97,6 +101,7 @@ class PagedList<T extends Object> extends StatefulWidget {
     this.header,
     this.onLoaded,
     this.store,
+    this.initial = const [],
     this.empty,
     this.idOf,
     this.foldAfter = 0,
@@ -136,7 +141,9 @@ class PagedListState<T extends Object> extends State<PagedList<T>> with WidgetsB
         _saveTimer = Timer(const Duration(milliseconds: 600), () => FeedDb.saveOffset(_store!.key, _scroll.offset));
       }
     });
-    if (!_restore()) refresh();
+    if (_restore()) return;
+    _items.addAll(widget.initial);
+    refresh();
   }
 
   @override
@@ -374,7 +381,7 @@ class PagedListState<T extends Object> extends State<PagedList<T>> with WidgetsB
           if (head != null && i == 0) return head;
           final idx = i - extra;
           if (idx == rows.length) {
-            if (_error != null) return Notice(icon: Icons.cloud_off, text: s('error'), onRetry: _more);
+            if (_error != null) return Notice(icon: Icons.cloud_off, text: s('error'), onRetry: _next == null ? refresh : _fetch);
             if (_done) return const SizedBox(height: 24);
             // The end of the list is on screen: a short list never scrolls,
             // so ask for the next page from here, not only from scrolling.

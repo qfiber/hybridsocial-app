@@ -98,6 +98,7 @@ class AppState extends ChangeNotifier {
       notifyListeners();
       return;
     }
+    await Outbox.open();
     active = sessions.where((s) => s.key == key).firstOrNull ?? sessions.firstOrNull;
     if (active != null) {
       // Show the server's look at once from the cache, then refresh it.
@@ -347,6 +348,7 @@ class AppState extends ChangeNotifier {
     await Notify.unregisterPush(s);
     if (revoke) await OAuth.revoke(s);
     FeedDb.clearAccount(s.key);
+    Outbox.forgetKept(s.key);
     if (revoke) Outbox.clearAccount(s.key);
     await AppImageCache.clear();
     await _prefs.remove('caps:${s.key}');

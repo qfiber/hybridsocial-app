@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import 'models.dart';
@@ -22,6 +24,15 @@ class ApiException implements Exception {
   @override
   String toString() => message;
 }
+
+/// True when the server gave no answer, so trying again later makes sense.
+bool noAnswer(Object e) =>
+    (e is ApiException && e.status == 0) ||
+    e is TimeoutException ||
+    e is http.ClientException ||
+    e is SocketException ||
+    e is TlsException ||
+    e is HttpException;
 
 const appUserAgent = 'HybridSocial-App/0.1.0-beta';
 
@@ -47,14 +58,23 @@ class Api {
         if (token != null) 'Authorization': 'Bearer $token',
       };
 
+  /// The servers that gave no answer to the last request.
+  static final unreachable = ValueNotifier<Set<String>>(const {});
+
+  void _reached(bool yes) {
+    if (unreachable.value.contains(domain) != yes) return;
+    unreachable.value = yes ? ({...unreachable.value}..remove(domain)) : {...unreachable.value, domain};
+  }
+
   Future<http.Response> _send(Future<http.Response> Function() f) async {
     http.Response r;
     try {
       r = await f().timeout(const Duration(seconds: 30));
-    } on SocketException catch (e) {
-      throw ApiException(0, e.message);
-    } on HttpException catch (e) {
-      throw ApiException(0, e.message);
+      _reached(true);
+    } catch (e) {
+      if (noAnswer(e)) _reached(false);
+      if (e is! SocketException && e is! HttpException) rethrow;
+      throw ApiException(0, e is SocketException ? e.message : (e as HttpException).message);
     }
     if (r.statusCode >= 200 && r.statusCode < 300) return r;
     throw _error(r);

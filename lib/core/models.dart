@@ -540,7 +540,12 @@ class AppNotification {
     this.reaction,
   });
 
-  factory AppNotification.fromJson(Map<String, dynamic> j) {
+  /// The server's own JSON, to keep on the device.
+  Map<String, dynamic>? raw;
+
+  factory AppNotification.fromJson(Map<String, dynamic> j) => _parse(j)..raw = j;
+
+  static AppNotification _parse(Map<String, dynamic> j) {
     // The live stream calls the account "actor".
     if (j['account'] is! Map && j['actor'] is Map) j = {...j, 'account': j['actor']};
     final p = j['post'] ?? j['status'];
