@@ -21,8 +21,10 @@ import 'package:hybridsocial/ui/lists_screen.dart';
 import 'package:hybridsocial/ui/messages_screen.dart';
 import 'package:hybridsocial/ui/pages_screen.dart';
 import 'package:hybridsocial/ui/settings_screen.dart';
+import 'package:hybridsocial/ui/notifications_screen.dart';
 import 'package:hybridsocial/ui/timeline.dart';
 import 'package:hybridsocial/ui/waiting_screen.dart';
+import 'package:hybridsocial/ui/widgets.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -70,6 +72,7 @@ class _App extends AppState {
       'accounts/followed_tags' => [{'name': 'linux'}],
       'accounts/domain_blocks' => [{'domain': 'bad.example'}],
       'accounts/follow_requests' => [{'id': 'r1', 'account': _who('amal')}],
+      'notifications' => [{'id': 'n1', 'type': 'follow', 'created_at': _at, 'account': _who('amal')}],
       'lists' => [{'id': 'l1', 'name': 'Friends', 'member_count': 2}],
       'lists/l1/accounts' => {'data': [_who('amal')]},
       'conversations' => [_conversation(accepted: accepted)],
@@ -236,6 +239,27 @@ void main() {
     expect(Outbox.items(account).map((i) => i.text), ['later']);
     await close(t);
     Outbox.clearAccount(account);
+    dir.deleteSync(recursive: true);
+  });
+
+  testWidgets('messages and notifications open without a connection', (t) async {
+    final dir = Directory.systemTemp.createTempSync('outbox');
+    Outbox.openAt(dir);
+    final screens = <(Widget, String)>[
+      (const MessagesScreen(), 'hello'),
+      (const ChatScreen(id: 'c1'), 'my answer'),
+      (const NotificationsScreen(), 'Name of amal'),
+    ];
+    for (final offline in [false, true]) {
+      app.offline = offline;
+      for (final (page, text) in screens) {
+        await open(t, Column(children: [Expanded(child: page), const Material(child: OfflineStrip('example.social'))]));
+        expect(find.textContaining(text), findsWidgets, reason: '$page, offline: $offline');
+        expect(find.textContaining("Can't reach the server"), offline ? findsOneWidget : findsNothing);
+        await close(t);
+      }
+    }
+    Api.unreachable.value = const {};
     dir.deleteSync(recursive: true);
   });
 

@@ -71,6 +71,12 @@ dependencies:
   media_kit_libs_linux: ^1.2.1
   media_kit_libs_windows_video: ^1.0.11
 
+# The SQLite build that can encrypt a database (lib/core/outbox.dart).
+hooks:
+  user_defines:
+    sqlite3:
+      source: sqlite3mc
+
 dev_dependencies:
   flutter_test:
     sdk: flutter

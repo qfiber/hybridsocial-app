@@ -90,6 +90,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
   bool _all = false, _more = false;
   Timer? _soon;
   final _subs = <StreamSubscription<Object?>>[];
+  late final String _account = context.read<AppState>().active!.key;
 
   @override
   void initState() {
@@ -100,6 +101,11 @@ class _MessagesScreenState extends State<MessagesScreen> {
       _soon = Timer(const Duration(milliseconds: 300), _load);
     }));
     _subs.add(live.opened.listen((_) => _load()));
+    final kept = Outbox.kept(_account, 'conversations');
+    if (kept is List) {
+      _list = [for (final c in kept) Conversation.fromJson((c as Map).cast())];
+      _all = true; // until the server says how many there are
+    }
     _load();
   }
 
@@ -115,6 +121,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
   Future<void> _load() async {
     try {
       final l = await context.read<AppState>().api.conversations();
+      Outbox.keep(_account, 'conversations', [for (final c in l) ?c.raw]);
       if (!mounted) return;
       setState(() {
         _list = l;
@@ -161,7 +168,10 @@ class _MessagesScreenState extends State<MessagesScreen> {
     if (choice == 'unread') {
       if (await attempt(context, () => api.readConversation(c.id, false))) _load();
     } else if (await confirm(context, s('deleteChatConfirm'), s('delete'))) {
-      if (mounted && await attempt(context, () => api.deleteConversation(c.id), done: s('dm.conversation_deleted'))) _load();
+      if (mounted && await attempt(context, () => api.deleteConversation(c.id), done: s('dm.conversation_deleted'))) {
+        Outbox.forget(_account, 'chat:${c.id}');
+        _load();
+      }
     }
   }
 
@@ -305,6 +315,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   late final String _me, _account;
   late Conversation? _conv = widget.initial;
 
+  /// The messages on screen include the server's newest, not only what was kept.
+  bool _fresh = false;
+
   /// Newest first, as the list is drawn from the bottom up.
   final _messages = <ChatMessage>[];
 
@@ -329,6 +342,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     _account = app.active!.key;
     _waiting = Outbox.items(_account, thread: _thread);
     Outbox.changes.addListener(_onOutbox);
+    final kept = Outbox.kept(_account, _thread);
+    if (kept is Map) {
+      if (kept['conversation'] is Map) _conv ??= Conversation.fromJson((kept['conversation'] as Map).cast());
+      _messages.addAll([for (final m in kept['messages'] as List) ChatMessage.fromJson((m as Map).cast())]);
+      _loaded = _all = true;
+    }
     _subs.add(app.live.events.where((e) => e.name.startsWith('chat.') && e.map['conversation_id'] == widget.id).listen(_onLive));
     _subs.add(app.live.opened.listen((_) {
       if (_loaded) _load();
@@ -399,25 +418,43 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         // Keep what was loaded further up, under the fresh newest page.
         final fresh = {for (final m in newest) m.id};
         final oldest = newest.lastOrNull?.createdAt;
+        // Unless others came in between that aren't here: then from the top.
+        final joins = newest.length < MessagesApi.pageSize || _messages.any((m) => fresh.contains(m.id));
         final kept = [
           for (final m in _messages)
-            if (!fresh.contains(m.id) && (_sending.contains(m.id) || (oldest != null && m.createdAt.isBefore(oldest)))) m,
+            if (!fresh.contains(m.id) && (_sending.contains(m.id) || (joins && oldest != null && m.createdAt.isBefore(oldest)))) m,
         ];
-        if (!_loaded) _all = newest.length < MessagesApi.pageSize;
+        if (!_fresh || !joins) _all = newest.length < MessagesApi.pageSize;
+        _fresh = true;
         _messages
           ..clear()
           ..addAll([...kept.where((m) => _sending.contains(m.id)), ...newest, ...kept.where((m) => !_sending.contains(m.id))]);
         _loaded = true;
         _error = null;
       });
+      _keepCopy();
       _read();
     } on ParallelWaitError catch (e) {
       final err = e.errors;
       final Object first = err is (AsyncError?, AsyncError?) ? (err.$1 ?? err.$2)!.error : e;
-      if (mounted) setState(() => _error = first);
+      if (mounted) _failed(first);
     } catch (e) {
-      if (mounted) setState(() => _error = e);
+      if (mounted) _failed(e);
     }
+  }
+
+  void _failed(Object e) {
+    // Deleted, or no longer the viewer's to read: nor is the copy.
+    final gone = e is ApiException && (e.status == 403 || e.status == 404);
+    if (gone) Outbox.forget(_account, _thread);
+    setState(() {
+      _error = e;
+      if (gone) _loaded = false;
+    });
+  }
+
+  void _keepCopy() {
+    if (_fresh) Outbox.keep(_account, _thread, {'conversation': _conv?.raw, 'messages': [for (final m in _messages.take(100)) ?m.raw]});
   }
 
   Future<void> _loadOlder() async {
@@ -456,6 +493,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           _typing.remove(m.sender?.id)?.cancel();
           _messages.insert(0, m);
         });
+        _keepCopy();
         if (m.sender?.id != _me) _read();
       case 'chat.read':
         if (who != _me && !(_conv?.isGroup ?? false)) {
@@ -521,6 +559,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         final already = _messages.any((x) => x.id == m.id);
         if (at >= 0) already ? _messages.removeAt(at) : _messages[at] = m;
       });
+      _keepCopy();
       return true;
     } catch (e) {
       final kept = noAnswer(e) && await _keep(text, media, null, reply?.id, key: key, tried: !Outbox.neverLeft(e));
@@ -598,11 +637,16 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           setState(() {
             m.text = text;
             m.editedAt = DateTime.now();
+            m.raw = {...?m.raw, 'content': text, 'edited_at': m.editedAt!.toUtc().toIso8601String()};
           });
+          _keepCopy();
         }
       case 'delete':
         if (!await confirm(context, s('dm.delete_confirm'), s('delete')) || !mounted) return;
-        if (await attempt(context, () => _api.deleteMessage(widget.id, m.id)) && mounted) setState(() => _messages.remove(m));
+        if (await attempt(context, () => _api.deleteMessage(widget.id, m.id)) && mounted) {
+          setState(() => _messages.remove(m));
+          _keepCopy();
+        }
     }
   }
 
@@ -616,7 +660,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         if (await attempt(context, () => _api.readConversation(widget.id, false)) && mounted) Navigator.pop(context);
       case 'delete':
         if (!await confirm(context, s('deleteChatConfirm'), s('delete')) || !mounted) return;
-        if (await attempt(context, () => _api.deleteConversation(widget.id), done: s('dm.conversation_deleted')) && mounted) Navigator.pop(context);
+        if (await attempt(context, () => _api.deleteConversation(widget.id), done: s('dm.conversation_deleted')) && mounted) {
+          Outbox.forget(_account, _thread);
+          Navigator.pop(context);
+        }
     }
   }
 

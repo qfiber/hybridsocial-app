@@ -5,6 +5,7 @@ import 'package:flutter_widget_from_html_core/flutter_widget_from_html_core.dart
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../core/api.dart';
 import '../core/image_cache.dart';
 import '../core/branding.dart';
 import '../core/open_external.dart';
@@ -177,6 +178,30 @@ class Notice extends StatelessWidget {
 
 void toast(BuildContext context, String text) =>
     ScaffoldMessenger.of(context)..hideCurrentSnackBar()..showSnackBar(SnackBar(content: Text(text)));
+
+/// A thin line while the server can't be reached: what is on screen was kept.
+class OfflineStrip extends StatelessWidget {
+  final String domain;
+  const OfflineStrip(this.domain, {super.key});
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder(
+        valueListenable: Api.unreachable,
+        builder: (context, gone, _) {
+          if (!gone.contains(domain)) return const SizedBox.shrink();
+          final cs = Theme.of(context).colorScheme;
+          return Semantics(
+            liveRegion: true,
+            child: Container(
+              width: double.infinity,
+              color: cs.surfaceContainerHigh,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              child: Text(S.of(context)('offline'), textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
+            ),
+          );
+        },
+      );
+}
 
 /// Wide screens (desktop, tablets) get a centered column instead of
 /// stretched-out posts.

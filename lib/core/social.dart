@@ -48,7 +48,12 @@ class Conversation {
     required this.updatedAt,
   });
 
-  factory Conversation.fromJson(Map<String, dynamic> j) {
+  /// The server's own JSON, to keep on the device.
+  Map<String, dynamic>? raw;
+
+  factory Conversation.fromJson(Map<String, dynamic> j) => _parse(j)..raw = j;
+
+  static Conversation _parse(Map<String, dynamic> j) {
     final last = _m(j['last_message']);
     final people = [for (final p in rows(j['participants'])) if (p['left_at'] == null) p];
     return Conversation(
@@ -107,7 +112,12 @@ class ChatMessage {
     this.editedAt,
   });
 
-  factory ChatMessage.fromJson(Map<String, dynamic> j) => ChatMessage(
+  /// The server's own JSON, to keep on the device.
+  Map<String, dynamic>? raw;
+
+  factory ChatMessage.fromJson(Map<String, dynamic> j) => _parse(j)..raw = j;
+
+  static ChatMessage _parse(Map<String, dynamic> j) => ChatMessage(
         id: '${j['id']}',
         replyToId: _s(j['reply_to_id']),
         sender: _a(j['sender']),

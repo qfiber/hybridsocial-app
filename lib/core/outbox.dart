@@ -4,22 +4,15 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
-import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 import 'package:sqlite3/sqlite3.dart' hide Session;
 
 import 'api.dart';
 import 'auth.dart';
+import 'secrets.dart';
 import 'social.dart';
 
-/// True when the server gave no answer, so trying again later makes sense.
-bool noAnswer(Object e) =>
-    (e is ApiException && e.status == 0) ||
-    e is TimeoutException ||
-    e is http.ClientException ||
-    e is SocketException ||
-    e is TlsException ||
-    e is HttpException;
+export 'api.dart' show noAnswer;
 
 /// A file that goes with a waiting item.
 class OutboxFile {
@@ -88,6 +81,11 @@ class OutboxItem {
 /// Posts, replies and messages that couldn't be sent, kept on the device until
 /// they are. Each belongs to one account and is only ever sent as that account.
 ///
+/// The same database keeps copies of conversations and notifications, to read
+/// without a connection. It is encrypted, with a key in the platform's keychain.
+/// shortcut: the attached files beside it are not; encrypt them if the app's
+/// private folder isn't enough.
+///
 /// The app and Android's background task may both run [flush]; a lease in the
 /// database lets one of them send at a time.
 class Outbox {
@@ -100,25 +98,62 @@ class Outbox {
   @visibleForTesting
   static Api Function(Session s) apiFor = (s) => Api(s.domain, token: s.token);
 
+  static const _keyName = 'database_key';
+
+  /// Without the keychain, or with an SQLite that can't encrypt, nothing is
+  /// kept: posts and messages that can't be sent then fail as they are.
   static Future<void> open() async {
     if (_db != null) return;
     try {
-      openAt(Directory('${(await getApplicationSupportDirectory()).path}/outbox'));
+      final dir = Directory('${(await getApplicationSupportDirectory()).path}/outbox');
+      var key = await Secrets.instance.read(_keyName);
+      if (key == null) {
+        key = newKey() + newKey();
+        await Secrets.instance.write(_keyName, key);
+      }
+      openAt(dir, key: key);
     } catch (e) {
       debugPrint('outbox: $e');
     }
   }
 
+  /// [key]: 32 bytes in hexadecimal.
   @visibleForTesting
-  static void openAt(Directory dir) {
+  static void openAt(Directory dir, {String? key}) {
+    key ??= '0' * 64;
+    try {
+      _open(dir, key);
+    } on SqliteException catch (e) {
+      if (e.resultCode != 26) rethrow;
+      // Not a database to this key: the key was lost, so nobody can read it.
+      dir.deleteSync(recursive: true);
+      _open(dir, key);
+    }
+  }
+
+  static void _open(Directory dir, String key) {
     _db?.close();
     _db = null;
     _dir = dir..createSync(recursive: true);
     // Private posts and messages: on a computer, other users mustn't read them.
     if (Platform.isLinux || Platform.isMacOS) Process.runSync('chmod', ['700', dir.path]);
     final db = sqlite3.open('${dir.path}/outbox.sqlite');
+    try {
+      // A plain SQLite ignores the key, and would write everything readable.
+      if (db.select('PRAGMA cipher').isEmpty) throw StateError('this SQLite cannot encrypt');
+      _prepare(db, key);
+    } catch (_) {
+      db.close();
+      rethrow;
+    }
+    _db = db;
+  }
+
+  static void _prepare(Database db, String key) {
+    db.execute("PRAGMA key = 'raw:$key'");
     db.execute('''
       PRAGMA journal_mode = WAL;
+      PRAGMA temp_store = MEMORY;
       PRAGMA secure_delete = ON;
       PRAGMA busy_timeout = 5000;
       CREATE TABLE IF NOT EXISTS outbox (
@@ -142,10 +177,40 @@ class Outbox {
         text    TEXT NOT NULL,
         PRIMARY KEY (account, thread)
       );
+      CREATE TABLE IF NOT EXISTS kept (
+        account  TEXT NOT NULL,
+        name     TEXT NOT NULL,
+        json     TEXT NOT NULL,
+        saved_at INTEGER NOT NULL,
+        PRIMARY KEY (account, name)
+      );
       CREATE TABLE IF NOT EXISTS lease (id INTEGER PRIMARY KEY, until INTEGER NOT NULL);
       INSERT OR IGNORE INTO lease VALUES (1, 0);
     ''');
-    _db = db;
+    db.execute('DELETE FROM kept WHERE saved_at < ?', [_now - const Duration(days: 30).inMilliseconds]);
+  }
+
+  // ---- Copies to read without a connection --------------------------------------
+
+  /// Keeps the server's own JSON of a list, such as `conversations`.
+  static void keep(String account, String name, Object json) {
+    try {
+      _db?.execute('INSERT OR REPLACE INTO kept VALUES (?, ?, ?, ?)', [account, name, jsonEncode(json), _now]);
+    } catch (e) {
+      debugPrint('keep $name: $e');
+    }
+  }
+
+  static dynamic kept(String account, String name) {
+    final row = _db?.select('SELECT json FROM kept WHERE account = ? AND name = ?', [account, name]).firstOrNull;
+    return row == null ? null : jsonDecode(row['json'] as String);
+  }
+
+  static void forget(String account, String name) => _db?.execute('DELETE FROM kept WHERE account = ? AND name = ?', [account, name]);
+
+  static void forgetKept(String account) {
+    _db?.execute('DELETE FROM kept WHERE account = ?', [account]);
+    _db?.execute('PRAGMA wal_checkpoint(TRUNCATE)');
   }
 
   static int get _now => DateTime.now().millisecondsSinceEpoch;

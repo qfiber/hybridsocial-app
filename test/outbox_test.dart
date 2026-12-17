@@ -201,11 +201,35 @@ void main() {
     expect(Outbox.items(me.key).single.why, 'editing');
   });
 
+  test('nothing on the device can be read without the key', () async {
+    final key = 'ab' * 32;
+    Outbox.openAt(dir, key: key);
+    await message('a private message');
+    Outbox.keep(me.key, 'conversations', [{'last': 'a private message'}]);
+    for (final f in dir.listSync().whereType<File>()) {
+      final raw = latin1.decode(f.readAsBytesSync());
+      expect(raw.contains('private message'), isFalse, reason: f.path);
+      expect(raw.startsWith('SQLite format 3'), isFalse, reason: f.path);
+    }
+    Outbox.openAt(dir, key: key);
+    expect(Outbox.kept(me.key, 'conversations'), [{'last': 'a private message'}]);
+
+    // Another key means the first was lost: a new, empty database.
+    Outbox.openAt(dir, key: 'cd' * 32);
+    expect(Outbox.items(me.key), isEmpty);
+    expect(Outbox.kept(me.key, 'conversations'), isNull);
+    await message('works');
+    expect(Outbox.items(me.key), hasLength(1));
+  });
+
   test('signing out deletes only that account', () async {
     await message('mine');
     await message('theirs', as: other);
     Outbox.setChatDraft(me.key, 'chat:c', 'typed');
     expect(Outbox.chatDraft(me.key, 'chat:c'), 'typed');
+    Outbox.keep(me.key, 'chat:c', {});
+    Outbox.forgetKept(me.key);
+    expect(Outbox.kept(me.key, 'chat:c'), isNull);
     Outbox.clearAccount(me.key);
     expect(Outbox.chatDraft(me.key, 'chat:c'), '');
     expect(Outbox.items(me.key), isEmpty);

@@ -386,23 +386,28 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
 
   Widget _scaffold(BuildContext context, Session session) => Scaffold(
         // A new set of page stacks for each account.
-        body: KeyedSubtree(
-          key: ValueKey(session.key),
-          child: IndexedStack(index: _tab, children: [
-            for (var i = 0; i < _navs.length; i++)
-              // Off in the tabs behind the open one: that is how a clip in
-              // Streams knows it can't be seen and pauses.
-              TickerMode(
-                enabled: i == _tab,
-                child: HeroControllerScope.none(
-                  child: Navigator(
-                    key: _navs[i],
-                    onGenerateInitialRoutes: (_, _) => [MaterialPageRoute(builder: (c) => _root(c, i))],
+        body: Column(children: [
+          Expanded(
+            child: KeyedSubtree(
+              key: ValueKey(session.key),
+              child: IndexedStack(index: _tab, children: [
+                for (var i = 0; i < _navs.length; i++)
+                  // Off in the tabs behind the open one: that is how a clip in
+                  // Streams knows it can't be seen and pauses.
+                  TickerMode(
+                    enabled: i == _tab,
+                    child: HeroControllerScope.none(
+                      child: Navigator(
+                        key: _navs[i],
+                        onGenerateInitialRoutes: (_, _) => [MaterialPageRoute(builder: (c) => _root(c, i))],
+                      ),
+                    ),
                   ),
-                ),
-              ),
-          ]),
-        ),
+              ]),
+            ),
+          ),
+          OfflineStrip(session.domain),
+        ]),
         // Hidden while typing, so it doesn't ride up over the keyboard.
         bottomNavigationBar: MediaQuery.viewInsetsOf(context).bottom > 0
             ? null
