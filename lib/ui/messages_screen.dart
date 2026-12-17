@@ -763,6 +763,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               onCancelReply: () => setState(() => _replyTo = null),
               onTyping: _onTyping,
               onSend: _send,
+              draft: Outbox.chatDraft(_account, _thread),
+              onDraft: (v) => Outbox.setChatDraft(_account, _thread, v),
             ),
         ]),
       ),

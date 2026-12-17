@@ -29,13 +29,19 @@ class ChatInput extends StatefulWidget {
 
   /// [file] is an attachment that couldn't be uploaded for lack of a connection.
   final Future<bool> Function(String text, Media? media, String? file) onSend;
-  const ChatInput({super.key, this.replyTo, required this.onCancelReply, required this.onTyping, required this.onSend});
+
+  /// What was typed before and not sent; [onDraft] keeps it.
+  final String draft;
+  final ValueChanged<String> onDraft;
+  const ChatInput({super.key, this.draft = '', required this.onDraft, this.replyTo, required this.onCancelReply, required this.onTyping, required this.onSend});
   @override
   State<ChatInput> createState() => _ChatInputState();
 }
 
 class _ChatInputState extends State<ChatInput> {
-  final _text = TextEditingController();
+  late final _text = TextEditingController(text: widget.draft);
+  late String _kept = widget.draft;
+  Timer? _keep;
   final _focus = FocusNode();
   Media? _media;
   String? _fileName;
@@ -55,6 +61,21 @@ class _ChatInputState extends State<ChatInput> {
   bool _starting = false;
 
   @override
+  void initState() {
+    super.initState();
+    _text.addListener(() {
+      if (_text.text == _kept) return;
+      _keep?.cancel();
+      _keep = Timer(const Duration(milliseconds: 400), _keepNow);
+    });
+  }
+
+  void _keepNow() {
+    _keep?.cancel();
+    if (_text.text != _kept) widget.onDraft(_kept = _text.text);
+  }
+
+  @override
   void didUpdateWidget(ChatInput old) {
     super.didUpdateWidget(old);
     if (widget.replyTo != null && widget.replyTo != old.replyTo) _focus.requestFocus();
@@ -67,6 +88,7 @@ class _ChatInputState extends State<ChatInput> {
     final r = _recorder;
     if (r != null) r.cancel().catchError((_) {}).whenComplete(r.dispose);
     if (!_uploading) _dropVoice();
+    if (_keep?.isActive ?? false) _keepNow();
     _text.dispose();
     _focus.dispose();
     super.dispose();
@@ -166,6 +188,7 @@ class _ChatInputState extends State<ChatInput> {
       _failed = null;
       _fileName = null;
     });
+    _keepNow();
     if (await widget.onSend(text, media, file)) {
       if (file != null && file == _voice) _dropVoice();
     } else if (mounted) {

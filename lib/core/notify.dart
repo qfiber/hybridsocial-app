@@ -161,7 +161,7 @@ class Notify {
     if (failed.isNotEmpty) {
       final s = S((await SharedPreferences.getInstance()).getString('lang') ?? _lang());
       for (final i in failed) {
-        await show(s(i.isPost ? 'outboxPostFailed' : 'outboxMessageFailed'), i.text, tag: 'outbox:${i.id}');
+        await show(s(switch (i.kind) { 'post' => 'outboxPostFailed', 'message' => 'outboxMessageFailed', _ => 'outboxActionFailed' }), i.text, tag: 'outbox:${i.id}');
       }
     }
     return expired;

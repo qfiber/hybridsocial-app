@@ -89,10 +89,24 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     }));
     _live.add(_app.live.opened.listen((_) => _refreshUnread()));
     _followAccount();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _offerUnfinished());
     // The stream tells of new ones; polling remains for when it can't.
     _poll = Timer.periodic(const Duration(minutes: 1), (_) {
       if (!_app.live.connected || ++_ticks % 10 == 0) _refreshUnread();
     });
+  }
+
+  /// The app was closed while a post was being written.
+  void _offerUnfinished() {
+    final account = _app.active?.key;
+    final left = account == null ? null : Outbox.items(account).where((i) => i.why == 'editing').lastOrNull;
+    if (left == null || !mounted) return;
+    final s = S.of(context);
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(s('unfinishedPost')),
+      duration: const Duration(seconds: 12),
+      action: SnackBarAction(label: s('resume'), onPressed: () => mounted ? editWaiting(context, left) : null),
+    ));
   }
 
   /// One live stream, for the account on screen.
