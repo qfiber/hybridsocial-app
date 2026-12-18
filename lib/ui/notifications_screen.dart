@@ -109,21 +109,7 @@ class _NotificationRowState extends State<NotificationRow> {
       setState(() => n.read = true);
       context.read<AppState>().api.markRead(n.id).then((_) => NotificationsScreen.read.value++, onError: (_) {});
     }
-    final target = n.targetId;
-    final Widget? page = switch (n.type) {
-      'follow_request' => const FollowRequestsPage(),
-      'page_invite' => const PagesScreen(),
-      _ when target != null && n.targetType == 'group' => GroupScreen(id: target),
-      _ when target != null && n.targetType == 'conversation' => ChatScreen(id: target),
-      _ => null,
-    };
-    if (page != null) {
-      Navigator.push(context, MaterialPageRoute(builder: (_) => page));
-    } else if (n.post != null) {
-      Navigator.push(context, PostScreen.route(n.post!.id));
-    } else if (n.account != null) {
-      Navigator.push(context, MaterialPageRoute(builder: (_) => ProfileScreen(accountId: n.account!.id, initial: n.account)));
-    }
+    openNotification(context, n);
   }
 
   @override
@@ -237,6 +223,35 @@ class _NotificationRowState extends State<NotificationRow> {
         ),
       ),
     );
+  }
+}
+
+/// Opens what [n] is about: the post, conversation, group or profile. From the
+/// list and from a system notification alike.
+void openNotification(BuildContext context, AppNotification n) => openNotificationTarget(context,
+    type: n.type, targetType: n.targetType, targetId: n.targetId, postId: n.post?.id, account: n.account);
+
+/// The same from what a push said, when the notification itself can't be had.
+void openNotificationTarget(BuildContext context, {String? type, String? targetType, String? targetId, String? postId, Account? account}) {
+  final target = targetId;
+  final Widget? page = switch (type) {
+    'follow_request' => const FollowRequestsPage(),
+    'page_invite' => const PagesScreen(),
+    _ when target != null && targetType == 'group' => GroupScreen(id: target),
+    _ when target != null && targetType == 'conversation' => ChatScreen(id: target),
+    _ => null,
+  };
+  final post = postId ?? (target != null && (targetType == 'post' || targetType == 'status') ? target : null);
+  if (page != null) {
+    Navigator.push(context, MaterialPageRoute(builder: (_) => page));
+  } else if (post != null) {
+    Navigator.push(context, PostScreen.route(post));
+  } else if (account != null) {
+    Navigator.push(context, MaterialPageRoute(builder: (_) => ProfileScreen(accountId: account.id, initial: account)));
+  } else if (target != null && (targetType == 'identity' || targetType == 'account')) {
+    Navigator.push(context, MaterialPageRoute(builder: (_) => ProfileScreen(accountId: target)));
+  } else {
+    Navigator.push(context, MaterialPageRoute(builder: (_) => const NotificationsScreen()));
   }
 }
 

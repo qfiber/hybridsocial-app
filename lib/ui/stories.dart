@@ -7,12 +7,14 @@ import 'package:flutter/services.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:video_player/video_player.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../core/api.dart';
 import '../core/image_cache.dart';
 import '../core/models.dart';
+import '../core/social.dart';
 import '../core/open_external.dart';
 import '../l10n/strings.dart';
 import '../state/app_state.dart';
@@ -61,6 +63,83 @@ class StoriesStore extends ChangeNotifier {
 
 /// Home: the stories strip over the feed. It sits under the tab pills, not
 /// above them as on the web, so that it scrolls away and the pills stay.
+/// The server team's announcements above Home, as on the website. One that is
+/// dismissed stays away on this device, for this account.
+class Announcements extends StatefulWidget {
+  const Announcements({super.key});
+  @override
+  State<Announcements> createState() => _AnnouncementsState();
+}
+
+class _AnnouncementsState extends State<Announcements> {
+  List<({String id, String text})> _all = const [];
+  Set<String> _gone = const {};
+  late final String _key = 'dismissed_announcements:${context.read<AppState>().active?.key ?? ''}';
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final api = context.read<AppState>().api;
+    final prefs = await SharedPreferences.getInstance();
+    final gone = (prefs.getStringList(_key) ?? const []).toSet();
+    try {
+      final all = await api.announcements();
+      if (!mounted) return;
+      setState(() {
+        _all = all;
+        _gone = gone;
+      });
+      // Forget the ones the server no longer shows.
+      final now = {for (final a in all) a.id};
+      if (gone.any((id) => !now.contains(id))) prefs.setStringList(_key, [...gone.where(now.contains)]);
+    } catch (_) {
+      // An old server has none, and without a connection they wait.
+    }
+  }
+
+  Future<void> _dismiss(String id) async {
+    setState(() => _gone = {..._gone, id});
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(_key, [..._gone]);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = S.of(context);
+    final cs = Theme.of(context).colorScheme;
+    final shown = [for (final a in _all) if (!_gone.contains(a.id)) a];
+    if (shown.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+      child: Column(mainAxisSize: MainAxisSize.min, spacing: 8, children: [
+        for (final a in shown)
+          Semantics(
+            container: true,
+            label: s('announcement'),
+            child: Container(
+              decoration: BoxDecoration(
+                color: cs.primaryContainer.withValues(alpha: .5),
+                border: Border.all(color: cs.primary),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              padding: const EdgeInsetsDirectional.fromSTEB(14, 6, 4, 6),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Padding(padding: const EdgeInsets.only(top: 8), child: Icon(Symbols.campaign, size: 20, color: cs.primary)),
+                const SizedBox(width: 10),
+                Expanded(child: Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: SelectableText(a.text, style: const TextStyle(height: 1.45)))),
+                IconButton(tooltip: s('dismissAnnouncement'), icon: const Icon(Symbols.close, size: 20), onPressed: () => _dismiss(a.id)),
+              ]),
+            ),
+          ),
+      ]),
+    );
+  }
+}
+
 class HomeFeed extends StatefulWidget {
   final GlobalKey<TabbedFeedState> feed;
   final List<FeedTab> tabs;
@@ -84,7 +163,7 @@ class _HomeFeedState extends State<HomeFeed> {
         tabs: widget.tabs,
         // The tab the account chose to open Home on.
         initial: context.read<AppState>().caps.homeTab.clamp(0, widget.tabs.length - 1),
-        header: StoriesStrip(store: _stories),
+        header: Column(mainAxisSize: MainAxisSize.min, children: [const Announcements(), StoriesStrip(store: _stories)]),
         onReload: _stories.load,
       );
 }

@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import 'models.dart';
+import 'social.dart';
 import 'thread.dart';
 
 /// Thrown for any non-2xx answer. [message] is the server's own text when it
@@ -719,6 +720,8 @@ class Api {
 
   Future<void> markRead(String id) => post('/api/v1/notifications/$id/read');
 
+  Future<AppNotification> notification(String id) async => AppNotification.fromJson(((await get('/api/v1/notifications/$id')) as Map).cast());
+
   Future<List<AppNotification>> notificationsSince(String? sinceId) async {
     final j = await get('/api/v1/notifications', {'limit': '30', if (sinceId != null) 'since_id': sinceId});
     final raw = j is List ? j : (j is Map && j['data'] is List ? j['data'] as List : const []);
@@ -729,7 +732,7 @@ class Api {
 
   // ---- Search -----------------------------------------------------------
 
-  Future<({List<Account> accounts, List<Post> posts, List<String> tags})> search(String q) async {
+  Future<({List<Account> accounts, List<Post> posts, List<String> tags, List<Group> groups})> search(String q) async {
     final j = await get('/api/v2/search', {'q': q, 'resolve': 'true', 'limit': '20'}).catchError(
         (_) => get('/api/v1/search', {'q': q, 'resolve': 'true', 'limit': '20'}));
     final m = (j as Map);
@@ -738,6 +741,7 @@ class Api {
       accounts: l('accounts').map(Account.fromJson).toList(),
       posts: (l('statuses').isNotEmpty ? l('statuses') : l('posts')).map(Post.fromJson).toList(),
       tags: ((m['hashtags'] as List?) ?? []).map((t) => t is Map ? '${t['name']}' : '$t').toList(),
+      groups: [for (final g in l('groups')) Group.fromJson(g)],
     );
   }
 

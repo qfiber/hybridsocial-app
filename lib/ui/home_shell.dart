@@ -9,6 +9,9 @@ import 'package:provider/provider.dart';
 
 import '../core/auth.dart';
 import '../core/branding.dart';
+import '../core/incoming.dart';
+import '../core/models.dart';
+import '../core/notify.dart';
 import '../core/outbox.dart';
 import '../core/social.dart';
 import '../l10n/strings.dart';
@@ -22,6 +25,7 @@ import 'groups_screen.dart';
 import 'lists_screen.dart';
 import 'messages_screen.dart';
 import 'notifications_screen.dart';
+import 'post_card.dart' show acctOfLink, openLink;
 import 'pages_screen.dart';
 import 'profile_screen.dart';
 import 'settings_screen.dart';
@@ -93,7 +97,16 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     _live.add(_app.live.opened.listen((_) => _countSoon(Duration.zero)));
     NotificationsScreen.read.addListener(_refreshUnread);
     _followAccount();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _offerUnfinished());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _offerUnfinished();
+      final launched = Notify.takeLaunchTap();
+      if (launched != null) _openTap(launched);
+      Incoming.take().then((s) {
+        if (s != null && mounted) _openShared(s);
+      });
+    });
+    _live.add(Notify.taps.stream.listen(_openTap));
+    _live.add(Incoming.shared.listen(_openShared));
     _startPolling();
   }
 
@@ -175,6 +188,81 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     _unread.dispose();
     _unreadDms.dispose();
     super.dispose();
+  }
+
+  /// Something shared from another app: a link of a server opens in the app,
+  /// the rest goes into a new post, from the account chosen for it.
+  Future<void> _openShared(Shared shared) async {
+    final link = shared.onlyLink;
+    if (link != null) {
+      final owner = _app.sessions.where((x) => x.domain == link.host).firstOrNull;
+      if (owner != null || acctOfLink(link, _app.active?.domain) != null) {
+        if (owner != null && owner.key != _app.active?.key && _app.active?.domain != link.host) {
+          await _app.switchTo(owner);
+          await WidgetsBinding.instance.endOfFrame;
+        }
+        final nav = _nav;
+        if (mounted && nav != null) openLink(nav.context, link);
+        return;
+      }
+    }
+    final who = await _pickPoster();
+    if (who == null || !mounted) return;
+    if (who.key != _app.active?.key) {
+      await _app.switchTo(who);
+      await WidgetsBinding.instance.endOfFrame;
+    }
+    if (!mounted) return;
+    final posted = await Navigator.of(context, rootNavigator: true).push<bool>(MaterialPageRoute(
+      builder: (_) => ComposeScreen(initialText: shared.text.isEmpty ? null : shared.text, initialFiles: shared.files),
+      fullscreenDialog: true,
+    ));
+    if (posted == true) _home.currentState?.refresh();
+  }
+
+  /// With several accounts, which one posts what was shared.
+  Future<Session?> _pickPoster() async {
+    final all = _app.sessions;
+    if (all.length < 2) return _app.active;
+    final s = S.of(context);
+    return showModalBottomSheet<Session>(
+      context: context,
+      useRootNavigator: true,
+      showDragHandle: true,
+      builder: (c) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 8), child: Text(s('shareAs'), style: Theme.of(c).textTheme.titleMedium)),
+          for (final x in all)
+            ListTile(
+              leading: Icon(x.key == _app.active?.key ? Symbols.radio_button_checked : Symbols.radio_button_unchecked),
+              title: Text(x.label, textDirection: TextDirection.ltr),
+              onTap: () => Navigator.pop(c, x),
+            ),
+        ]),
+      ),
+    );
+  }
+
+  /// A system notification was tapped: its account, then what it was about.
+  Future<void> _openTap(NotificationTap t) async {
+    final s = _app.sessions.where((x) => x.key == t.account).firstOrNull;
+    if (s == null) return; // signed out since
+    if (_app.active?.key != s.key) {
+      await _app.switchTo(s);
+      await WidgetsBinding.instance.endOfFrame;
+    }
+    if (!mounted) return;
+    if (t.outbox) return _push(const WaitingScreen());
+    AppNotification? n;
+    if (t.id != null) {
+      try {
+        n = await _app.api.notification(t.id!);
+        if (!n.read) _app.api.markRead(n.id).then((_) => _refreshUnread(), onError: (_) {});
+      } catch (_) {}
+    }
+    final nav = _nav;
+    if (!mounted || nav == null) return;
+    n != null ? openNotification(nav.context, n) : openNotificationTarget(nav.context, targetType: t.targetType, targetId: t.targetId);
   }
 
   Future<void> _refreshUnread() async {

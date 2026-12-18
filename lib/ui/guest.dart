@@ -4,6 +4,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../core/incoming.dart';
 import '../l10n/strings.dart';
 import '../state/app_state.dart';
 import 'desktop.dart';
@@ -43,6 +44,17 @@ class _GuestShellState extends State<GuestShell> {
   final _streams = GlobalKey<StreamsViewState>();
 
   NavigatorState? get _nav => _navs[_tab].currentState;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _remindShared());
+  }
+
+  /// Something shared from another app waits for an account to post it.
+  Future<void> _remindShared() async {
+    if (await Incoming.waiting() && mounted) toast(context, S.of(context)('shareSignIn'));
+  }
 
   void _select(int i) {
     if (i != _tab) return setState(() => _tab = i);

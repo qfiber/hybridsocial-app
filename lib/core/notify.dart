@@ -16,6 +16,9 @@ import 'auth.dart';
 import 'models.dart';
 import 'outbox.dart';
 
+/// Where a tapped notification leads; see [Notify.payload].
+typedef NotificationTap = ({String account, String? id, bool outbox, String? targetType, String? targetId});
+
 /// Real notifications, three ways, so they arrive on every setup:
 ///
 ///  * **UnifiedPush (Android)** — the server already sends standard Web Push
@@ -39,6 +42,34 @@ class Notify {
   static bool get isAndroid => !kIsWeb && Platform.isAndroid;
   static bool get isDesktop => !kIsWeb && (Platform.isLinux || Platform.isWindows || Platform.isMacOS);
 
+  // ---- Taps ----------------------------------------------------------------
+
+  /// What a notification leads to: [account] is a session's key; [id] a
+  /// notification of the server, [outbox] the list of what waits.
+  static String payload(String account, {String? id, bool outbox = false, String? targetType, String? targetId}) =>
+      jsonEncode({'a': account, 'n': ?id, if (outbox) 'o': true, 't': ?targetType, 'i': ?targetId});
+
+  static NotificationTap? parseTap(String? payload) {
+    if (payload == null || payload.isEmpty) return null;
+    try {
+      final j = jsonDecode(payload);
+      if (j is! Map || j['a'] is! String) return null;
+      String? str(Object? v) => v is String && v.isNotEmpty ? v : null;
+      return (account: j['a'] as String, id: str(j['n']), outbox: j['o'] == true, targetType: str(j['t']), targetId: str(j['i']));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Taps while the app runs; the one that started it waits in [takeLaunchTap].
+  static final taps = StreamController<NotificationTap>.broadcast();
+  static NotificationTap? _launchTap;
+  static NotificationTap? takeLaunchTap() {
+    final t = _launchTap;
+    _launchTap = null;
+    return t;
+  }
+
   static Future<void> initLocal() async {
     if (_ready) return;
     const settings = InitializationSettings(
@@ -53,8 +84,16 @@ class Notify {
       ),
     );
     try {
-      await _local.initialize(settings: settings);
+      await _local.initialize(
+        settings: settings,
+        onDidReceiveNotificationResponse: (r) {
+          final t = parseTap(r.payload);
+          if (t != null) taps.add(t);
+        },
+      );
       _ready = true;
+      final launch = await _local.getNotificationAppLaunchDetails();
+      if (launch?.didNotificationLaunchApp ?? false) _launchTap = parseTap(launch!.notificationResponse?.payload);
     } catch (e) {
       debugPrint('notifications init failed: $e');
     }
@@ -73,7 +112,7 @@ class Notify {
     return true;
   }
 
-  static Future<void> show(String title, String body, {String? tag}) async {
+  static Future<void> show(String title, String body, {String? tag, String? payload}) async {
     await initLocal();
     if (!_ready) return;
     const details = NotificationDetails(
@@ -84,7 +123,7 @@ class Notify {
       linux: LinuxNotificationDetails(),
     );
     final id = (tag ?? '$title$body${DateTime.now().millisecondsSinceEpoch}').hashCode & 0x7fffffff;
-    await _local.show(id: id, title: title, body: body, notificationDetails: details);
+    await _local.show(id: id, title: title, body: body, notificationDetails: details, payload: payload);
   }
 
   // ---- Text of one notification ------------------------------------------
@@ -137,7 +176,7 @@ class Notify {
           final fresh = list.where((n) => !n.read).take(5).toList().reversed;
           for (final n in fresh) {
             final who = sessions.length > 1 ? ' · ${session.label}' : '';
-            await show('${titleFor(s, n)}$who', bodyFor(n), tag: '${session.key}:${n.id}');
+            await show('${titleFor(s, n)}$who', bodyFor(n), tag: '${session.key}:${n.id}', payload: payload(session.key, id: n.id));
           }
         }
         await prefs.setString(_seenKey(session), list.first.id);
@@ -161,7 +200,7 @@ class Notify {
     if (failed.isNotEmpty) {
       final s = S((await SharedPreferences.getInstance()).getString('lang') ?? _lang());
       for (final i in failed) {
-        await show(s(switch (i.kind) { 'post' => 'outboxPostFailed', 'message' => 'outboxMessageFailed', _ => 'outboxActionFailed' }), i.text, tag: 'outbox:${i.id}');
+        await show(s(switch (i.kind) { 'post' => 'outboxPostFailed', 'message' => 'outboxMessageFailed', _ => 'outboxActionFailed' }), i.text, tag: 'outbox:${i.id}', payload: payload(i.account, outbox: true));
       }
     }
     return expired;
@@ -276,13 +315,18 @@ class Notify {
     // who learned the endpoint's address.
     if (!message.decrypted) return;
     String title = 'HybridSocial', body = '';
-    String? tag;
+    String? tag, targetType, targetId;
     try {
       final j = jsonDecode(utf8.decode(message.content));
       if (j is Map) {
         title = (j['title'] as String?) ?? title;
         body = (j['body'] as String?) ?? '';
         tag = (j['tag'] ?? j['notification_id'])?.toString();
+        final data = j['data'];
+        if (data is Map) {
+          targetType = data['target_type']?.toString();
+          targetId = data['target_id']?.toString();
+        }
       }
     } catch (_) {
       body = utf8.decode(message.content, allowMalformed: true);
@@ -292,7 +336,9 @@ class Notify {
       final s = sessions.where((x) => x.key == instance).firstOrNull;
       if (s != null) title = '$title · ${s.label}';
     }
-    await show(title, body, tag: tag == null ? null : '$instance:$tag');
+    // The server tags each push "notification-<id>".
+    final id = tag?.startsWith('notification-') ?? false ? tag!.substring(13) : null;
+    await show(title, body, tag: tag == null ? null : '$instance:$tag', payload: payload(instance, id: id, targetType: targetType, targetId: targetId));
   }
 
   static Future<List<String>> distributors() async {

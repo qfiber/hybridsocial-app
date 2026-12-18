@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+New:
+- Profiles: tap the followers or following count to see the list, which keeps loading as you scroll.
+- A tapped system notification opens the post, conversation, group or profile it is about, in the
+  account it belongs to, also when the app was closed.
+- Links to profiles, mentions, groups and pages open in the app, remote profiles included.
+- Android: HybridSocial is in the share menu. Shared text, links, photos and videos open a new post,
+  from the account you choose; a link to a profile or post opens it.
+- Search shows groups.
+- The server team's announcements show above Home, and a dismissed one stays dismissed.
+
 ## 0.1.0-beta.7 — 2026-12-18 (test build, unstable)
 
 New:

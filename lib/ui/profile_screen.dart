@@ -7,6 +7,7 @@ import '../core/api.dart';
 import '../core/branding.dart';
 import '../core/models.dart';
 import '../core/outbox.dart';
+import '../core/social.dart';
 import '../core/open_external.dart';
 import '../l10n/strings.dart';
 import '../state/app_state.dart';
@@ -229,13 +230,22 @@ class _ProfileViewState extends State<ProfileView> {
       ]);
     }
 
-    Widget stat(int? n, String label) => Padding(
-          padding: const EdgeInsetsDirectional.only(end: 20),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(_compact(n), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-            Text(label, style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
-          ]),
+    // A count the account hides can't be opened.
+    Widget stat(int? n, String label, {VoidCallback? onTap}) => Padding(
+          padding: const EdgeInsetsDirectional.only(end: 12),
+          child: InkWell(
+            onTap: n == null ? null : onTap,
+            borderRadius: BorderRadius.circular(8),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(_compact(n), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+                Text(label, style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
+              ]),
+            ),
+          ),
         );
+    void people(bool followers) => Navigator.push(context, MaterialPageRoute(builder: (_) => ConnectionsScreen(account: a, followers: followers)));
     Widget metaRow(IconData icon, String text) => Padding(
           padding: const EdgeInsets.only(top: 6),
           child: Row(children: [
@@ -334,8 +344,8 @@ class _ProfileViewState extends State<ProfileView> {
             const SizedBox(height: 14),
             Row(children: [
               stat(a.postCount, s('posts')),
-              stat(a.followingCount, s('following')),
-              stat(a.followersCount, s('followers')),
+              stat(a.followingCount, s('following'), onTap: () => people(false)),
+              stat(a.followersCount, s('followers'), onTap: () => people(true)),
             ]),
           ]),
         ),
@@ -438,6 +448,35 @@ class _ProfileViewState extends State<ProfileView> {
         ),
       ),
       itemBuilder: (c, p, remove) => PostCard(key: ValueKey(p.id), post: p, onDeleted: remove),
+    );
+  }
+}
+
+/// Who follows an account, or whom it follows, loading more on the way down.
+class ConnectionsScreen extends StatelessWidget {
+  final Account account;
+  final bool followers;
+  const ConnectionsScreen({super.key, required this.account, required this.followers});
+
+  @override
+  Widget build(BuildContext context) {
+    final s = S.of(context);
+    final api = context.read<AppState>().api;
+    return Scaffold(
+      appBar: AppBar(
+        title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(s(followers ? 'followers' : 'following')),
+          Text(account.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13)),
+        ]),
+      ),
+      body: ContentWidth(
+        child: PagedList<Account>(
+          load: (after) => api.connectionsPage(account.id, followers: followers, after: after),
+          idOf: (a) => a.id,
+          itemBuilder: (_, a, _) => AccountTile(a),
+          empty: Notice(icon: Symbols.group, text: s(followers ? 'noFollowers' : 'noFollowing')),
+        ),
+      ),
     );
   }
 }

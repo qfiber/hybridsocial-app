@@ -85,7 +85,10 @@ class ComposeScreen extends StatefulWidget {
   /// A post that waits to be sent, to change first. It is replaced when this
   /// one is sent or kept; see [ComposeScreen.forWaiting].
   final OutboxItem? waiting;
-  const ComposeScreen({super.key, this.replyTo, this.quote, this.editing, this.initialText, this.initialVisibility, this.draft, this.draftMedia = const [], this.target, this.waiting});
+
+  /// Photos and videos to attach, such as those shared from another app.
+  final List<String> initialFiles;
+  const ComposeScreen({super.key, this.replyTo, this.quote, this.editing, this.initialText, this.initialVisibility, this.draft, this.draftMedia = const [], this.target, this.waiting, this.initialFiles = const []});
 
   factory ComposeScreen.forWaiting(OutboxItem item) {
     final d = item.data;
@@ -168,6 +171,7 @@ class _ComposeScreenState extends State<ComposeScreen> {
       }
     }
     if (widget.initialText != null) _text.text = widget.initialText!;
+    if (widget.initialFiles.isNotEmpty) WidgetsBinding.instance.addPostFrameCallback((_) => _attach(widget.initialFiles));
     if (widget.initialVisibility != null) _vis = widget.initialVisibility!;
     final e = widget.editing;
     if (e != null) {
@@ -400,8 +404,15 @@ class _ComposeScreenState extends State<ComposeScreen> {
     final s = S.of(context);
     if (_poll != null) return toast(context, s('pollsMediaExclusive'));
     final res = await FilePicker.pickFiles(type: FileType.media);
+    await _attach([for (final f in res) ?f.path]);
+  }
+
+  /// Adds files up to the server's limit, and starts uploading them.
+  Future<void> _attach(List<String> paths) async {
+    if (!mounted) return;
+    final s = S.of(context);
     final room = _limits.media - _files.length;
-    final picked = [for (final f in res) if (f.path != null) _Attachment(f.path!)];
+    final picked = [for (final p in paths) _Attachment(p)];
     if (picked.length > room && mounted) toast(context, s.f('maxMedia', {'max': _limits.media}));
     final add = picked.take(room.clamp(0, picked.length)).toList();
     setState(() => _files.addAll(add));
