@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
+import 'package:record/record.dart';
 import 'package:video_player/video_player.dart';
 
 import '../core/open_external.dart';
@@ -113,6 +114,21 @@ class CleanVoiceSwitch extends StatelessWidget {
   const CleanVoiceSwitch({super.key});
 
   static bool get offered => defaultTargetPlatform == TargetPlatform.android;
+
+  /// How a voice message is recorded. Clean, it goes through the phone's
+  /// processing for calls (the voice-communication source), which takes out
+  /// steady noise, echo and wind far better than the noise effect alone on the
+  /// plain microphone, and keeps the voice at an even level.
+  static RecordConfig config(bool clean) => RecordConfig(
+        encoder: AudioEncoder.aacLc,
+        bitRate: 64000,
+        sampleRate: clean ? 48000 : 44100,
+        numChannels: 1,
+        noiseSuppress: clean,
+        echoCancel: clean,
+        autoGain: clean,
+        androidConfig: AndroidRecordConfig(audioSource: clean ? AndroidAudioSource.voiceCommunication : AndroidAudioSource.defaultSource),
+      );
 
   @override
   Widget build(BuildContext context) {

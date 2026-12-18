@@ -11,7 +11,10 @@ import 'package:hybridsocial/core/notify.dart';
 import 'package:hybridsocial/l10n/strings.dart';
 import 'package:hybridsocial/state/app_state.dart';
 import 'package:hybridsocial/ui/post_card.dart';
+import 'package:hybridsocial/ui/media_viewer.dart';
 import 'package:hybridsocial/ui/profile_screen.dart';
+import 'package:hybridsocial/ui/voice.dart';
+import 'package:record/record.dart';
 import 'package:hybridsocial/ui/stories.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -131,5 +134,20 @@ void main() {
     await open(t, const Scaffold(body: Announcements()));
     expect(find.text('Maintenance tonight'), findsNothing);
     expect(find.text('Welcome!'), findsOneWidget);
+  });
+
+  test('the video bar tells the time as a clock', () {
+    expect(VideoBar.clock(const Duration(seconds: 7)), '0:07');
+    expect(VideoBar.clock(const Duration(minutes: 12, seconds: 34)), '12:34');
+    expect(VideoBar.clock(const Duration(hours: 1, minutes: 2, seconds: 3)), '1:02:03');
+    expect(VideoBar.clock(const Duration(seconds: -2)), '0:00');
+  });
+
+  test('a clean voice message goes through the phone\'s processing for calls', () {
+    final clean = CleanVoiceSwitch.config(true), plain = CleanVoiceSwitch.config(false);
+    expect((clean.noiseSuppress, clean.echoCancel, clean.autoGain), (true, true, true));
+    expect(clean.androidConfig.audioSource, AndroidAudioSource.voiceCommunication);
+    expect((plain.noiseSuppress, plain.echoCancel, plain.autoGain), (false, false, false));
+    expect(plain.androidConfig.audioSource, AndroidAudioSource.defaultSource);
   });
 }

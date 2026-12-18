@@ -11,6 +11,12 @@ New:
   from the account you choose; a link to a profile or post opens it.
 - Search shows groups.
 - The server team's announcements show above Home, and a dismissed one stays dismissed.
+- Videos in posts have a bar with play and pause, the time, a seek bar and a mute button, above
+  the phone's own buttons (a volume slider too on computers).
+
+Improved:
+- Noise reduction for voice messages records through the phone's processing for calls, which also
+  takes out echo and keeps the voice at an even level.
 
 ## 0.1.0-beta.7 — 2026-12-18 (test build, unstable)
 

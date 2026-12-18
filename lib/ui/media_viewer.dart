@@ -65,7 +65,10 @@ class _MediaViewerState extends State<MediaViewer> {
           ),
         ],
       ),
-      body: Column(children: [
+      // Keeps the video's buttons above the phone's own.
+      body: SafeArea(
+        top: false,
+        child: Column(children: [
         Expanded(
           child: PageView.builder(
             controller: _pc,
@@ -98,6 +101,7 @@ class _MediaViewerState extends State<MediaViewer> {
             child: Text(cur.description!, style: const TextStyle(color: Colors.white)),
           ),
       ]),
+      ),
     );
   }
 }
@@ -199,10 +203,7 @@ class _WideVideoState extends State<WideVideo> {
               right: 0,
               bottom: 0,
               child: SafeArea(
-                child: Directionality(
-                  textDirection: TextDirection.ltr,
-                  child: VideoProgressIndicator(_c, allowScrubbing: true, padding: const EdgeInsets.fromLTRB(12, 8, 12, 16)),
-                ),
+                child: VideoBar(player: _c, onUse: _hideSoon),
               ),
             ),
           ],
@@ -377,12 +378,107 @@ class _PlayerState extends State<Player> {
           left: 0,
           right: 0,
           bottom: 0,
-          child: Directionality(
-            textDirection: TextDirection.ltr,
-            child: VideoProgressIndicator(_c, allowScrubbing: true, padding: const EdgeInsets.fromLTRB(12, 8, 12, 16)),
-          ),
+          child: widget.audio
+              ? Directionality(
+                  textDirection: TextDirection.ltr,
+                  child: VideoProgressIndicator(_c, allowScrubbing: true, padding: const EdgeInsets.fromLTRB(12, 8, 12, 16)),
+                )
+              : VideoBar(player: _c),
         ),
       ]),
+    );
+  }
+}
+
+/// Play and pause, where the clip is, and its sound, along a video's foot.
+class VideoBar extends StatelessWidget {
+  final VideoPlayerController player;
+
+  /// Told of each touch, so buttons that hide themselves stay a while.
+  final VoidCallback? onUse;
+  const VideoBar({super.key, required this.player, this.onUse});
+
+  static final _before = Expando<double>();
+
+  /// 0:07, 12:34 or 1:02:03.
+  static String clock(Duration d) {
+    final t = d.isNegative ? 0 : d.inSeconds;
+    String two(int n) => n.toString().padLeft(2, '0');
+    final h = t ~/ 3600, m = t % 3600 ~/ 60, sec = t % 60;
+    return h > 0 ? '$h:${two(m)}:${two(sec)}' : '$m:${two(sec)}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = S.of(context);
+    final wide = defaultTargetPlatform == TargetPlatform.linux || defaultTargetPlatform == TargetPlatform.windows || defaultTargetPlatform == TargetPlatform.macOS;
+    const label = TextStyle(color: Colors.white, fontSize: 12, fontFeatures: [FontFeature.tabularFigures()]);
+    return ValueListenableBuilder<VideoPlayerValue>(
+      valueListenable: player,
+      builder: (context, v, _) {
+        final total = v.duration.inMilliseconds;
+        final at = total > 0 ? v.position.inMilliseconds.clamp(0, total) : 0;
+        final muted = v.volume == 0;
+        void use(void Function() f) {
+          f();
+          onUse?.call();
+        }
+
+        return GestureDetector(
+          // A touch between the buttons doesn't pause the clip behind them.
+          behavior: HitTestBehavior.opaque,
+          onTap: onUse ?? () {},
+          child: DecoratedBox(
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(begin: Alignment.bottomCenter, end: Alignment.topCenter, colors: [Colors.black87, Colors.transparent]),
+            ),
+            child: Directionality(
+              textDirection: TextDirection.ltr,
+              child: SliderTheme(
+                data: SliderTheme.of(context).copyWith(
+                  trackHeight: 3,
+                  activeTrackColor: Colors.white,
+                  inactiveTrackColor: Colors.white30,
+                  thumbColor: Colors.white,
+                  overlayColor: Colors.white24,
+                  thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7),
+                  overlayShape: const RoundSliderOverlayShape(overlayRadius: 16),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(4, 16, 4, 4),
+                  child: Row(children: [
+                    IconButton(
+                      color: Colors.white,
+                      tooltip: s(v.isPlaying ? 'pause' : 'play'),
+                      icon: Icon(v.isPlaying ? Icons.pause : Icons.play_arrow),
+                      onPressed: () => use(v.isPlaying ? player.pause : player.play),
+                    ),
+                    Text(clock(Duration(milliseconds: at)), style: label),
+                    Expanded(
+                      child: Slider(
+                        value: total > 0 ? at / total : 0,
+                        onChanged: total > 0 ? (x) => use(() => player.seekTo(Duration(milliseconds: (x * total).round()))) : null,
+                      ),
+                    ),
+                    Text(clock(v.duration), style: label),
+                    IconButton(
+                      color: Colors.white,
+                      tooltip: s(muted ? 'unmute' : 'mute'),
+                      icon: Icon(muted ? Icons.volume_off : Icons.volume_up),
+                      onPressed: () => use(() {
+                        if (!muted) _before[player] = v.volume;
+                        player.setVolume(muted ? (_before[player] ?? 1) : 0);
+                      }),
+                    ),
+                    // Phones have volume keys; computers get a slider.
+                    if (wide) SizedBox(width: 96, child: Slider(value: v.volume.clamp(0, 1), onChanged: (x) => use(() => player.setVolume(x)))),
+                  ]),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }

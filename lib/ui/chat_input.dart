@@ -159,7 +159,7 @@ class _ChatInputState extends State<ChatInput> {
         return;
       }
       final dir = await privateTempDir();
-      await r.start(RecordConfig(encoder: AudioEncoder.aacLc, bitRate: 64000, numChannels: 1, noiseSuppress: CleanVoiceSwitch.offered && app.cleanVoice), path: '${dir.path}/voice-${DateTime.now().millisecondsSinceEpoch}.m4a');
+      await r.start(CleanVoiceSwitch.config(CleanVoiceSwitch.offered && app.cleanVoice), path: '${dir.path}/voice-${DateTime.now().millisecondsSinceEpoch}.m4a');
     } catch (_) {
       if (mounted) toast(context, s('dm.no_microphone'));
       return;
