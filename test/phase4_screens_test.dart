@@ -297,6 +297,18 @@ void main() {
     }
   });
 
+  testWidgets('opening the notifications marks them as read, as on the website', (t) async {
+    var seen = 0;
+    await open(t, NotificationsScreen(onSeen: () => seen++));
+    expect(app.did('POST'), contains('notifications/clear'));
+    expect(seen, 1);
+    await t.tap(find.text('Mark all as read'));
+    await settle(t);
+    expect(seen, 2);
+    await close(t);
+    expect(seen, 3); // and once more on leaving, for what came meanwhile
+  });
+
   testWidgets('messages and notifications open without a connection', (t) async {
     final dir = Directory.systemTemp.createTempSync('outbox');
     Outbox.openAt(dir);

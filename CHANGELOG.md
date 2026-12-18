@@ -9,6 +9,8 @@ New:
   already were.
 
 Fixed:
+- Opening the notifications marks them as read and clears the count at once, as on the website.
+  The count no longer counts what arrives while they are open, and a failed "mark all as read" says so.
 - A video that can't load without a connection says so and offers to try again, instead of opening
   the browser. The same goes for voice messages and Streams.
 - Network errors are in the app's language instead of "Failed host lookup".
