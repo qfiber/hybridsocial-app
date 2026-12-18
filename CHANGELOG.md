@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.0-beta.8 — 2026-12-18 (test build, unstable)
 
 New:
 - Profiles: tap the followers or following count to see the list, which keeps loading as you scroll.
