@@ -99,7 +99,8 @@ void main() {
     expect(Shared.fromMap({'text': 'https://example.social/@amal'}).onlyLink?.host, 'example.social');
     expect(Shared.fromMap({'text': 'just words'}).onlyLink, isNull);
     final f = Shared.fromMap({'files': ['/a.jpg', 3]});
-    expect((f.files, f.isEmpty), (['/a.jpg'], false));
+    expect(f.files, ['/a.jpg']);
+    expect(f.isEmpty, isFalse);
     expect(Shared.fromMap({}).isEmpty, isTrue);
   });
 
