@@ -141,9 +141,17 @@ class _ChatInputState extends State<ChatInput> {
     }
   }
 
+  Future<void> _voiceOptions() => showModalBottomSheet<void>(
+        context: context,
+        useRootNavigator: true,
+        showDragHandle: true,
+        builder: (_) => const SafeArea(child: Padding(padding: EdgeInsets.only(bottom: 16), child: CleanVoiceSwitch())),
+      );
+
   Future<void> _startRecording() async {
     final s = S.of(context);
-    final max = context.read<AppState>().caps.voiceMax;
+    final app = context.read<AppState>();
+    final max = app.caps.voiceMax;
     final r = _recorder ??= AudioRecorder();
     try {
       if (!await r.hasPermission()) {
@@ -151,7 +159,7 @@ class _ChatInputState extends State<ChatInput> {
         return;
       }
       final dir = await privateTempDir();
-      await r.start(const RecordConfig(encoder: AudioEncoder.aacLc, bitRate: 64000, numChannels: 1), path: '${dir.path}/voice-${DateTime.now().millisecondsSinceEpoch}.m4a');
+      await r.start(RecordConfig(encoder: AudioEncoder.aacLc, bitRate: 64000, numChannels: 1, noiseSuppress: CleanVoiceSwitch.offered && app.cleanVoice), path: '${dir.path}/voice-${DateTime.now().millisecondsSinceEpoch}.m4a');
     } catch (_) {
       if (mounted) toast(context, s('dm.no_microphone'));
       return;
@@ -305,7 +313,12 @@ class _ChatInputState extends State<ChatInput> {
                     if (canSend || _uploading || _failed != null || !context.select((AppState a) => a.caps.voice))
                       IconButton.filled(tooltip: s('dm.send'), icon: const Icon(Symbols.send), onPressed: canSend ? _send : null)
                     else
-                      IconButton(tooltip: s('dm.record_voice'), icon: const Icon(Symbols.mic), onPressed: _record),
+                      // A long press offers noise reduction, so it can't also show the name.
+                      Tooltip(
+                        message: s('dm.record_voice'),
+                        triggerMode: TooltipTriggerMode.manual,
+                        child: IconButton(icon: const Icon(Symbols.mic), onPressed: _record, onLongPress: CleanVoiceSwitch.offered ? _voiceOptions : null),
+                      ),
                   ]),
           ),
         ]),

@@ -26,6 +26,10 @@ class Sound {
   static const unasked = 3 << 20, asked = 20 << 20;
 
   static const _channel = MethodChannel('hybridsocial/sound');
+
+  /// Whether the phone can take the noise out of a recording as it is made.
+  static final Future<bool> canReduceNoise =
+      _channel.invokeMethod<bool>('canReduceNoise').then((v) => v ?? false, onError: (_) => false);
   static final _known = <String, Sound>{};
   static final _coming = <(String, int), Future<Sound?>>{};
 

@@ -14,6 +14,7 @@ import '../core/models.dart';
 import '../core/outbox.dart';
 import '../l10n/strings.dart';
 import '../state/app_state.dart';
+import 'forms.dart';
 import 'widgets.dart';
 
 class _Attachment {
@@ -587,7 +588,7 @@ class _ComposeScreenState extends State<ComposeScreen> {
         toast(context, s('outboxKept'));
         Navigator.pop(context);
       } else if (mounted) {
-        toast(context, '${s('publishFailed')}\n$e');
+        toast(context, '${s('publishFailed')}\n${errorText(s, e)}');
       }
     } finally {
       if (mounted) setState(() => _sending = false);
@@ -641,7 +642,7 @@ class _ComposeScreenState extends State<ComposeScreen> {
         if (mounted) toast(context, s('draftOnDevice'));
         return true;
       }
-      if (mounted) toast(context, '$e');
+      if (mounted) toast(context, errorText(S.of(context), e));
       return false;
     }
   }

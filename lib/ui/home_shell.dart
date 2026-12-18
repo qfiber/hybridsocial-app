@@ -91,6 +91,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       }
     }));
     _live.add(_app.live.opened.listen((_) => _countSoon(Duration.zero)));
+    NotificationsScreen.read.addListener(_refreshUnread);
     _followAccount();
     WidgetsBinding.instance.addPostFrameCallback((_) => _offerUnfinished());
     _startPolling();
@@ -165,6 +166,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     _poll?.cancel();
     _soon?.cancel();
     _app.removeListener(_followAccount);
+    NotificationsScreen.read.removeListener(_refreshUnread);
     for (final s in _live) {
       s.cancel();
     }
@@ -178,7 +180,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   Future<void> _refreshUnread() async {
     try {
       final n = await _app.api.unreadNotifications();
-      if (mounted) _unread.value = n;
+      if (mounted) _unread.value = _inNotifications ? 0 : n;
     } catch (_) {}
     try {
       final l = await _app.api.conversations();
@@ -237,8 +239,17 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     WidgetsBinding.instance.addPostFrameCallback((_) => _explore.currentState?.openSearch());
   }
 
+  /// While the notifications are on screen, they count as seen.
+  bool _inNotifications = false;
+
   Future<void> _openNotifications() async {
-    await _push(const NotificationsScreen());
+    _inNotifications = true;
+    _unread.value = 0;
+    try {
+      await _push(NotificationsScreen(onSeen: _refreshUnread));
+    } finally {
+      _inNotifications = false;
+    }
     _refreshUnread();
   }
 

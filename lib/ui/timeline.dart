@@ -10,6 +10,7 @@ import '../core/feed_db.dart';
 import '../core/models.dart';
 import '../l10n/strings.dart';
 import '../state/app_state.dart';
+import 'forms.dart';
 import 'post_card.dart';
 import 'widgets.dart';
 
@@ -449,7 +450,7 @@ class PagedListState<T extends Object> extends State<PagedList<T>> with WidgetsB
     if (_items.isEmpty && _loading) {
       body = ListView(controller: _scroll, children: [if (head != null) head, const Padding(padding: EdgeInsets.all(48), child: Center(child: CircularProgressIndicator()))]);
     } else if (_items.isEmpty && _error != null) {
-      body = ListView(controller: _scroll, children: [if (head != null) head, Notice(icon: Icons.cloud_off, text: '${s('error')}\n$_error', onRetry: refresh)]);
+      body = ListView(controller: _scroll, children: [if (head != null) head, Notice(icon: Icons.cloud_off, text: '${s('error')}\n${errorText(s, _error!)}', onRetry: refresh)]);
     } else if (_items.isEmpty) {
       body = ListView(controller: _scroll, children: [if (head != null) head, widget.empty ?? Notice(icon: Icons.inbox_outlined, text: s('empty'))]);
     } else {
@@ -623,7 +624,7 @@ class _TagScreenState extends State<TagScreen> {
       await call();
       if (mounted) setState(done);
     } catch (e) {
-      if (mounted) toast(context, '$e');
+      if (mounted) toast(context, errorText(S.of(context), e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }

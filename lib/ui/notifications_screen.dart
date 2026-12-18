@@ -13,6 +13,7 @@ import '../core/outbox.dart';
 import '../l10n/strings.dart';
 import '../state/app_state.dart';
 import 'account_settings.dart';
+import 'forms.dart';
 import 'groups_screen.dart';
 import 'messages_screen.dart';
 import 'pages_screen.dart';
@@ -106,7 +107,7 @@ class _NotificationRowState extends State<NotificationRow> {
   void _open() {
     if (!n.read) {
       setState(() => n.read = true);
-      context.read<AppState>().api.markRead(n.id).catchError((_) {});
+      context.read<AppState>().api.markRead(n.id).then((_) => NotificationsScreen.read.value++, onError: (_) {});
     }
     final target = n.targetId;
     final Widget? page = switch (n.type) {
@@ -242,7 +243,12 @@ class _NotificationRowState extends State<NotificationRow> {
 /// Notifications as their own page (opened from the bell or the More sheet,
 /// as on the web): "mark all read" and the filter tabs.
 class NotificationsScreen extends StatefulWidget {
-  const NotificationsScreen({super.key});
+  /// Told each time they are marked as read here, so the counts can follow.
+  final VoidCallback? onSeen;
+
+  /// Grows when one notification is marked as read, wherever it was opened.
+  static final read = ValueNotifier<int>(0);
+  const NotificationsScreen({super.key, this.onSeen});
   @override
   State<NotificationsScreen> createState() => _NotificationsScreenState();
 }
@@ -251,10 +257,26 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   final _lists = [for (final _ in _tabs) GlobalKey<PagedListState<AppNotification>>()];
   StreamSubscription<LiveEvent>? _live;
 
+  late final AppState _app = context.read<AppState>();
+
+  /// Opening the page is "I saw them", as on the website: the counts go to
+  /// zero, while the rows keep their dot until opened. [quiet] leaves out the
+  /// message when the server can't be told.
+  Future<void> _markAll({bool quiet = true}) async {
+    try {
+      await _app.api.markAllRead();
+    } catch (e) {
+      if (!quiet && mounted) toast(context, errorText(S.of(context), e));
+      return;
+    }
+    widget.onSeen?.call();
+  }
+
   @override
   void initState() {
     super.initState();
-    _live = context.read<AppState>().live.events.where((e) => e.name == 'notification' && e.map.isNotEmpty).listen((e) {
+    _markAll();
+    _live = _app.live.events.where((e) => e.name == 'notification' && e.map.isNotEmpty).listen((e) {
       for (var i = 0; i < _tabs.length; i++) {
         final types = _tabs[i].$2;
         if (types != null && !types.contains(e.map['type'])) continue;
@@ -267,13 +289,14 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   @override
   void dispose() {
     _live?.cancel();
+    // What came in while the page was open was seen too.
+    _markAll();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final s = S.of(context);
-    final app = context.read<AppState>();
     return DefaultTabController(
       length: _tabs.length,
       child: Scaffold(
@@ -284,7 +307,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
               icon: const Icon(Symbols.done_all, size: 18),
               label: Text(s('markAllRead')),
               onPressed: () async {
-                await app.api.markAllRead().catchError((_) {});
+                await _markAll(quiet: false);
                 for (final k in _lists) {
                   k.currentState?.refresh();
                 }

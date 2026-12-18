@@ -8,14 +8,17 @@ import 'package:provider/provider.dart';
 
 import '../core/api.dart';
 import '../core/models.dart';
+import '../core/outbox.dart';
 import '../l10n/strings.dart';
 import '../state/app_state.dart';
 import 'compose_screen.dart';
+import 'forms.dart';
 import 'guest.dart';
 import 'post_card.dart';
 import 'profile_screen.dart';
 import 'thread_view.dart';
 import 'timeline.dart' show FilterScope;
+import 'waiting_screen.dart';
 import 'widgets.dart';
 
 // The post card's deeper interactions, after the web's PostActions.svelte,
@@ -248,7 +251,7 @@ class _GroupPickerState extends State<_GroupPicker> {
           child: FutureBuilder(
             future: widget.load,
             builder: (c, snap) {
-              if (snap.hasError) return Notice(icon: Symbols.cloud_off, text: '${s('error')}\n${snap.error}');
+              if (snap.hasError) return Notice(icon: Symbols.cloud_off, text: '${s('error')}\n${errorText(s, snap.error!)}');
               if (!snap.hasData) return const SizedBox(height: 160, child: Center(child: CircularProgressIndicator()));
               final all = snap.data!.items;
               if (all.isEmpty) return Notice(icon: Symbols.groups, text: '${s('noGroups')}\n${s('noGroupsHint')}');
@@ -446,7 +449,7 @@ class _PollViewState extends State<PollView> {
             options: [for (var i = 0; i < poll.options.length; i++) (poll.options[i].$1, poll.options[i].$2 + (_chosen.contains(i) ? 1 : 0))],
           ));
     } catch (e) {
-      if (mounted) toast(context, '$e');
+      if (mounted) toast(context, errorText(S.of(context), e));
     } finally {
       if (mounted) setState(() => _sending = false);
     }
@@ -631,7 +634,7 @@ Future<void> showReportSheet(BuildContext context, Account account, {Post? post}
                           if (c.mounted) Navigator.pop(c, true);
                         } catch (e) {
                           set(() => sending = false);
-                          if (c.mounted) toast(c, '$e');
+                          if (c.mounted) toast(c, errorText(S.of(c), e));
                         }
                       },
                 child: Text(s('send')),
@@ -720,10 +723,27 @@ class _CommentsSheetState extends State<_CommentsSheet> {
     super.initState();
     _load();
     _text.addListener(() => setState(() {}));
+    _waiting = Outbox.items(_account, thread: _thread);
+    Outbox.changes.addListener(_onOutbox);
+  }
+
+  // ---- Comments waiting for a connection ----
+
+  late final _account = context.read<AppState>().active!.key;
+  late final _thread = 'post:${widget.post.rootId ?? widget.post.id}';
+  List<OutboxItem> _waiting = const [];
+
+  void _onOutbox() {
+    final now = Outbox.items(_account, thread: _thread);
+    final ids = {for (final i in now) i.id};
+    final gone = _waiting.any((i) => !ids.contains(i.id));
+    setState(() => _waiting = now);
+    if (gone) _load();
   }
 
   @override
   void dispose() {
+    Outbox.changes.removeListener(_onOutbox);
     _text.dispose();
     _scroll.dispose();
     super.dispose();
@@ -742,13 +762,16 @@ class _CommentsSheetState extends State<_CommentsSheet> {
   Future<void> _send() async {
     final text = _text.text.trim();
     if (text.isEmpty) return;
-    final api = context.read<AppState>().api;
+    final app = context.read<AppState>();
     final parent = _replyTo ?? widget.post;
+    final key = Outbox.newKey();
+    Map<String, dynamic>? body;
     setState(() => _sending = true);
     try {
       final vis = widget.post.visibility == 'public' || widget.post.visibility == 'unlisted' ? 'public' : widget.post.visibility;
       final mention = _replyTo != null && !text.contains(_replyTo!.account.acct) ? '${_replyTo!.account.acct} ' : '';
-      final made = await api.createPost(content: '$mention$text', parentId: parent.id, visibility: vis);
+      body = Api.postBody(content: '$mention$text', parentId: parent.id, visibility: vis);
+      final made = await app.api.sendPost(body, key: key);
       if (!mounted) return;
       setState(() {
         _replies = [...?_replies, ?made];
@@ -761,9 +784,28 @@ class _CommentsSheetState extends State<_CommentsSheet> {
         if (_scroll.hasClients) _scroll.animateTo(_scroll.position.maxScrollExtent, duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
       });
     } catch (e) {
-      if (mounted) toast(context, '$e');
+      final kept = body != null && noAnswer(e) && await _keep(body, parent, key, tried: !Outbox.neverLeft(e));
+      if (!mounted) return;
+      if (kept) {
+        setState(() {
+          _text.clear();
+          _replyTo = null;
+        });
+        app.sendWaiting(now: false);
+      }
+      toast(context, kept ? S.of(context)('outboxKept') : errorText(S.of(context), e));
     } finally {
       if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  Future<bool> _keep(Map<String, dynamic> body, Post parent, String key, {required bool tried}) async {
+    try {
+      await Outbox.add(account: _account, kind: 'post', thread: _thread, data: {...body, '_reply': ?parent.raw}, key: key, tried: tried);
+      return true;
+    } catch (e) {
+      debugPrint('outbox add: $e');
+      return false;
     }
   }
 
@@ -787,7 +829,7 @@ class _CommentsSheetState extends State<_CommentsSheet> {
     final locked = widget.post.meta.repliesLocked;
     Widget body;
     if (_error != null) {
-      body = Notice(icon: Symbols.cloud_off, text: s('error'), onRetry: _load);
+      body = SingleChildScrollView(child: Notice(icon: Symbols.cloud_off, text: errorText(s, _error!), onRetry: _load));
     } else if (_replies == null) {
       body = const Center(child: CircularProgressIndicator());
     } else if (_replies!.isEmpty) {
@@ -823,6 +865,14 @@ class _CommentsSheetState extends State<_CommentsSheet> {
       ),
       Divider(height: 1, color: cs.outlineVariant),
       Expanded(child: body),
+      for (final i in _waiting.take(3))
+        ListTile(
+          dense: true,
+          leading: Icon(i.state == OutboxState.failed ? Symbols.error : Symbols.schedule_send, color: i.state == OutboxState.failed ? cs.error : cs.onSurfaceVariant),
+          title: Text(i.text, maxLines: 1, overflow: TextOverflow.ellipsis),
+          subtitle: Text(outboxStatus(s, i)),
+          onTap: () => outboxActions(context, i),
+        ),
       Divider(height: 1, color: cs.outlineVariant),
       if (locked)
         Padding(

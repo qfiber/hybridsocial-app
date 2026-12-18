@@ -8,6 +8,7 @@ import '../core/models.dart';
 import '../l10n/strings.dart';
 import '../state/app_state.dart';
 import 'feed_tabs.dart';
+import 'forms.dart';
 import 'post_card.dart';
 import 'profile_screen.dart';
 import 'timeline.dart';
@@ -71,7 +72,7 @@ class ExploreViewState extends State<ExploreView> {
       final r = await context.read<AppState>().api.search(q);
       if (mounted && q == _last) setState(() => _res = r);
     } catch (e) {
-      if (mounted) toast(context, '$e');
+      if (mounted) toast(context, errorText(S.of(context), e));
     } finally {
       if (mounted) setState(() => _searching = false);
     }

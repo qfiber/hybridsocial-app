@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../core/models.dart';
 import '../l10n/strings.dart';
 import '../state/app_state.dart';
+import 'forms.dart';
 import 'post_card.dart';
 import 'thread_view.dart';
 import 'timeline.dart' show FilterScope;
@@ -98,7 +99,7 @@ class _PostScreenState extends State<PostScreen> {
                   if (post != null) PostCard(post: post, expanded: true, onDeleted: () => Navigator.pop(context), onReplied: _load),
                   // Reloading (after a reply) keeps the replies on screen.
                   if (_loading && _after.isEmpty) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),
-                  if (_error != null) Notice(icon: Icons.cloud_off, text: '${s('error')}\n$_error', onRetry: _load),
+                  if (_error != null) Notice(icon: Icons.cloud_off, text: '${s('error')}\n${errorText(s, _error!)}', onRetry: _load),
                 ]),
                 if (post != null && _after.isNotEmpty) ThreadReplies(root: post, replies: _after, onRemoved: (p) => setState(() => _after.remove(p))),
                 const SliverToBoxAdapter(child: SizedBox(height: 80)),

@@ -18,6 +18,7 @@ import '../l10n/strings.dart';
 import '../state/app_state.dart';
 import 'desktop.dart';
 import 'feed_tabs.dart';
+import 'forms.dart';
 import 'media_viewer.dart';
 import 'streams_screen.dart' show directionOf;
 import 'widgets.dart';
@@ -442,7 +443,7 @@ class _StoryViewerState extends State<StoryViewer> with SingleTickerProviderStat
       await widget.api.reactToStory(st.id, now);
     } catch (e) {
       st.reaction = old;
-      if (mounted) toast(context, '$e');
+      if (mounted) toast(context, errorText(S.of(context), e));
     } finally {
       _reacting = false;
       if (mounted) setState(() {});
@@ -471,7 +472,7 @@ class _StoryViewerState extends State<StoryViewer> with SingleTickerProviderStat
         return;
       } catch (e) {
         if (!mounted) return;
-        toast(context, '$e');
+        toast(context, errorText(S.of(context), e));
       }
     }
     _resume('sheet');
@@ -754,7 +755,7 @@ class _Viewers extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.all(32),
                   child: r.hasError
-                      ? Text('${s('error')}\n${r.error}', textAlign: TextAlign.center)
+                      ? Text('${s('error')}\n${errorText(s, r.error!)}', textAlign: TextAlign.center)
                       : rows == null
                           ? const CircularProgressIndicator()
                           : Text(s('storyNoViewers'), style: TextStyle(color: grey)),
@@ -842,7 +843,7 @@ class _StoryComposerState extends State<StoryComposer> {
       if (!mounted) return;
       setState(() {
         _sending = false;
-        _error = e is ApiException && e.message == 'story.limit_reached' ? s('storyLimit') : '${s('storyFailed')}\n$e';
+        _error = e is ApiException && e.message == 'story.limit_reached' ? s('storyLimit') : '${s('storyFailed')}\n${errorText(s, e)}';
       });
     }
   }

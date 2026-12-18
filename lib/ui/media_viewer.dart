@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/foundation.dart';
@@ -84,7 +85,7 @@ class _MediaViewerState extends State<MediaViewer> {
               }
               return InteractiveViewer(
                 maxScale: 5,
-                child: Center(child: CachedNetworkImage(cacheManager: AppImageCache.instance, imageUrl: m.url, fit: BoxFit.contain, placeholder: (_, _) => const CircularProgressIndicator())),
+                child: Center(child: CachedNetworkImage(cacheManager: AppImageCache.instance, imageUrl: m.url, fit: BoxFit.contain, placeholder: (_, _) => const CircularProgressIndicator(), errorWidget: (_, _, _) => Text(s('checkConnection'), textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 16)))),
               );
             },
           ),
@@ -223,13 +224,32 @@ class Player extends StatefulWidget {
   /// Linux and Windows play through libmpv (see main.dart).
   static bool get supported => !kIsWeb;
 
+  /// Whether the file's server answers at all: a file that doesn't play for
+  /// lack of a connection won't open in the browser either.
+  static Future<bool> Function(String url) reachable = _reachable;
+
+  static Future<bool> _reachable(String url) async {
+    final c = HttpClient()..connectionTimeout = const Duration(seconds: 6);
+    try {
+      await (await c.headUrl(Uri.parse(url))).close().timeout(const Duration(seconds: 8));
+      return true;
+    } catch (_) {
+      return false;
+    } finally {
+      c.close(force: true);
+    }
+  }
+
   @override
   State<Player> createState() => _PlayerState();
 }
 
 class _PlayerState extends State<Player> {
-  late final VideoPlayerController _c = VideoPlayerController.networkUrl(Uri.parse(widget.url));
-  Object? _error;
+  late VideoPlayerController _c;
+  bool _failed = false, _offline = false;
+
+  /// Asked for by hand, so it plays even where nothing starts by itself.
+  bool _retried = false;
   Sound? _sound;
 
   @override
@@ -240,19 +260,55 @@ class _PlayerState extends State<Player> {
         if (mounted) setState(() => _sound = s);
       });
     }
-    _c.initialize().then((_) {
-      if (!mounted) return;
-      _c.setLooping(widget.looping);
-      if (widget.autoplay) _c.play();
+    _open();
+  }
+
+  /// [at] is where it stopped, when the connection was lost on the way.
+  Future<void> _open([Duration at = Duration.zero]) async {
+    final c = _c = VideoPlayerController.networkUrl(Uri.parse(widget.url));
+    c.addListener(_tick);
+    try {
+      await c.initialize();
+      if (!mounted || c != _c) return;
+      c.setLooping(widget.looping);
+      if (at > Duration.zero) await c.seekTo(at);
+      if (!mounted || c != _c) return;
+      if (widget.autoplay || _retried) c.play();
       setState(() {});
-    }, onError: (Object e) {
-      if (mounted) setState(() => _error = e);
+    } catch (_) {
+      _fail(c);
+    }
+  }
+
+  bool _checking = false;
+
+  Future<void> _fail(VideoPlayerController c) async {
+    if (_checking || !mounted || c != _c) return;
+    _checking = true;
+    final there = await Player.reachable(widget.url);
+    _checking = false;
+    if (!mounted || c != _c) return;
+    setState(() {
+      _failed = true;
+      _offline = !there;
     });
-    _c.addListener(_tick);
+  }
+
+  void _retry() {
+    final old = _c;
+    old.removeListener(_tick);
+    setState(() {
+      _failed = false;
+      _retried = true;
+      _open(old.value.position);
+    });
+    old.dispose();
   }
 
   void _tick() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    if (_c.value.hasError && !_failed) _fail(_c);
+    setState(() {});
   }
 
   @override
@@ -264,12 +320,23 @@ class _PlayerState extends State<Player> {
 
   @override
   Widget build(BuildContext context) {
-    if (_error != null) {
+    if (_failed) {
+      final s = S.of(context);
       return Center(
-        child: FilledButton.icon(
-          onPressed: () => openExternal(Uri.tryParse(widget.url)),
-          icon: const Icon(Icons.open_in_new),
-          label: Text(S.of(context)('openInBrowser')),
+        child: Padding(
+          padding: const EdgeInsets.all(32),
+          child: Column(mainAxisSize: MainAxisSize.min, spacing: 16, children: [
+            Icon(_offline ? Icons.cloud_off : Icons.error_outline, size: 56, color: Colors.white70),
+            Text(s(_offline ? 'mediaOffline' : 'mediaFailed'), textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 16)),
+            FilledButton.icon(onPressed: _retry, icon: const Icon(Icons.refresh), label: Text(s('retry'))),
+            if (!_offline)
+              TextButton.icon(
+                style: TextButton.styleFrom(foregroundColor: Colors.white),
+                onPressed: () => openExternal(Uri.tryParse(widget.url)),
+                icon: const Icon(Icons.open_in_new),
+                label: Text(s('openInBrowser')),
+              ),
+          ]),
         ),
       );
     }

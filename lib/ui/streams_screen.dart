@@ -17,6 +17,7 @@ import '../l10n/strings.dart';
 import '../state/app_state.dart';
 import 'compose_screen.dart';
 import 'desktop.dart';
+import 'forms.dart';
 import 'media_viewer.dart';
 import 'post_card.dart';
 import 'profile_screen.dart';
@@ -161,7 +162,7 @@ class StreamsViewState extends State<StreamsView> {
     try {
       await app.setAutoplay(!app.caps.autoplay);
     } catch (e) {
-      if (mounted) toast(context, '$e');
+      if (mounted) toast(context, errorText(S.of(context), e));
     }
   }
 
@@ -478,6 +479,7 @@ class _StreamClipState extends State<StreamClip> {
   static final _noVideo = ValueNotifier(const VideoPlayerValue.uninitialized());
   VideoPlayerController? _c;
   bool _wanted = false; // should be playing as soon as it can
+  bool _offline = false;
   bool _caption = false;
   bool _playing = false, _ended = false;
   bool _impression = false, _endReported = false;
@@ -519,6 +521,7 @@ class _StreamClipState extends State<StreamClip> {
   Future<void> _play() async {
     if (!Player.supported) return;
     _wanted = true;
+    _offline = false;
     final ready = _c;
     if (ready != null) {
       if (ready.value.isInitialized) ready.play();
@@ -547,6 +550,8 @@ class _StreamClipState extends State<StreamClip> {
         _c = null;
         _wanted = false;
       });
+      final there = await Player.reachable(widget.video.url);
+      if (mounted && _c == null) setState(() => _offline = !there);
     }
   }
 
@@ -647,6 +652,20 @@ class _StreamClipState extends State<StreamClip> {
             ),
           ),
           if (_wanted && (!ready || v.isBuffering)) const Center(child: _Loading()),
+          if (_offline)
+            IgnorePointer(
+              child: Center(
+                child: Container(
+                  margin: const EdgeInsets.all(32),
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(color: Colors.black87, borderRadius: BorderRadius.circular(12)),
+                  child: Column(mainAxisSize: MainAxisSize.min, spacing: 8, children: [
+                    const Icon(Icons.refresh, size: 40, color: Colors.white),
+                    Text(s('mediaOffline'), textAlign: TextAlign.center, style: const TextStyle(color: Colors.white)),
+                  ]),
+                ),
+              ),
+            ),
           if (_glyph != null)
             Center(
               child: IgnorePointer(

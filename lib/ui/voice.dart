@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -10,6 +11,7 @@ import '../core/sound.dart';
 import '../l10n/strings.dart';
 import '../state/app_state.dart';
 import 'media_viewer.dart' show Player;
+import 'widgets.dart' show toast;
 
 String clock(Duration d) => '${d.inMinutes}:${(d.inSeconds % 60).toString().padLeft(2, '0')}';
 
@@ -106,6 +108,28 @@ class _Bars extends CustomPainter {
   bool shouldRepaint(_Bars old) => live || old.progress != progress || old.levels != levels || old.color != color;
 }
 
+/// Noise reduction for voice messages. It is the phone's own, and some have none.
+class CleanVoiceSwitch extends StatelessWidget {
+  const CleanVoiceSwitch({super.key});
+
+  static bool get offered => defaultTargetPlatform == TargetPlatform.android;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = S.of(context);
+    final app = context.watch<AppState>();
+    return FutureBuilder(
+      future: Sound.canReduceNoise,
+      builder: (_, can) => SwitchListTile(
+        title: Text(s('cleanVoice')),
+        subtitle: Text(s(can.data == false ? 'cleanVoiceNone' : 'cleanVoiceHint')),
+        value: app.cleanVoice && can.data != false,
+        onChanged: can.data == false ? null : app.setCleanVoice,
+      ),
+    );
+  }
+}
+
 /// A voice message or other sound. Its waveform shows at once; the sound loads
 /// when first played.
 class VoicePlayer extends StatefulWidget {
@@ -168,8 +192,10 @@ class _VoicePlayerState extends State<VoicePlayer> {
     } catch (_) {
       await c.dispose();
       if (!mounted) return null;
+      final there = await Player.reachable(widget.url);
+      if (!mounted) return null;
       setState(() => _loading = false);
-      openExternal(uri);
+      there ? openExternal(uri) : toast(context, S.of(context)('mediaOffline'));
       return null;
     }
     if (!mounted || uri.toString() != Uri.parse(widget.url).toString()) {
