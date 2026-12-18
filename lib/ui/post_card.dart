@@ -95,8 +95,8 @@ void openLink(BuildContext context, Uri u) {
     _openAccount(context, acct, u);
     return;
   }
-  if (here && u.host.isEmpty && domain != null) return openExternal(u.replace(scheme: 'https', host: domain));
-  openExternal(u);
+  // A path without a server, as mentions are written, is on this one.
+  openExternal(here && u.host.isEmpty && domain != null ? u.replace(scheme: 'https', host: domain) : u);
 }
 
 /// A profile from a link, or the link in the browser when no account answers.
