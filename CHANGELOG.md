@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.0-beta.7 — 2026-12-18 (test build, unstable)
 
 New:
 - Noise reduction for voice messages on Android, on by default: hold the microphone button or open

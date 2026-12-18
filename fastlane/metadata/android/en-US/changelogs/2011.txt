@@ -1,0 +1,5 @@
+* Noise reduction for voice messages, which can be turned off
+* A comment written offline is kept and sent when the connection returns
+* A video that can't load offline says so and offers to retry
+* Opening the notifications clears their count, as on the website
+* Error messages in the app's language
