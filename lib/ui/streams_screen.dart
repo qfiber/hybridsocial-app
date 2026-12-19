@@ -42,6 +42,12 @@ class StreamsViewState extends State<StreamsView> {
 
   SharedPreferences? _prefs;
   bool _muted = true, _federated = false, _all = false;
+
+  /// Moves to the next clip when one ends. Off unless chosen, on this device.
+  bool _advance = false;
+
+  /// The clip it moved to, which then plays even where autoplay is off.
+  String? _carried;
   String _sort = 'trending';
   final _search = TextEditingController();
   String _query = '';
@@ -77,6 +83,7 @@ class StreamsViewState extends State<StreamsView> {
     _muted = prefs.getBool('streams_muted') ?? true;
     _federated = prefs.getBool('streams_federated') ?? false;
     _all = prefs.getBool('streams_all') ?? false;
+    _advance = prefs.getBool('streams_advance') ?? false;
     final sort = prefs.getString('streams_sort');
     if (_sorts.contains(sort)) _sort = sort!;
     await _load();
@@ -158,6 +165,7 @@ class StreamsViewState extends State<StreamsView> {
   }
 
   Future<void> _toggleAutoplay() async {
+    _carried = null;
     final app = context.read<AppState>();
     try {
       await app.setAutoplay(!app.caps.autoplay);
@@ -169,6 +177,26 @@ class StreamsViewState extends State<StreamsView> {
   void _toggleMuted() {
     setState(() => _muted = !_muted);
     _prefs?.setBool('streams_muted', _muted);
+  }
+
+  void _toggleAdvance() {
+    setState(() => _advance = !_advance);
+    _prefs?.setBool('streams_advance', _advance);
+    toast(context, S.of(context)(_advance ? 'streamsAdvanceOn' : 'streamsAdvanceOff'));
+  }
+
+  /// Clip [id] reached its end: on to the next, unless something is open
+  /// over the feed, such as the comments.
+  void _onEnd(String id) {
+    if (!_advance || _searchOpen || _sortOpen || _index + 1 >= _clips.length || _clips[_index].id != id) return;
+    for (BuildContext? c = context; c != null;) {
+      final route = ModalRoute.of(c);
+      if (route == null) break;
+      if (!route.isCurrent) return;
+      c = route.navigator?.context;
+    }
+    setState(() => _carried = _clips[_index + 1].id);
+    _turn(1);
   }
 
   void _toggleAll() {
@@ -258,6 +286,8 @@ class StreamsViewState extends State<StreamsView> {
       ),
     ]);
 
+    final advance = _RoundButton(svg: _Svg.advance, on: _advance, label: s(_advance ? 'streamsAdvanceOn' : 'streamsAdvanceOff'), onTap: _toggleAdvance);
+
     // Without a clip there is nothing to hold the controls, and the filter
     // that emptied the feed must stay within reach.
     Widget state(List<Widget> children) => Stack(children: [
@@ -322,9 +352,12 @@ class StreamsViewState extends State<StreamsView> {
                                 post: p,
                                 video: _clipOf(p)!,
                                 active: visible && i == _index,
-                                autoplay: autoplay,
+                                autoplay: autoplay || _carried == p.id,
                                 muted: _muted,
                                 controls: controls,
+                                extra: advance,
+                                hold: _searchOpen || _sortOpen,
+                                onEnd: () => _onEnd(p.id),
                                 onMute: _toggleMuted,
                                 resumeAt: _positions[p.id] ?? Duration.zero,
                                 onProgress: (at) => _positions[p.id] = at,
@@ -448,7 +481,13 @@ class StreamClip extends StatefulWidget {
   final bool active;
   final bool autoplay, muted;
   final Widget controls;
-  final VoidCallback onMute, onRemoved;
+
+  /// Starts the second row, under [controls].
+  final Widget extra;
+
+  /// Keeps everything over the clip in sight.
+  final bool hold;
+  final VoidCallback onMute, onRemoved, onEnd;
   final Duration resumeAt;
   final ValueChanged<Duration> onProgress;
   final ValueChanged<bool> onPlaying;
@@ -463,8 +502,11 @@ class StreamClip extends StatefulWidget {
     required this.autoplay,
     required this.muted,
     required this.controls,
+    required this.extra,
+    this.hold = false,
     required this.onMute,
     required this.onRemoved,
+    required this.onEnd,
     required this.resumeAt,
     required this.onProgress,
     required this.onPlaying,
@@ -488,6 +530,36 @@ class _StreamClipState extends State<StreamClip> {
   bool? _glyph; // true: play, false: pause
   Timer? _glyphTimer;
 
+  /// Nothing over the clip: after a while of playing untouched.
+  bool _bare = false;
+  bool _woke = false; // the touch going on brought the rest back
+  final _fingers = <int>{};
+  Timer? _bareTimer;
+
+  /// Brings back what lies over the clip, and hides it again in a while.
+  void _wake() {
+    if (_bare) setState(() => _bare = false);
+    _bareTimer?.cancel();
+    if (_playing && _fingers.isEmpty) _bareTimer = Timer(const Duration(seconds: 3), _hide);
+  }
+
+  void _hide() {
+    // A caption is being read; and a screen reader needs the buttons there.
+    if (!mounted || !_playing || widget.hold || _caption || MediaQuery.accessibleNavigationOf(context)) return;
+    setState(() => _bare = true);
+  }
+
+  void _down(PointerDownEvent e) {
+    _woke = _bare;
+    _fingers.add(e.pointer);
+    _wake();
+  }
+
+  void _up(PointerEvent e) {
+    _fingers.remove(e.pointer);
+    _wake();
+  }
+
   @override
   void initState() {
     super.initState();
@@ -499,6 +571,7 @@ class _StreamClipState extends State<StreamClip> {
     super.didUpdateWidget(old);
     if (old.post.contentHtml != widget.post.contentHtml) _text = ComposeScreen.plainText(widget.post.contentHtml);
     if (old.muted != widget.muted) _c?.setVolume(widget.muted ? 0 : 1);
+    if (old.hold != widget.hold) _wake();
     if (old.active == widget.active && old.autoplay == widget.autoplay) return;
     if (_wide) return; // it is being watched over the page
     if (widget.active && widget.autoplay) {
@@ -511,6 +584,7 @@ class _StreamClipState extends State<StreamClip> {
   @override
   void dispose() {
     _glyphTimer?.cancel();
+    _bareTimer?.cancel();
     _c?.removeListener(_tick);
     _c?.dispose();
     if (_playing) widget.onPlaying(false);
@@ -563,6 +637,7 @@ class _StreamClipState extends State<StreamClip> {
     await WideVideo.open(context, _c!);
     _wide = false;
     if (!mounted) return;
+    _wake();
     widget.active ? _wanted = _c?.value.isPlaying ?? false : _pause();
     setState(() {});
   }
@@ -578,6 +653,7 @@ class _StreamClipState extends State<StreamClip> {
     if (v.isPlaying != _playing) {
       _playing = v.isPlaying;
       widget.onPlaying(_playing);
+      _wake();
     }
     if (v.position > Duration.zero) widget.onProgress(v.position);
     if (total > 0) {
@@ -589,6 +665,7 @@ class _StreamClipState extends State<StreamClip> {
         _wanted = false;
         widget.onView(total, total, true, _endReported);
         _endReported = true;
+        if (widget.active && !_wide) widget.onEnd();
       }
       _ended = v.isCompleted;
     }
@@ -597,6 +674,11 @@ class _StreamClipState extends State<StreamClip> {
   }
 
   void _toggle() {
+    // The first tap only brings back what was hidden.
+    if (_woke) {
+      _woke = false;
+      return;
+    }
     if (!Player.supported) {
       openExternal(Uri.tryParse(widget.video.url));
       return;
@@ -629,7 +711,14 @@ class _StreamClipState extends State<StreamClip> {
     const shadow = [Shadow(color: Color(0x99000000), offset: Offset(0, 1), blurRadius: 2)];
     final poster = video.previewUrl;
 
-    return ClipRRect(
+    return Listener(
+      onPointerDown: _down,
+      onPointerUp: _up,
+      onPointerCancel: _up,
+      onPointerHover: (_) => _wake(),
+      child: MouseRegion(
+      cursor: _bare ? SystemMouseCursors.none : MouseCursor.defer,
+      child: ClipRRect(
       borderRadius: BorderRadius.circular(12),
       child: ColoredBox(
         color: Colors.black,
@@ -681,6 +770,13 @@ class _StreamClipState extends State<StreamClip> {
                 ),
               ),
             ),
+          Positioned.fill(
+            child: IgnorePointer(
+              ignoring: _bare,
+              child: AnimatedOpacity(
+                opacity: _bare ? 0 : 1,
+                duration: const Duration(milliseconds: 250),
+                child: Stack(children: [
           // Who and what, over a shade that keeps them readable.
           Positioned(
             left: 0,
@@ -756,19 +852,22 @@ class _StreamClipState extends State<StreamClip> {
             ]),
           ),
           PositionedDirectional(top: 12, end: 12, child: widget.controls),
-          if (ready && WideVideo.offeredFor(_c!))
-            PositionedDirectional(
-              top: 58,
-              end: 12,
-              child: Tooltip(
-                message: s('turnWide'),
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: _turnWide,
-                  child: const _Disc(size: 34, child: Icon(Icons.screen_rotation, size: 18, color: Colors.white)),
+          PositionedDirectional(
+            top: 56,
+            end: 12,
+            child: Row(mainAxisSize: MainAxisSize.min, spacing: 8, children: [
+              if (ready && WideVideo.offeredFor(_c!))
+                Tooltip(
+                  message: s('turnWide'),
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: _turnWide,
+                    child: const _Disc(size: 36, child: Icon(Icons.screen_rotation, size: 18, color: Colors.white)),
+                  ),
                 ),
-              ),
-            ),
+              widget.extra,
+            ]),
+          ),
           PositionedDirectional(
             top: 12 - _SeekRing.margin,
             start: 12 - _SeekRing.margin,
@@ -786,7 +885,13 @@ class _StreamClipState extends State<StreamClip> {
               ),
             ),
           ),
+                ]),
+              ),
+            ),
+          ),
         ]),
+      ),
+      ),
       ),
     );
   }
@@ -1030,6 +1135,7 @@ class _Glass extends StatelessWidget {
 
 /// The player's icons, with the web's own shapes.
 class _Svg extends StatelessWidget {
+  static const advance = '<path d="M7 4l5 5 5-5M7 11l5 5 5-5M6 20h12"/>';
   static const play = '<path d="M8 5v14l11-7z"/>';
   static const pause = '<path d="M6 5h4v14H6zM14 5h4v14h-4z"/>';
   static const aspect = '<rect x="4" y="3" width="10" height="18" rx="2"/><path d="M17 8h3v8h-3"/>';

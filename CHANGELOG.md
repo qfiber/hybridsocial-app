@@ -11,6 +11,10 @@ New:
 - A profile shows which of its followers you follow.
 - A new account is offered a picture, a name, a bio and people to follow. It can be skipped, and
   shows once, on the app or the website.
+- Streams: what lies over a clip fades away after 3 seconds of playing. A touch or the mouse brings
+  it back, without pausing the clip.
+- Streams can move on to the next clip by itself when one ends. Off until its button is tapped, and
+  kept on this device.
 
 ## 0.1.0-beta.8 — 2026-12-19 (test build, unstable)
 
