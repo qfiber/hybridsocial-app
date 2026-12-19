@@ -126,6 +126,8 @@ void main() {
     expect(find.text('@badr'), findsNothing);
     expect(find.text('@amal'), findsOneWidget);
     expect(t.takeException(), isNull);
+    await t.ensureVisible(find.text('@amr@far.example'));
+    await t.pump();
     await t.tap(find.text('@amr@far.example'));
     await settle(t);
     expect(t.widget<TextField>(find.byType(TextField)).controller!.text, 'Hi @amr@far.example ');
