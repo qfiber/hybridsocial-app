@@ -19,6 +19,7 @@ import 'forms.dart';
 import 'guest.dart';
 import 'post_actions.dart';
 import 'voice.dart';
+import 'volume.dart';
 import 'widgets.dart';
 
 /// Full-screen swipeable media: images zoom, videos and audio play in the
@@ -287,35 +288,38 @@ class _WideVideoState extends State<WideVideo> {
     final playing = _c.value.isPlaying;
     return Scaffold(
       backgroundColor: Colors.black,
-      body: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: _tap,
-        child: Stack(fit: StackFit.expand, children: [
-          Center(child: AspectRatio(aspectRatio: _c.value.aspectRatio, child: VideoPlayer(_c))),
-          if (!playing) const Center(child: Icon(Icons.play_circle_fill, size: 72, color: Colors.white70)),
-          if (_controls || !playing) ...[
-            PositionedDirectional(
-              top: 12,
-              end: 12,
-              child: SafeArea(
-                child: IconButton.filled(
-                  style: IconButton.styleFrom(backgroundColor: Colors.black54, foregroundColor: Colors.white),
-                  tooltip: S.of(context)('turnUpright'),
-                  icon: const Icon(Icons.stay_current_portrait),
-                  onPressed: () => Navigator.pop(context),
+      body: PlayerVolume(
+        player: _c,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: _tap,
+          child: Stack(fit: StackFit.expand, children: [
+            Center(child: AspectRatio(aspectRatio: _c.value.aspectRatio, child: VideoPlayer(_c))),
+            if (!playing) const Center(child: Icon(Icons.play_circle_fill, size: 72, color: Colors.white70)),
+            if (_controls || !playing) ...[
+              PositionedDirectional(
+                top: 12,
+                end: 12,
+                child: SafeArea(
+                  child: IconButton.filled(
+                    style: IconButton.styleFrom(backgroundColor: Colors.black54, foregroundColor: Colors.white),
+                    tooltip: S.of(context)('turnUpright'),
+                    icon: const Icon(Icons.stay_current_portrait),
+                    onPressed: () => Navigator.pop(context),
+                  ),
                 ),
               ),
-            ),
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: 0,
-              child: SafeArea(
-                child: VideoBar(player: _c, onUse: _hideSoon),
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: SafeArea(
+                  child: VideoBar(player: _c, onUse: _hideSoon),
+                ),
               ),
-            ),
-          ],
-        ]),
+            ],
+          ]),
+        ),
       ),
     );
   }
@@ -359,6 +363,9 @@ class _PlayerState extends State<Player> {
 
   /// Asked for by hand, so it plays even where nothing starts by itself.
   bool _retried = false;
+
+  /// As it was, when it is loaded again.
+  double? _volume;
   Sound? _sound;
 
   @override
@@ -380,6 +387,8 @@ class _PlayerState extends State<Player> {
       await c.initialize();
       if (!mounted || c != _c) return;
       c.setLooping(widget.looping);
+      await MediaVolume.load();
+      await c.setVolume(_volume ?? MediaVolume.level.value);
       if (at > Duration.zero) await c.seekTo(at);
       if (!mounted || c != _c) return;
       if (widget.autoplay || _retried) c.play();
@@ -406,6 +415,7 @@ class _PlayerState extends State<Player> {
   void _retry() {
     final old = _c;
     old.removeListener(_tick);
+    if (old.value.isInitialized) _volume = old.value.volume;
     setState(() {
       _failed = false;
       _retried = true;
@@ -450,6 +460,10 @@ class _PlayerState extends State<Player> {
       );
     }
     if (!_c.value.isInitialized) return const Center(child: CircularProgressIndicator(color: Colors.white));
+    return PlayerVolume(player: _c, child: _face(context));
+  }
+
+  Widget _face(BuildContext context) {
     final playing = _c.value.isPlaying;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -496,6 +510,25 @@ class _PlayerState extends State<Player> {
       ]),
     );
   }
+}
+
+/// The volume slider of [player], over [child]: see [VolumeArea].
+class PlayerVolume extends StatelessWidget {
+  final VideoPlayerController player;
+  final Widget child;
+  const PlayerVolume({super.key, required this.player, required this.child});
+
+  static void set(VideoPlayerController player, double v) {
+    player.setVolume(v);
+    MediaVolume.set(v);
+  }
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<VideoPlayerValue>(
+        valueListenable: player,
+        builder: (_, v, child) => VolumeArea(value: v.volume, onChanged: (x) => set(player, x), child: child!),
+        child: child,
+      );
 }
 
 /// Play and pause, where the clip is, and its sound, along a video's foot.
@@ -575,11 +608,11 @@ class VideoBar extends StatelessWidget {
                       icon: Icon(muted ? Icons.volume_off : Icons.volume_up),
                       onPressed: () => use(() {
                         if (!muted) _before[player] = v.volume;
-                        player.setVolume(muted ? (_before[player] ?? 1) : 0);
+                        player.setVolume(muted ? (_before[player] ?? MediaVolume.level.value) : 0);
                       }),
                     ),
                     // Phones have volume keys; computers get a slider.
-                    if (wide) SizedBox(width: 96, child: Slider(value: v.volume.clamp(0, 1), onChanged: (x) => use(() => player.setVolume(x)))),
+                    if (wide) SizedBox(width: 96, child: Slider(value: v.volume.clamp(0, 1), onChanged: (x) => use(() => PlayerVolume.set(player, x)))),
                   ]),
                 ),
               ),

@@ -10,7 +10,9 @@ import 'package:hybridsocial/core/api.dart';
 import 'package:hybridsocial/core/auth.dart';
 import 'package:hybridsocial/core/models.dart';
 import 'package:hybridsocial/state/app_state.dart';
+import 'package:hybridsocial/ui/media_viewer.dart';
 import 'package:hybridsocial/ui/streams_screen.dart';
+import 'package:hybridsocial/ui/volume.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -228,6 +230,175 @@ void main() {
     await t.pump(const Duration(milliseconds: 50));
     await t.pump(const Duration(milliseconds: 50));
     expect((sent().last['completed'], sent().last['replayed']), (true, true));
+    await close(t);
+  });
+
+  bool bare(WidgetTester t) => t.widget<AnimatedOpacity>(find.descendant(of: find.byType(StreamClip).first, matching: find.byType(AnimatedOpacity)).first).opacity == 0;
+
+  testWidgets('what lies over a playing clip hides after 3 seconds; a touch or the mouse brings it back', (t) async {
+    await open(t);
+    await t.pump(const Duration(milliseconds: 200));
+    expect(bare(t), isFalse);
+    // The time is one of them, without a touch on the ring.
+    expect(find.descendant(of: find.byType(AnimatedOpacity).first, matching: find.textContaining('/ 0:20')), findsOneWidget);
+    await t.pump(const Duration(seconds: 3));
+    await t.pump(const Duration(milliseconds: 300));
+    expect(bare(t), isTrue);
+    // Hidden buttons can't be hit, and the first tap doesn't pause.
+    await t.tapAt(t.getCenter(find.bySemanticsLabel('Unmute')));
+    await t.pump(const Duration(milliseconds: 300));
+    expect((bare(t), players.volume[0]), (false, 0));
+    expect(players.on, ['0.mp4']);
+    await t.pump(const Duration(seconds: 4));
+    expect(bare(t), isTrue);
+    final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: const Offset(180, 300));
+    await mouse.moveTo(const Offset(180, 330));
+    await t.pump();
+    expect(bare(t), isFalse);
+    await mouse.removePointer();
+    // Paused, it stays.
+    await t.tapAt(const Offset(180, 320));
+    await t.pump(const Duration(milliseconds: 600));
+    expect(players.on, isEmpty);
+    await t.pump(const Duration(seconds: 5));
+    expect(bare(t), isFalse);
+    expect(t.takeException(), isNull);
+    await close(t);
+  });
+
+  testWidgets('what is hidden stays hidden from one clip to the next, until a tap', (t) async {
+    await open(t);
+    await t.pump(const Duration(milliseconds: 200));
+    await t.pump(const Duration(seconds: 4));
+    expect(bare(t), isTrue);
+    await swipe(t);
+    expect(players.on, ['1.mp4']);
+    expect(bare(t), isTrue);
+    await t.tapAt(const Offset(180, 320));
+    await t.pump(const Duration(milliseconds: 300));
+    expect(bare(t), isFalse);
+    expect(players.on, ['1.mp4']);
+    await t.tap(find.byTooltip('Moving on to the next clip by itself: off').first);
+    await t.pump(const Duration(seconds: 4));
+    await t.pump();
+    expect(bare(t), isTrue);
+    players.end(1);
+    for (var i = 0; i < 8; i++) {
+      await t.pump(const Duration(milliseconds: 80));
+      expect(bare(t), isTrue);
+    }
+    expect(players.on, ['3.mp4']);
+    // At an end it doesn't move on from, the buttons are back for good.
+    showModalBottomSheet<void>(context: t.element(find.byType(StreamsView)), useRootNavigator: true, builder: (_) => const Text('sheet'));
+    await t.pump(const Duration(milliseconds: 800));
+    players.end(2);
+    await t.pump(const Duration(milliseconds: 100));
+    await t.pump(const Duration(seconds: 5));
+    expect(bare(t), isFalse);
+    expect(t.takeException(), isNull);
+    await close(t);
+  });
+
+  Finder slider() => find.descendant(of: find.byType(VolumePanel), matching: find.byType(Slider));
+
+  testWidgets('holding a clip, or the right mouse button, opens its volume, kept for the next', (t) async {
+    addTearDown(() => MediaVolume.level.value = 1);
+    await open(t);
+    await t.longPressAt(const Offset(180, 320));
+    await t.pump();
+    expect(slider(), findsOneWidget);
+    expect(t.getSize(find.byType(VolumePanel)).height, lessThan(80));
+    expect(players.on, ['0.mp4']);
+    await t.tap(slider());
+    await t.pump();
+    expect(players.volume[0], closeTo(.5, .02));
+    expect((await SharedPreferences.getInstance()).getBool('streams_muted'), false);
+    expect((await SharedPreferences.getInstance()).getDouble('media_volume'), closeTo(.5, .02));
+    await t.tapAt(const Offset(180, 480)); // beside it: closes, and doesn't pause
+    await t.pump(const Duration(milliseconds: 100));
+    expect(slider(), findsNothing);
+    expect(players.on, ['0.mp4']);
+    await swipe(t);
+    expect(players.volume[1], closeTo(.5, .02));
+    await t.tapAt(const Offset(180, 320), buttons: kSecondaryMouseButton, kind: PointerDeviceKind.mouse);
+    await t.pump();
+    expect(slider(), findsOneWidget);
+    expect(players.on, ['1.mp4']);
+    await t.pump(const Duration(seconds: 4));
+    await t.pump();
+    expect(slider(), findsNothing);
+    expect(t.takeException(), isNull);
+    await close(t);
+  });
+
+  testWidgets("a post's video has the same", (t) async {
+    addTearDown(() => MediaVolume.level.value = 1);
+    await open(t);
+    await close(t);
+    VideoPlayerPlatform.instance = players = _Players();
+    MediaVolume.level.value = .8;
+    await t.pumpWidget(const MaterialApp(
+      supportedLocales: [Locale('en')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      home: Scaffold(body: Player(url: 'https://example.social/a.mp4')),
+    ));
+    for (var i = 0; i < 4; i++) {
+      await t.pump(const Duration(milliseconds: 50));
+    }
+    expect(players.on, ['a.mp4']);
+    expect(players.volume[0], .8);
+    await t.longPressAt(const Offset(180, 320));
+    await t.pump();
+    await t.tap(slider());
+    await t.pump();
+    expect(players.volume[0], closeTo(.5, .02));
+    expect(players.on, ['a.mp4']);
+    expect(t.takeException(), isNull);
+    await close(t);
+  });
+
+  testWidgets('a finger on the clip or an open search keeps it all there', (t) async {
+    await open(t);
+    final g = await t.startGesture(t.getTopLeft(find.byType(StreamClip)) + const Offset(64, 40));
+    await t.pump(const Duration(seconds: 5));
+    expect(bare(t), isFalse);
+    await g.up();
+    await t.tap(find.byTooltip('Search streams').first);
+    await t.pump(const Duration(seconds: 5));
+    expect(bare(t), isFalse);
+    await t.tap(find.byTooltip('Close search'));
+    await t.pump(const Duration(milliseconds: 100));
+    await t.pump(const Duration(seconds: 4));
+    expect(bare(t), isTrue);
+    await close(t);
+  });
+
+  testWidgets('moving on to the next clip is off until chosen, and remembered', (t) async {
+    Future<void> end(int id) async {
+      players.end(id);
+      for (var i = 0; i < 8; i++) {
+        await t.pump(const Duration(milliseconds: 80));
+      }
+    }
+
+    await open(t);
+    await end(0);
+    expect(players.urls, hasLength(1), reason: 'off at first');
+    await t.tap(find.byTooltip('Moving on to the next clip by itself: off').first);
+    await t.pump();
+    expect((await SharedPreferences.getInstance()).getBool('streams_advance'), true);
+    await t.tapAt(const Offset(180, 320)); // again from the start
+    await t.pump(const Duration(milliseconds: 600));
+    await end(0);
+    expect(players.on, ['1.mp4']);
+    // Not from under the comments.
+    showModalBottomSheet<void>(context: t.element(find.byType(StreamsView)), useRootNavigator: true, builder: (_) => const Text('sheet'));
+    await t.pump(const Duration(milliseconds: 400));
+    await t.pump(const Duration(milliseconds: 400));
+    await end(1);
+    expect(players.urls, hasLength(2));
+    expect(t.takeException(), isNull);
     await close(t);
   });
 

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.0-beta.9 — 2026-12-19 (test build, unstable)
 
 New:
 - Images in a post can be reacted to and commented on one by one, in the viewer. A comment about one
@@ -11,6 +11,20 @@ New:
 - A profile shows which of its followers you follow.
 - A new account is offered a picture, a name, a bio and people to follow. It can be skipped, and
   shows once, on the app or the website.
+- Streams: what lies over a clip fades away after 3 seconds of playing, and stays away from one clip
+  to the next. A tap or the mouse brings it back, without pausing the clip. A paused clip keeps it.
+  The time under the ring is always among it.
+- Holding a video, or the right mouse button on it, opens a volume slider, in posts and in Streams.
+  The level is kept for both, on this device.
+- Streams can move on to the next clip by itself when one ends. Off until its button is tapped, and
+  kept on this device.
+
+Improved:
+- The tabs of a profile and of a group stay at the top while scrolling, also from one tab to the next.
+
+Fixed:
+- Messages, notifications and the other sections no longer stay in the tab they were opened from:
+  Home, Explore and Streams show their own page again, and going back returns to the tab before.
 
 ## 0.1.0-beta.8 — 2026-12-19 (test build, unstable)
 

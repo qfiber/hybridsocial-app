@@ -21,6 +21,7 @@ import 'forms.dart';
 import 'media_viewer.dart';
 import 'post_card.dart';
 import 'profile_screen.dart';
+import 'volume.dart';
 import 'web_icons.dart';
 import 'widgets.dart';
 
@@ -42,6 +43,15 @@ class StreamsViewState extends State<StreamsView> {
 
   SharedPreferences? _prefs;
   bool _muted = true, _federated = false, _all = false;
+
+  /// Moves to the next clip when one ends. Off unless chosen, on this device.
+  bool _advance = false;
+
+  /// Nothing is shown over the clips, from one to the next, until a tap.
+  bool _bare = false;
+
+  /// The clip it moved to, which then plays even where autoplay is off.
+  String? _carried;
   String _sort = 'trending';
   final _search = TextEditingController();
   String _query = '';
@@ -71,12 +81,18 @@ class StreamsViewState extends State<StreamsView> {
     }
   }
 
+  void _onLevel() => setState(() {});
+
   Future<void> _start() async {
+    await MediaVolume.load();
+    if (!mounted) return;
+    MediaVolume.level.addListener(_onLevel);
     final prefs = _prefs = await SharedPreferences.getInstance();
     if (!mounted) return;
     _muted = prefs.getBool('streams_muted') ?? true;
     _federated = prefs.getBool('streams_federated') ?? false;
     _all = prefs.getBool('streams_all') ?? false;
+    _advance = prefs.getBool('streams_advance') ?? false;
     final sort = prefs.getString('streams_sort');
     if (_sorts.contains(sort)) _sort = sort!;
     await _load();
@@ -84,6 +100,7 @@ class StreamsViewState extends State<StreamsView> {
 
   @override
   void dispose() {
+    MediaVolume.level.removeListener(_onLevel);
     _searchTimer?.cancel();
     _search.dispose();
     _pages.dispose();
@@ -158,6 +175,7 @@ class StreamsViewState extends State<StreamsView> {
   }
 
   Future<void> _toggleAutoplay() async {
+    _carried = null;
     final app = context.read<AppState>();
     try {
       await app.setAutoplay(!app.caps.autoplay);
@@ -169,6 +187,33 @@ class StreamsViewState extends State<StreamsView> {
   void _toggleMuted() {
     setState(() => _muted = !_muted);
     _prefs?.setBool('streams_muted', _muted);
+  }
+
+  /// Down to nothing is muted, and anything more brings the sound back.
+  void _setVolume(double v) {
+    if (_muted != (v == 0)) _toggleMuted();
+    MediaVolume.set(v);
+  }
+
+  void _toggleAdvance() {
+    setState(() => _advance = !_advance);
+    _prefs?.setBool('streams_advance', _advance);
+    toast(context, S.of(context)(_advance ? 'streamsAdvanceOn' : 'streamsAdvanceOff'));
+  }
+
+  /// Clip [id] reached its end: on to the next, unless something is open
+  /// over the feed, such as the comments. Tells whether it went.
+  bool _onEnd(String id) {
+    if (!_advance || _searchOpen || _sortOpen || _index + 1 >= _clips.length || _clips[_index].id != id) return false;
+    for (BuildContext? c = context; c != null;) {
+      final route = ModalRoute.of(c);
+      if (route == null) break;
+      if (!route.isCurrent) return false;
+      c = route.navigator?.context;
+    }
+    setState(() => _carried = _clips[_index + 1].id);
+    _turn(1);
+    return true;
   }
 
   void _toggleAll() {
@@ -258,6 +303,8 @@ class StreamsViewState extends State<StreamsView> {
       ),
     ]);
 
+    final advance = _RoundButton(svg: _Svg.advance, on: _advance, label: s(_advance ? 'streamsAdvanceOn' : 'streamsAdvanceOff'), onTap: _toggleAdvance);
+
     // Without a clip there is nothing to hold the controls, and the filter
     // that emptied the feed must stay within reach.
     Widget state(List<Widget> children) => Stack(children: [
@@ -322,9 +369,16 @@ class StreamsViewState extends State<StreamsView> {
                                 post: p,
                                 video: _clipOf(p)!,
                                 active: visible && i == _index,
-                                autoplay: autoplay,
+                                autoplay: autoplay || _carried == p.id,
                                 muted: _muted,
                                 controls: controls,
+                                extra: advance,
+                                hold: _searchOpen || _sortOpen,
+                                onEnd: () => _onEnd(p.id),
+                                bare: _bare,
+                                onBare: (on) => setState(() => _bare = on),
+                                volume: _muted ? 0 : MediaVolume.level.value,
+                                onVolume: _setVolume,
                                 onMute: _toggleMuted,
                                 resumeAt: _positions[p.id] ?? Duration.zero,
                                 onProgress: (at) => _positions[p.id] = at,
@@ -448,7 +502,24 @@ class StreamClip extends StatefulWidget {
   final bool active;
   final bool autoplay, muted;
   final Widget controls;
+
+  /// Starts the second row, under [controls].
+  final Widget extra;
+
+  /// Keeps everything over the clip in sight.
+  final bool hold;
+
+  /// Hides what lies over a clip while it plays; [onBare] asks for a change.
+  final bool bare;
+  final ValueChanged<bool> onBare;
+
+  /// 0 while [muted].
+  final double volume;
+  final ValueChanged<double> onVolume;
   final VoidCallback onMute, onRemoved;
+
+  /// At the clip's end; true when the feed moves on.
+  final bool Function() onEnd;
   final Duration resumeAt;
   final ValueChanged<Duration> onProgress;
   final ValueChanged<bool> onPlaying;
@@ -463,8 +534,15 @@ class StreamClip extends StatefulWidget {
     required this.autoplay,
     required this.muted,
     required this.controls,
+    required this.extra,
+    this.hold = false,
     required this.onMute,
     required this.onRemoved,
+    required this.onEnd,
+    required this.bare,
+    required this.onBare,
+    required this.volume,
+    required this.onVolume,
     required this.resumeAt,
     required this.onProgress,
     required this.onPlaying,
@@ -488,6 +566,40 @@ class _StreamClipState extends State<StreamClip> {
   bool? _glyph; // true: play, false: pause
   Timer? _glyphTimer;
 
+  bool _moved = false; // it ended, and the feed is on its way to the next
+  final _fingers = <int>{};
+  Timer? _bareTimer;
+
+  /// A clip that stands still keeps its buttons, always.
+  bool get _hidden => widget.bare && !widget.hold && (_wanted || _moved || !widget.active);
+
+  /// Hides what lies over the clip after a while of playing untouched.
+  void _hideSoon() {
+    _bareTimer?.cancel();
+    if (_playing && widget.active && _fingers.isEmpty) _bareTimer = Timer(const Duration(seconds: 3), _hide);
+  }
+
+  void _hide() {
+    // A caption is being read; and a screen reader needs the buttons there.
+    if (!mounted || !_playing || !widget.active || widget.bare || widget.hold || _caption || MediaQuery.accessibleNavigationOf(context)) return;
+    widget.onBare(true);
+  }
+
+  void _wake() {
+    if (widget.bare) widget.onBare(false);
+    _hideSoon();
+  }
+
+  void _down(PointerDownEvent e) {
+    _fingers.add(e.pointer);
+    _bareTimer?.cancel();
+  }
+
+  void _up(PointerEvent e) {
+    _fingers.remove(e.pointer);
+    _hideSoon();
+  }
+
   @override
   void initState() {
     super.initState();
@@ -498,7 +610,8 @@ class _StreamClipState extends State<StreamClip> {
   void didUpdateWidget(StreamClip old) {
     super.didUpdateWidget(old);
     if (old.post.contentHtml != widget.post.contentHtml) _text = ComposeScreen.plainText(widget.post.contentHtml);
-    if (old.muted != widget.muted) _c?.setVolume(widget.muted ? 0 : 1);
+    if (old.volume != widget.volume) _c?.setVolume(widget.volume);
+    if (old.hold != widget.hold) _hideSoon();
     if (old.active == widget.active && old.autoplay == widget.autoplay) return;
     if (_wide) return; // it is being watched over the page
     if (widget.active && widget.autoplay) {
@@ -511,6 +624,7 @@ class _StreamClipState extends State<StreamClip> {
   @override
   void dispose() {
     _glyphTimer?.cancel();
+    _bareTimer?.cancel();
     _c?.removeListener(_tick);
     _c?.dispose();
     if (_playing) widget.onPlaying(false);
@@ -521,6 +635,7 @@ class _StreamClipState extends State<StreamClip> {
   Future<void> _play() async {
     if (!Player.supported) return;
     _wanted = true;
+    _moved = false;
     _offline = false;
     final ready = _c;
     if (ready != null) {
@@ -535,7 +650,7 @@ class _StreamClipState extends State<StreamClip> {
     try {
       await c.initialize();
       if (!mounted || _c != c) return;
-      await c.setVolume(widget.muted ? 0 : 1);
+      await c.setVolume(widget.volume);
       final at = widget.resumeAt;
       if (at > Duration.zero && at < c.value.duration - const Duration(seconds: 1)) await c.seekTo(at);
       if (!mounted || _c != c) return;
@@ -563,6 +678,9 @@ class _StreamClipState extends State<StreamClip> {
     await WideVideo.open(context, _c!);
     _wide = false;
     if (!mounted) return;
+    _wake();
+    final volume = _c?.value.volume ?? widget.volume;
+    if (volume != widget.volume) widget.onVolume(volume);
     widget.active ? _wanted = _c?.value.isPlaying ?? false : _pause();
     setState(() {});
   }
@@ -578,6 +696,13 @@ class _StreamClipState extends State<StreamClip> {
     if (v.isPlaying != _playing) {
       _playing = v.isPlaying;
       widget.onPlaying(_playing);
+      _hideSoon();
+      // Once it is known whether this is the end, and the feed moves on.
+      if (!_playing) {
+        scheduleMicrotask(() {
+          if (mounted && widget.active && !_playing && !_moved) _wake();
+        });
+      }
     }
     if (v.position > Duration.zero) widget.onProgress(v.position);
     if (total > 0) {
@@ -589,6 +714,7 @@ class _StreamClipState extends State<StreamClip> {
         _wanted = false;
         widget.onView(total, total, true, _endReported);
         _endReported = true;
+        if (widget.active && !_wide) _moved = widget.onEnd();
       }
       _ended = v.isCompleted;
     }
@@ -597,6 +723,8 @@ class _StreamClipState extends State<StreamClip> {
   }
 
   void _toggle() {
+    // The first tap only brings back what was hidden.
+    if (_hidden) return _wake();
     if (!Player.supported) {
       openExternal(Uri.tryParse(widget.video.url));
       return;
@@ -617,16 +745,25 @@ class _StreamClipState extends State<StreamClip> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Listener(
+        onPointerDown: _down,
+        onPointerUp: _up,
+        onPointerCancel: _up,
+        onPointerHover: (_) => _wake(),
+        child: MouseRegion(
+          cursor: _hidden ? SystemMouseCursors.none : MouseCursor.defer,
+          child: VolumeArea(value: widget.volume, onChanged: widget.onVolume, child: _frame(context)),
+        ),
+      );
+
+  Widget _frame(BuildContext context) {
     final s = S.of(context);
     final cs = Theme.of(context).colorScheme;
-    final p = widget.post, video = widget.video;
+    final video = widget.video;
     final v = _c?.value;
     final ready = v != null && v.isInitialized;
     // Only a clip known to be vertical is cropped to fill the frame.
     final fit = (video.aspect ?? 1) < 1 ? BoxFit.cover : BoxFit.contain;
-    final text = _text;
-    const shadow = [Shadow(color: Color(0x99000000), offset: Offset(0, 1), blurRadius: 2)];
     final poster = video.previewUrl;
 
     return ClipRRect(
@@ -681,114 +818,131 @@ class _StreamClipState extends State<StreamClip> {
                 ),
               ),
             ),
-          // Who and what, over a shade that keeps them readable.
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            child: Stack(children: [
-              const Positioned.fill(
-                child: IgnorePointer(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.bottomCenter, end: Alignment.topCenter, colors: [Color(0x99000000), Color(0x00000000)])),
-                  ),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 32, 12, 12),
-                child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, spacing: 8, children: [
-                  GestureDetector(
-                    onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ProfileScreen(accountId: p.account.id, initial: p.account))),
-                    child: Row(mainAxisSize: MainAxisSize.min, spacing: 8, children: [
-                      Avatar(p.account.avatarUrl, size: 28, fallback: p.account.name),
-                      Flexible(
-                        child: Text(
-                          p.account.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w600, shadows: shadow),
-                        ),
-                      ),
-                    ]),
-                  ),
-                  if (_caption && text.isNotEmpty)
-                    ConstrainedBox(
-                      constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .3),
-                      child: SingleChildScrollView(
-                        child: SizedBox(
-                          width: double.infinity,
-                          child: Text(
-                            text,
-                            textDirection: directionOf(text),
-                            style: const TextStyle(color: Colors.white, fontSize: 14, height: 1.4, shadows: shadow),
-                          ),
-                        ),
-                      ),
-                    ),
-                  Material(
-                    color: cs.surfaceContainerLowest,
-                    borderRadius: BorderRadius.circular(99),
-                    clipBehavior: Clip.antiAlias,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                      child: PostCard(
-                        post: p,
-                        onDeleted: widget.onRemoved,
-                        barEnd: text.isEmpty
-                            ? const SizedBox.shrink()
-                            : Semantics(
-                                button: true,
-                                label: s(_caption ? 'hideCaption' : 'showCaption'),
-                                child: InkResponse(
-                                  radius: 17,
-                                  onTap: () => setState(() => _caption = !_caption),
-                                  child: SizedBox.square(
-                                    dimension: 34,
-                                    child: Center(child: _Svg(_Svg.caption, color: _caption ? cs.primary : cs.onSurfaceVariant)),
-                                  ),
-                                ),
-                              ),
-                      ),
-                    ),
-                  ),
-                ]),
-              ),
-            ]),
-          ),
-          PositionedDirectional(top: 12, end: 12, child: widget.controls),
-          if (ready && WideVideo.offeredFor(_c!))
-            PositionedDirectional(
-              top: 58,
-              end: 12,
-              child: Tooltip(
-                message: s('turnWide'),
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: _turnWide,
-                  child: const _Disc(size: 34, child: Icon(Icons.screen_rotation, size: 18, color: Colors.white)),
-                ),
-              ),
-            ),
-          PositionedDirectional(
-            top: 12 - _SeekRing.margin,
-            start: 12 - _SeekRing.margin,
-            child: ValueListenableBuilder(
-              valueListenable: _c ?? _noVideo,
-              builder: (_, v, child) => _SeekRing(position: v.position, duration: v.duration, onSeek: _seek, child: child!),
-              child: Semantics(
-                button: true,
-                label: s(widget.muted ? 'unmute' : 'mute'),
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: widget.onMute,
-                  child: _Disc(size: 34, child: _Svg(widget.muted ? _Svg.muted : _Svg.sound, filled: true)),
-                ),
-              ),
+          Positioned.fill(
+            child: IgnorePointer(
+              ignoring: _hidden,
+              child: AnimatedOpacity(opacity: _hidden ? 0 : 1, duration: const Duration(milliseconds: 250), child: _over(s, cs, ready)),
             ),
           ),
         ]),
       ),
     );
+  }
+
+  /// What lies over the clip.
+  Widget _over(S s, ColorScheme cs, bool ready) {
+    final p = widget.post, text = _text;
+    const shadow = [Shadow(color: Color(0x99000000), offset: Offset(0, 1), blurRadius: 2)];
+    return Stack(children: [
+      // Who and what, over a shade that keeps them readable.
+      Positioned(
+        left: 0,
+        right: 0,
+        bottom: 0,
+        child: Stack(children: [
+          const Positioned.fill(
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.bottomCenter, end: Alignment.topCenter, colors: [Color(0x99000000), Color(0x00000000)])),
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 32, 12, 12),
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, spacing: 8, children: [
+              GestureDetector(
+                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ProfileScreen(accountId: p.account.id, initial: p.account))),
+                child: Row(mainAxisSize: MainAxisSize.min, spacing: 8, children: [
+                  Avatar(p.account.avatarUrl, size: 28, fallback: p.account.name),
+                  Flexible(
+                    child: Text(
+                      p.account.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w600, shadows: shadow),
+                    ),
+                  ),
+                ]),
+              ),
+              if (_caption && text.isNotEmpty)
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .3),
+                  child: SingleChildScrollView(
+                    child: SizedBox(
+                      width: double.infinity,
+                      child: Text(
+                        text,
+                        textDirection: directionOf(text),
+                        style: const TextStyle(color: Colors.white, fontSize: 14, height: 1.4, shadows: shadow),
+                      ),
+                    ),
+                  ),
+                ),
+              Material(
+                color: cs.surfaceContainerLowest,
+                borderRadius: BorderRadius.circular(99),
+                clipBehavior: Clip.antiAlias,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: PostCard(
+                    post: p,
+                    onDeleted: widget.onRemoved,
+                    barEnd: text.isEmpty
+                        ? const SizedBox.shrink()
+                        : Semantics(
+                            button: true,
+                            label: s(_caption ? 'hideCaption' : 'showCaption'),
+                            child: InkResponse(
+                              radius: 17,
+                              onTap: () => setState(() => _caption = !_caption),
+                              child: SizedBox.square(
+                                dimension: 34,
+                                child: Center(child: _Svg(_Svg.caption, color: _caption ? cs.primary : cs.onSurfaceVariant)),
+                              ),
+                            ),
+                          ),
+                  ),
+                ),
+              ),
+            ]),
+          ),
+        ]),
+      ),
+      PositionedDirectional(top: 12, end: 12, child: widget.controls),
+      PositionedDirectional(
+        top: 56,
+        end: 12,
+        child: Row(mainAxisSize: MainAxisSize.min, spacing: 8, children: [
+          if (ready && WideVideo.offeredFor(_c!))
+            Tooltip(
+              message: s('turnWide'),
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: _turnWide,
+                child: const _Disc(size: 36, child: Icon(Icons.screen_rotation, size: 18, color: Colors.white)),
+              ),
+            ),
+          widget.extra,
+        ]),
+      ),
+      PositionedDirectional(
+        top: 12 - _SeekRing.margin,
+        start: 12 - _SeekRing.margin,
+        child: ValueListenableBuilder(
+          valueListenable: _c ?? _noVideo,
+          builder: (_, v, child) => _SeekRing(position: v.position, duration: v.duration, onSeek: _seek, child: child!),
+          child: Semantics(
+            button: true,
+            label: s(widget.muted ? 'unmute' : 'mute'),
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: widget.onMute,
+              child: _Disc(size: 34, child: _Svg(widget.muted ? _Svg.muted : _Svg.sound, filled: true)),
+            ),
+          ),
+        ),
+      ),
+    ]);
   }
 }
 
@@ -825,16 +979,8 @@ class _SeekRing extends StatefulWidget {
 
 class _SeekRingState extends State<_SeekRing> {
   double? _held; // where the finger holds the handle
-  bool _time = false;
-  Timer? _timer;
 
   double get _progress => widget.duration > Duration.zero ? (widget.position.inMilliseconds / widget.duration.inMilliseconds).clamp(0.0, 1.0) : 0;
-
-  @override
-  void dispose() {
-    _timer?.cancel();
-    super.dispose();
-  }
 
   void _move(Offset at) {
     final d = at - const Offset(_SeekRing.ring / 2 + _SeekRing.margin, _SeekRing.ring / 2 + _SeekRing.margin);
@@ -844,11 +990,7 @@ class _SeekRingState extends State<_SeekRing> {
     widget.onSeek(_held!);
   }
 
-  void _release() {
-    _timer?.cancel();
-    _timer = Timer(const Duration(seconds: 3), () => setState(() => _time = false));
-    setState(() => _held = null);
-  }
+  void _release() => setState(() => _held = null);
 
   static String _clock(Duration d) => '${d.inMinutes}:${(d.inSeconds % 60).toString().padLeft(2, '0')}';
 
@@ -863,11 +1005,7 @@ class _SeekRingState extends State<_SeekRing> {
           slider: true,
           value: _clock(widget.position),
           child: Listener(
-            onPointerDown: (e) {
-              _timer?.cancel();
-              _time = true;
-              _move(e.localPosition);
-            },
+            onPointerDown: (e) => _move(e.localPosition),
             onPointerMove: (e) => _move(e.localPosition),
             onPointerUp: (_) => _release(),
             onPointerCancel: (_) => _release(),
@@ -883,7 +1021,8 @@ class _SeekRingState extends State<_SeekRing> {
           ),
         ),
         widget.child,
-        if (_time)
+        // Comes and goes with the buttons around it.
+        if (widget.duration > Duration.zero)
           Positioned(
             top: side - _SeekRing.margin + 4,
             left: -20,
@@ -1030,6 +1169,7 @@ class _Glass extends StatelessWidget {
 
 /// The player's icons, with the web's own shapes.
 class _Svg extends StatelessWidget {
+  static const advance = '<path d="M7 4l5 5 5-5M7 11l5 5 5-5M6 20h12"/>';
   static const play = '<path d="M8 5v14l11-7z"/>';
   static const pause = '<path d="M6 5h4v14H6zM14 5h4v14h-4z"/>';
   static const aspect = '<rect x="4" y="3" width="10" height="18" rx="2"/><path d="M17 8h3v8h-3"/>';

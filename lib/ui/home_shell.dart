@@ -52,14 +52,44 @@ class HomeShell extends StatefulWidget {
 }
 
 class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
-  int _tab = 0; // 0 home, 1 explore, 2 streams
+  int _tab = 0; // 0 home, 1 explore, 2 streams, 3 the sections
+
+  /// What "More", the bell and the account menu open has pages of its own, so
+  /// that each tab still shows what it did. They come to the front when a page
+  /// is put there, and go when the last one is closed.
+  static const _sections = 3;
+
+  /// The tab to go back to from them.
+  int _before = 0;
+  late var _stack = _SectionStack(_onSections);
+
+  void _onSections(bool open) {
+    if (!mounted || open == (_tab == _sections)) return;
+    setState(() {
+      if (open) _before = _tab;
+      _tab = open ? _sections : _before;
+    });
+  }
+
+  /// Where a section opens: on top while they are in front, else afresh.
+  Future<NavigatorState?> _sectionNav() async {
+    if (_navs[_sections].currentState == null) {
+      setState(() => _opened.add(_sections));
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted) return null;
+    }
+    final nav = _navs[_sections].currentState;
+    // A page with unsaved changes stays, under the new one.
+    if (_tab != _sections && _stack.top?.popDisposition == RoutePopDisposition.pop) nav?.popUntil((r) => r.isFirst);
+    return nav;
+  }
 
   /// The pages of one account. New keys when it changes ([_keysFor]): Flutter
   /// would otherwise move the old account's pages under the new one.
   var _home = GlobalKey<TabbedFeedState>();
   var _explore = GlobalKey<ExploreViewState>();
   var _streams = GlobalKey<StreamsViewState>();
-  var _navs = List.generate(3, (_) => GlobalKey<NavigatorState>());
+  var _navs = List.generate(4, (_) => GlobalKey<NavigatorState>());
 
   /// The tabs that were opened: the others aren't built, so they load nothing.
   final _opened = <int>{};
@@ -70,7 +100,9 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       _home = GlobalKey();
       _explore = GlobalKey();
       _streams = GlobalKey();
-      _navs = List.generate(3, (_) => GlobalKey());
+      _navs = List.generate(4, (_) => GlobalKey());
+      _stack = _SectionStack(_onSections);
+      if (_tab == _sections) _tab = _before;
       _opened.clear();
     }
     _account = account;
@@ -215,7 +247,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
           await _app.switchTo(owner);
           await WidgetsBinding.instance.endOfFrame;
         }
-        final nav = _nav;
+        final nav = await _sectionNav();
         if (mounted && nav != null) openLink(nav.context, link);
         return;
       }
@@ -274,7 +306,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         if (!n.read) _app.api.markRead(n.id).then((_) => _refreshUnread(), onError: (_) {});
       } catch (_) {}
     }
-    final nav = _nav;
+    final nav = mounted ? await _sectionNav() : null;
     if (!mounted || nav == null) return;
     n != null ? openNotification(nav.context, n) : openNotificationTarget(nav.context, targetType: t.targetType, targetId: t.targetId);
   }
@@ -282,7 +314,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   Future<void> _refreshUnread() async {
     try {
       final n = await _app.api.unreadNotifications();
-      if (mounted) _unread.value = _inNotifications ? 0 : n;
+      if (mounted) _unread.value = _inNotifications && _tab == _sections ? 0 : n;
     } catch (_) {}
     try {
       final l = await _app.api.conversations();
@@ -311,7 +343,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     if (nav != null && nav.canPop()) {
       nav.maybePop();
     } else if (_tab != 0) {
-      setState(() => _tab = 0);
+      setState(() => _tab = _tab == _sections ? _before : 0);
     } else {
       SystemNavigator.pop();
     }
@@ -355,8 +387,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     _refreshUnread();
   }
 
-  /// Opens a page inside the current tab, above the bottom bar.
-  Future<void> _push(Widget page) async => _nav?.push(MaterialPageRoute(builder: (_) => page));
+  /// Opens a section's page, above the bottom bar.
+  Future<void> _push(Widget page) async => (await _sectionNav())?.push(_tab == _sections ? MaterialPageRoute(builder: (_) => page) : _SectionRoute(builder: (_) => page));
 
   Future<void> _signOut() async {
     final s = S.of(context);
@@ -471,6 +503,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
 
   /// The first page of tab [i], under the top bar.
   Widget _root(BuildContext context, int i) {
+    if (i == _sections) return const Scaffold();
     final s = S.of(context);
     final page = switch (i) {
       0 => HomeFeed(
@@ -539,6 +572,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                     child: HeroControllerScope.none(
                       child: Navigator(
                         key: _navs[i],
+                        observers: [if (i == _sections) _stack],
                         onGenerateInitialRoutes: (_, _) => [MaterialPageRoute(builder: (c) => _root(c, i))],
                       ),
                     ),
@@ -562,6 +596,48 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
           ),
         ),
       );
+}
+
+/// Tells when the first section's page comes, and when the last one goes.
+class _SectionStack extends NavigatorObserver {
+  final void Function(bool open) onChange;
+  _SectionStack(this.onChange);
+
+  Route<dynamic>? top, _root;
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    if (previousRoute == null) {
+      _root = route;
+      return;
+    }
+    top = route;
+    onChange(true);
+  }
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) => _gone(previousRoute);
+  @override
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    if (route == top) _gone(previousRoute);
+  }
+
+  void _gone(Route<dynamic>? now) {
+    final empty = now == null || now == _root;
+    top = empty ? null : now;
+    if (empty) onChange(false);
+  }
+}
+
+/// A section's first page: there is nothing under it to move away from.
+class _SectionRoute<T> extends MaterialPageRoute<T> {
+  _SectionRoute({required super.builder});
+  @override
+  Duration get transitionDuration => Duration.zero;
+
+  // Its tab is gone at once when it closes, and animations stop in there.
+  @override
+  Duration get reverseTransitionDuration => Duration.zero;
 }
 
 /// The web's header: the server's logo at the start; search, the bell with
@@ -700,7 +776,7 @@ class _BottomBar extends StatelessWidget {
             ),
           ),
           tab(WebIcons.streams, s('streams'), () => onSelect(2), active: index == 2),
-          tab(WebIcons.more, s('more'), onMore, badge: moreBadge),
+          tab(WebIcons.more, s('more'), onMore, active: index == 3, badge: moreBadge),
         ]),
       ),
     );
