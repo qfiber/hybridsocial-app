@@ -25,6 +25,7 @@ import 'groups_screen.dart';
 import 'lists_screen.dart';
 import 'messages_screen.dart';
 import 'notifications_screen.dart';
+import 'onboarding.dart';
 import 'post_card.dart' show acctOfLink, openLink;
 import 'pages_screen.dart';
 import 'profile_screen.dart';
@@ -151,6 +152,18 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     if (key == null) return _app.live.stop();
     _app.live.start();
     _countSoon(_streamOpens);
+    _welcome();
+  }
+
+  /// A new account's first steps, unless something else is open over Home:
+  /// then they wait for the app's next return.
+  Future<void> _welcome() async {
+    final s = _app.active;
+    if (s == null || _app.guest) return;
+    final me = await Onboarding.due(_app.api, s);
+    if (me == null || !mounted || _app.active?.key != s.key) return;
+    final root = Navigator.of(context, rootNavigator: true);
+    if (!root.canPop()) root.push(MaterialPageRoute(builder: (_) => OnboardingScreen(me: me), fullscreenDialog: true));
   }
 
   @override
@@ -160,6 +173,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       _countSoon(_streamOpens);
       if (_app.signedIn && !_app.live.connected) _app.live.start();
       _app.sendWaiting();
+      _welcome();
       // Preferences may have been changed on the web meanwhile.
       if (DateTime.now().difference(_checked) < const Duration(minutes: 5)) return;
       _checked = DateTime.now();

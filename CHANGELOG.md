@@ -5,6 +5,12 @@
 New:
 - Images in a post can be reacted to and commented on one by one, in the viewer. A comment about one
   image says which, and opens it.
+- Comments complete @names and #hashtags as you type, like posts. "@" alone offers the people you
+  follow, and each suggestion shows the picture and name.
+- Explore shows the trending hashtags, people to follow and new members above the trending posts.
+- A profile shows which of its followers you follow.
+- A new account is offered a picture, a name, a bio and people to follow. It can be skipped, and
+  shows once, on the app or the website.
 
 ## 0.1.0-beta.8 — 2026-12-19 (test build, unstable)
 

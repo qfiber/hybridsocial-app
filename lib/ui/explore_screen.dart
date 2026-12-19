@@ -8,6 +8,7 @@ import '../core/models.dart';
 import '../core/social.dart';
 import '../l10n/strings.dart';
 import '../state/app_state.dart';
+import 'discover.dart';
 import 'feed_tabs.dart';
 import 'forms.dart';
 import 'groups_screen.dart';
@@ -27,6 +28,7 @@ class ExploreView extends StatefulWidget {
 class ExploreViewState extends State<ExploreView> {
   final _q = TextEditingController();
   final _focus = FocusNode();
+  late final _discover = DiscoverStore(context.read<AppState>());
 
   /// One for each set of tabs: they change when the server's settings arrive.
   final _feeds = {false: GlobalKey<TabbedFeedState>(), true: GlobalKey<TabbedFeedState>()};
@@ -84,6 +86,7 @@ class ExploreViewState extends State<ExploreView> {
   void dispose() {
     _debounce?.cancel();
     _focus.dispose();
+    _discover.dispose();
     _q.dispose();
     super.dispose();
   }
@@ -165,6 +168,9 @@ class ExploreViewState extends State<ExploreView> {
         child: TabbedFeed(
           key: _feed,
           initial: _community ? 3 : 2,
+          header: Discover(_discover),
+          headerOn: 'trending',
+          onReload: _discover.load,
           tabs: [
             (kind: 'local', label: s('tabLocal'), icon: Symbols.home),
             if (_community) (kind: 'community', label: s('tabCommunity'), icon: Symbols.repeat),

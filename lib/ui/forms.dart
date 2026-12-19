@@ -9,9 +9,11 @@ import 'package:provider/provider.dart';
 
 import '../core/api.dart';
 import '../core/models.dart';
+import '../core/outbox.dart';
 import '../core/social.dart';
 import '../l10n/strings.dart';
 import '../state/app_state.dart';
+import 'guest.dart';
 import 'profile_screen.dart';
 import 'widgets.dart';
 
@@ -269,6 +271,41 @@ class AccountTile extends StatelessWidget {
         trailing: trailing,
         onTap: onTap ?? () => Navigator.push(context, MaterialPageRoute(builder: (_) => ProfileScreen(accountId: account.id, initial: account))),
       );
+}
+
+/// Follows [account], or stops; [initial] is how things stand.
+class FollowButton extends StatefulWidget {
+  final Account account;
+  final Relationship? initial;
+  const FollowButton(this.account, {super.key, this.initial});
+  @override
+  State<FollowButton> createState() => _FollowButtonState();
+}
+
+class _FollowButtonState extends State<FollowButton> {
+  late Relationship _rel = widget.initial ?? Relationship();
+  bool _busy = false;
+
+  Future<void> _toggle() async {
+    if (needsAccount(context)) return;
+    final app = context.read<AppState>(), id = widget.account.id;
+    final on = !_rel.following && !_rel.requested;
+    setState(() => _busy = true);
+    await attempt(context, () async {
+      final r = await Outbox.toggle(app.active!, 'follow', id, value: on, was: !on, call: () => app.api.follow(id, on));
+      _rel = r ?? Relationship(following: on);
+    });
+    if (mounted) setState(() => _busy = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = S.of(context);
+    final tap = _busy ? null : _toggle;
+    return _rel.following || _rel.requested
+        ? OutlinedButton(onPressed: tap, child: Text(s(_rel.requested ? 'requested' : 'followingBtn')))
+        : FilledButton(onPressed: tap, child: Text(s('follow')));
+  }
 }
 
 /// Finds a person: search, with [suggest] shown before anything is typed.
