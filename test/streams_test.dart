@@ -308,6 +308,7 @@ void main() {
     await t.longPressAt(const Offset(180, 320));
     await t.pump();
     expect(slider(), findsOneWidget);
+    expect(t.getSize(find.byType(VolumePanel)).height, lessThan(80));
     expect(players.on, ['0.mp4']);
     await t.tap(slider());
     await t.pump();

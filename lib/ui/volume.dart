@@ -105,6 +105,8 @@ class VolumePanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final v = value.clamp(0.0, 1.0);
     return Container(
+      // Without a height, a slider takes all there is.
+      height: 56,
       constraints: const BoxConstraints(maxWidth: 280),
       margin: const EdgeInsets.symmetric(horizontal: 16),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),

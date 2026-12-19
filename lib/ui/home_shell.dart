@@ -634,6 +634,10 @@ class _SectionRoute<T> extends MaterialPageRoute<T> {
   _SectionRoute({required super.builder});
   @override
   Duration get transitionDuration => Duration.zero;
+
+  // Its tab is gone at once when it closes, and animations stop in there.
+  @override
+  Duration get reverseTransitionDuration => Duration.zero;
 }
 
 /// The web's header: the server's logo at the start; search, the bell with

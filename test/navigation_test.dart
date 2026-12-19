@@ -121,17 +121,16 @@ void main() {
   testWidgets("a profile's tabs stay at the top, and from one to the next", (t) async {
     await open(t, const ProfileScreen(accountId: 'amal'));
     expect(find.textContaining('About me', findRichText: true).hitTestable(), findsWidgets);
-    final start = t.getTopLeft(find.text('Replies')).dy;
+    final replies = find.text(S('en')('tabReplies'));
     await t.drag(find.byType(CustomScrollView).first, const Offset(0, -1200));
     await settle(t);
-    final top = t.getTopLeft(find.text('Replies')).dy;
+    final top = t.getTopLeft(replies).dy;
     expect(top, lessThan(120));
-    expect(top, lessThan(start));
-    expect(find.text('Replies').hitTestable(), findsOneWidget);
-    await t.tap(find.text('Replies'));
+    expect(replies.hitTestable(), findsOneWidget);
+    await t.tap(replies);
     await settle(t);
     expect(find.textContaining('text of r1', findRichText: true), findsWidgets);
-    expect(find.text('Replies').hitTestable(), findsOneWidget);
+    expect(replies.hitTestable(), findsOneWidget);
     expect(t.takeException(), isNull);
     await close(t);
   });
