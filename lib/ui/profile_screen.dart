@@ -384,7 +384,7 @@ class _ProfileViewState extends State<ProfileView> {
               ),
             if (_familiar.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 10), child: _familiarRow(s, cs)),
             const SizedBox(height: 14),
-            Row(children: [
+            Wrap(children: [
               stat(a.postCount, s('posts')),
               stat(a.followingCount, s('following'), onTap: () => people(false)),
               stat(a.followersCount, s('followers'), onTap: () => people(true)),

@@ -87,10 +87,14 @@ class _SuggestBarState extends State<SuggestBar> {
     final near = await (_near ??= peopleNear(app.api, me).catchError((_) => const <Account>[]));
     final q = t.substring(1).toLowerCase(), seen = {me};
     _show(t, people: [
-      for (final a in [...near.where((a) => a.acct.toLowerCase().contains(q) || a.name.toLowerCase().contains(q)), ...found])
+      for (final a in [...near.where((a) => _starts(a, q)), ...found])
         if (seen.add(a.id)) a,
     ].take(10).toList());
   }
+
+  /// The handle, or a word of the name, starts with [q].
+  static bool _starts(Account a, String q) =>
+      a.acct.toLowerCase().startsWith('@$q') || a.name.toLowerCase().startsWith(q) || a.name.toLowerCase().split(RegExp(r'\s+')).any((w) => w.startsWith(q));
 
   Future<void> _find(String t) async {
     final Api api = context.read<AppState>().api;
