@@ -54,6 +54,9 @@ class _ProfileViewState extends State<ProfileView> {
   String _tab = 'posts';
   bool _boostsUnsupported = false;
 
+  /// Who of those you follow follows them.
+  List<Account> _familiar = const [];
+
   @override
   void initState() {
     super.initState();
@@ -76,6 +79,8 @@ class _ProfileViewState extends State<ProfileView> {
       } else {
         final r = await app.api.relationship(a.id);
         if (mounted) setState(() => _rel = r);
+        final known = await app.api.familiarFollowers(a.id);
+        if (mounted) setState(() => _familiar = known);
       }
     } catch (_) {}
   }
@@ -183,6 +188,42 @@ class _ProfileViewState extends State<ProfileView> {
     if (n < 1000) return '$n';
     if (n < 1000000) return '${(n / 1000).toStringAsFixed(n < 10000 ? 1 : 0).replaceAll('.0', '')}K';
     return '${(n / 1000000).toStringAsFixed(1).replaceAll('.0', '')}M';
+  }
+
+  Widget _familiarRow(S s, ColorScheme cs) {
+    final more = _familiar.length - 2;
+    final names = _familiar.take(2).map((a) => isolated(a.name)).join(s('listComma'));
+    return InkWell(
+      borderRadius: BorderRadius.circular(8),
+      onTap: () => showModalBottomSheet<void>(
+        context: context,
+        showDragHandle: true,
+        isScrollControlled: true,
+        builder: (c) => SafeArea(
+          child: ListView(shrinkWrap: true, children: [
+            Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 8), child: Text(s('familiarTitle'), style: Theme.of(c).textTheme.titleMedium)),
+            for (final a in _familiar)
+              AccountTile(a, onTap: () {
+                Navigator.pop(c);
+                Navigator.push(context, MaterialPageRoute(builder: (_) => ProfileScreen(accountId: a.id, initial: a)));
+              }),
+          ]),
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Row(children: [
+          for (final a in _familiar.take(3)) Padding(padding: const EdgeInsetsDirectional.only(end: 4), child: Avatar(a.avatarUrl, size: 24, fallback: a.name)),
+          const SizedBox(width: 4),
+          Expanded(
+            child: Text(
+              more > 0 ? s.f('familiarMore', {'names': names, 'n': more}) : s.f('familiar', {'names': names}),
+              style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant),
+            ),
+          ),
+        ]),
+      ),
+    );
   }
 
   Widget _card() {
@@ -341,6 +382,7 @@ class _ProfileViewState extends State<ProfileView> {
                     ),
                 ]),
               ),
+            if (_familiar.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 10), child: _familiarRow(s, cs)),
             const SizedBox(height: 14),
             Row(children: [
               stat(a.postCount, s('posts')),

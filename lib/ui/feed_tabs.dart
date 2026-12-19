@@ -89,9 +89,12 @@ class TabbedFeed extends StatefulWidget {
   /// Shown above the posts of every tab, scrolling away with them.
   final Widget? header;
 
+  /// The only tab that shows [header]; null for all of them.
+  final String? headerOn;
+
   /// Called whenever a tab asks for its newest posts.
   final VoidCallback? onReload;
-  const TabbedFeed({super.key, required this.tabs, this.initial = 0, this.header, this.onReload});
+  const TabbedFeed({super.key, required this.tabs, this.initial = 0, this.header, this.headerOn, this.onReload});
   @override
   State<TabbedFeed> createState() => TabbedFeedState();
 }
@@ -213,7 +216,7 @@ class TabbedFeedState extends State<TabbedFeed> with WidgetsBindingObserver {
                     listKey: _keys[t],
                     storeAs: widget.tabs[t].kind,
                     place: const ['home', 'foryou', 'top'].contains(widget.tabs[t].kind) ? 'home' : 'public',
-                    header: widget.header,
+                    header: widget.headerOn == null || widget.headerOn == widget.tabs[t].kind ? widget.header : null,
                     // Only there on the web too.
                     foldAfter: widget.tabs[t].kind == 'local' ? context.select<AppState, int>((a) => a.server?.foldRunsAfter ?? 0) : 0,
                     load: (m) {

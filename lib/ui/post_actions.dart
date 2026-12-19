@@ -16,6 +16,7 @@ import 'forms.dart';
 import 'guest.dart';
 import 'post_card.dart';
 import 'profile_screen.dart';
+import 'suggest.dart';
 import 'thread_view.dart';
 import 'timeline.dart' show FilterScope;
 import 'waiting_screen.dart';
@@ -940,6 +941,7 @@ class _CommentsSheetState extends State<_CommentsSheet> {
                       onDeleted: () => setState(() => _replyTo = null),
                     ),
                   ),
+                SuggestBar(_text),
                 Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
                   Padding(padding: const EdgeInsets.only(bottom: 6), child: Avatar(me.avatarUrl, size: 28, fallback: me.displayName ?? me.handle)),
                   const SizedBox(width: 8),

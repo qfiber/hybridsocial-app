@@ -15,6 +15,7 @@ import '../core/outbox.dart';
 import '../l10n/strings.dart';
 import '../state/app_state.dart';
 import 'forms.dart';
+import 'suggest.dart';
 import 'widgets.dart';
 
 class _Attachment {
@@ -152,9 +153,6 @@ class _ComposeScreenState extends State<ComposeScreen> {
   final _key = Outbox.newKey();
 
   // @ and # suggestions.
-  List<String> _suggestions = const [];
-  Timer? _suggestTimer;
-  int _suggestSeq = 0;
 
   static const _pollDurations = [Duration(hours: 1), Duration(hours: 6), Duration(days: 1), Duration(days: 3), Duration(days: 7)];
   static const _expiryChoices = [Duration(hours: 1), Duration(hours: 6), Duration(days: 1), Duration(days: 3), Duration(days: 7), Duration(days: 30)];
@@ -227,7 +225,7 @@ class _ComposeScreenState extends State<ComposeScreen> {
       if (at?.isAfter(DateTime.now()) ?? false) _scheduledAt = at;
       if (d['expires_in'] is int) _expiresIn = Duration(seconds: d['expires_in']);
     }
-    _text.addListener(_onText);
+    _text.addListener(() => setState(() {}));
     _loadLimits();
     _account = context.read<AppState>().active!.key;
     _last = _snapshot();
@@ -324,7 +322,6 @@ class _ComposeScreenState extends State<ComposeScreen> {
 
   @override
   void dispose() {
-    _suggestTimer?.cancel();
     _saveTimer?.cancel();
     _text.dispose();
     _cw.dispose();
@@ -353,46 +350,6 @@ class _ComposeScreenState extends State<ComposeScreen> {
     } catch (_) {
       // Keep the defaults: the server still enforces its own limits.
     }
-  }
-
-  // ---- Suggestions ----------------------------------------------------------
-
-  static final _token = RegExp(r'(?:^|\s)([@#][\p{L}\p{N}_.@-]*)$', unicode: true);
-
-  String? _currentToken() {
-    final sel = _text.selection;
-    if (!sel.isValid || !sel.isCollapsed) return null;
-    final m = _token.firstMatch(_text.text.substring(0, sel.baseOffset));
-    final t = m?.group(1);
-    return t == null || t.length < 2 ? null : t;
-  }
-
-  void _onText() {
-    setState(() {});
-    _suggestTimer?.cancel();
-    final t = _currentToken();
-    if (t == null) {
-      if (_suggestions.isNotEmpty) setState(() => _suggestions = const []);
-      return;
-    }
-    _suggestTimer = Timer(const Duration(milliseconds: 250), () async {
-      final seq = ++_suggestSeq;
-      try {
-        final res = await context.read<AppState>().api.suggest(t.substring(1), accounts: t.startsWith('@'));
-        if (mounted && seq == _suggestSeq && _currentToken() == t) setState(() => _suggestions = res);
-      } catch (_) {}
-    });
-  }
-
-  void _applySuggestion(String value) {
-    final t = _currentToken();
-    if (t == null) return;
-    final end = _text.selection.baseOffset;
-    final start = end - t.length;
-    final v = value.startsWith('@') || value.startsWith('#') ? value : '${t[0]}$value';
-    final text = '${_text.text.substring(0, start)}$v ${_text.text.substring(end)}';
-    _text.value = TextEditingValue(text: text, selection: TextSelection.collapsed(offset: start + v.length + 1));
-    setState(() => _suggestions = const []);
   }
 
   void _insert(String s) {
@@ -839,17 +796,7 @@ class _ComposeScreenState extends State<ComposeScreen> {
       child: SafeArea(
         top: false,
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          if (_suggestions.isNotEmpty)
-            SizedBox(
-              height: 48,
-              child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6), children: [
-                for (final v in _suggestions)
-                  Padding(
-                    padding: const EdgeInsetsDirectional.only(end: 6),
-                    child: ActionChip(label: Text(v, textDirection: TextDirection.ltr), onPressed: () => _applySuggestion(v)),
-                  ),
-              ]),
-            ),
+          SuggestBar(_text),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 4),

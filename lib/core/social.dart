@@ -404,6 +404,23 @@ extension SettingsApi on Api {
     return [for (final a in rows(j['accounts'])) Account.fromJson(a)];
   }
 
+  /// People the server's team suggests to follow.
+  Future<List<Account>> suggestedAccounts() async => [for (final a in rows(await get('/api/v1/accounts/suggestions'))) Account.fromJson(a)];
+
+  /// Who joined this server last, of those who agreed to be listed.
+  Future<List<Account>> newMembers({int limit = 10}) async =>
+      [for (final a in rows(await get('/api/v1/directory/new', {'limit': '$limit'}))) Account.fromJson(a)];
+
+  /// Those the viewer follows who follow [id]; the server gives five at most.
+  Future<List<Account>> familiarFollowers(String id) async =>
+      [for (final a in rows(await get('/api/v1/accounts/$id/familiar_followers'))) Account.fromJson(a)];
+
+  /// The hashtags most used now.
+  Future<List<({String name, int posts})>> trendingTags({int limit = 10}) async => [
+        for (final t in rows(await get('/api/v1/trends/tags', {'limit': '$limit'})))
+          if (_s(t['name']) != null) (name: t['name'] as String, posts: _i(_m(t['metadata'])['post_count'])),
+      ];
+
   /// The account behind "name" or "name@server", fetched from its server
   /// when this one doesn't know it yet. Null when there is none.
   Future<Account?> accountByAcct(String acct) async {

@@ -256,6 +256,16 @@ class Api {
     return Relationship();
   }
 
+  /// How the account stands with each of [ids].
+  Future<Map<String, Relationship>> relationships(Iterable<String> ids) async {
+    if (ids.isEmpty) return const {};
+    final j = await get('/api/v1/accounts/relationships', {'ids': ids.join(',')});
+    return {
+      for (final r in (j is List ? j : const []))
+        if (r is Map) '${r['id']}': Relationship.fromJson(r.cast()),
+    };
+  }
+
   Future<Relationship> follow(String id, bool on) async =>
       Relationship.fromJson((await post('/api/v1/accounts/$id/${on ? 'follow' : 'unfollow'}') as Map).cast());
 
@@ -542,19 +552,10 @@ class Api {
     };
   }
 
-  /// Accounts or hashtags for the composer's @ and # suggestions.
-  Future<List<String>> suggest(String q, {required bool accounts}) async {
-    final j = await get('/api/v1/search', {
-      'q': q,
-      'type': accounts ? 'accounts' : 'hashtags',
-      'limit': accounts ? '4' : '6',
-      if (accounts) 'resolve': 'true',
-    });
-    final m = j is Map ? j : const {};
-    if (accounts) {
-      return [for (final a in (m['accounts'] as List?) ?? const []) if (a is Map) Account.fromJson(a.cast()).acct];
-    }
-    return [for (final t in (m['hashtags'] as List?) ?? const []) t is Map ? '#${t['name']}' : '#$t'];
+  /// Hashtags that complete what is typed after "#".
+  Future<List<String>> suggestTags(String q) async {
+    final j = await get('/api/v1/search', {'q': q, 'type': 'hashtags', 'limit': '6'});
+    return [for (final t in (j is Map ? j['hashtags'] as List? : null) ?? const []) t is Map ? '#${t['name']}' : '#$t'];
   }
 
   /// The server's own emojis: (shortcode, image url).
