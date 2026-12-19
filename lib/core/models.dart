@@ -282,6 +282,8 @@ class Post {
       ..['is_muted'] = isMuted
       ..['is_pinned'] = isPinned
       ..['poll'] = poll?.toJson();
+    if (meta.imageReplies.isNotEmpty) target['media_reply_counts'] = meta.imageReplies;
+    if (meta.imageReactions.isNotEmpty) target['media_reaction_counts'] = meta.imageReactions;
     return out;
   }
 
@@ -442,6 +444,8 @@ class LinkCard {
   }
 }
 
+Map<String, int> _counts(dynamic v) => {if (v is Map) for (final e in v.entries) '${e.key}': _i(e.value)};
+
 /// Post fields the web card uses (frontend/src/lib/api/types.ts Post).
 class PostMeta {
   /// Hashtags, shown as chips under the body.
@@ -465,6 +469,14 @@ class PostMeta {
   /// Who this replies to, from `mentions` (acct without the @).
   final String? replyToAcct;
 
+  /// For a reply to one image of a post: the image, and its place from 1.
+  final String? imageId;
+  final int? imageNumber;
+
+  /// Replies and reactions to each of the post's own images, by media id.
+  /// They change as the viewer answers or reacts.
+  final Map<String, int> imageReplies, imageReactions;
+
   const PostMeta({
     this.tags = const [],
     this.card,
@@ -479,6 +491,10 @@ class PostMeta {
     this.isPinned = false,
     this.repliesLocked = false,
     this.replyToAcct,
+    this.imageId,
+    this.imageNumber,
+    this.imageReplies = const {},
+    this.imageReactions = const {},
   });
 
   factory PostMeta.fromJson(Map<String, dynamic> j) {
@@ -512,6 +528,10 @@ class PostMeta {
       isPinned: _b(j['is_pinned']),
       repliesLocked: j['replies_locked_at'] != null,
       replyToAcct: replyAcct,
+      imageId: _s(j['target_media_id']),
+      imageNumber: j['target_media_index'] is int ? j['target_media_index'] as int : null,
+      imageReplies: _counts(j['media_reply_counts']),
+      imageReactions: _counts(j['media_reaction_counts']),
     );
   }
 }

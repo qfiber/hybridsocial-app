@@ -139,6 +139,9 @@ class PostCard extends StatefulWidget {
 
   /// Who this answers, in place of what the post says; '' shows nothing.
   final String? replyToAcct;
+
+  /// Say which image of the post this answers, when it is about one.
+  final bool showImage;
   const PostCard({
     super.key,
     required this.post,
@@ -148,6 +151,7 @@ class PostCard extends StatefulWidget {
     this.onReplied,
     this.compact = false,
     this.replyToAcct,
+    this.showImage = true,
     this.barEnd,
   });
 
@@ -161,6 +165,7 @@ class _PostCardState extends State<PostCard> {
   bool _filterPassed = false; // "show anyway" on a filtered post
   bool _mediaWanted = false; // a tap on media kept back to save data
   bool _busy = false;
+  bool _opening = false; // the image this reply is about
   bool? _followed; // the Follow chip, after a tap
   late String _body = _bodyFor(widget.post);
   String? _translated;
@@ -248,6 +253,28 @@ class _PostCardState extends State<PostCard> {
       if (before != null && next == null) p.reactionCount++;
       p.myReaction = before;
     });
+  }
+
+  /// The image this reply is about, in the viewer. A post that hides its
+  /// media, or lost the image, opens as a page instead.
+  Future<void> _openAnswered() async {
+    if (_opening) return;
+    _opening = true;
+    try {
+      final parent = await context.read<AppState>().api.getPost(p.parentId!);
+      if (!mounted) return;
+      final media = [for (final m in parent.media) if (m.type != 'audio') m];
+      final i = media.indexWhere((m) => m.id == p.meta.imageId);
+      if (i < 0 || parent.sensitive || parent.spoilerText != null) {
+        Navigator.push(context, PostScreen.route(parent.id, initial: parent));
+      } else {
+        Navigator.of(context, rootNavigator: true).push(MaterialPageRoute(builder: (_) => MediaViewer(media: media, index: i, post: parent)));
+      }
+    } catch (e) {
+      if (mounted) toast(context, errorText(S.of(context), e));
+    } finally {
+      _opening = false;
+    }
   }
 
   Future<void> _follow() async {
@@ -581,7 +608,17 @@ class _PostCardState extends State<PostCard> {
             ),
           ),
         ),
-      if (replyTo.isNotEmpty)
+      if (widget.showImage && p.parentId != null && meta.imageId != null)
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: TextButton.icon(
+            style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 8), textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+            onPressed: _openAnswered,
+            icon: const Icon(Symbols.image, size: 16),
+            label: Text(meta.imageNumber == null ? s('onAnImage') : s.f('onImage', {'n': meta.imageNumber!})),
+          ),
+        )
+      else if (replyTo.isNotEmpty)
         Padding(
           padding: const EdgeInsets.only(top: 8),
           child: Row(children: [
@@ -620,7 +657,14 @@ class _PostCardState extends State<PostCard> {
         if (meta.tags.isNotEmpty) _TagChips(tags: meta.tags),
         if (p.media.isNotEmpty)
           if (remoteMedia || _mediaWanted || p.account.domain == null || p.account.domain == app.active?.domain)
-            _MediaGrid(media: p.media)
+            _MediaGrid(
+              post: p,
+              onChanged: () {
+                if (!mounted) return;
+                setState(() {});
+                widget.onReplied?.call();
+              },
+            )
           else
             Padding(
               padding: const EdgeInsets.only(top: 12),
@@ -1020,12 +1064,16 @@ class _LinkPreview extends StatelessWidget {
 /// Media as on the web: one item in a 4:3 cell, two side by side, three
 /// or more in a two-column 16:9 grid; radius 12, 4px gaps.
 class _MediaGrid extends StatelessWidget {
-  final List<Media> media;
-  const _MediaGrid({required this.media});
+  final Post post;
+
+  /// Someone commented on an image in the viewer.
+  final VoidCallback onChanged;
+  const _MediaGrid({required this.post, required this.onChanged});
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final media = post.media;
     // Sounds are played where they are; the rest opens over the page.
     final m = [for (final x in media) if (x.type != 'audio') x];
     final sounds = [
@@ -1043,7 +1091,11 @@ class _MediaGrid extends StatelessWidget {
       final it = m[i];
       final img = it.previewUrl ?? it.url;
       return GestureDetector(
-        onTap: () => Navigator.of(context, rootNavigator: true).push(MaterialPageRoute(builder: (_) => MediaViewer(media: m, index: i))),
+        onTap: () async {
+          final before = post.replyCount;
+          await Navigator.of(context, rootNavigator: true).push<void>(MaterialPageRoute(builder: (_) => MediaViewer(media: m, index: i, post: post)));
+          if (post.replyCount != before) onChanged();
+        },
         child: Stack(fit: StackFit.expand, children: [
           if (it.isImage || it.type == 'video' || it.type == 'gifv')
             CachedNetworkImage(

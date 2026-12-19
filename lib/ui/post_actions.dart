@@ -692,20 +692,22 @@ String _date(DateTime t) =>
 // ---------------------------------------------------------------------------
 // Comments sheet: the replies and a reply box, without leaving the feed.
 
-Future<void> showCommentsSheet(BuildContext context, Post p, {VoidCallback? onChanged}) => showModalBottomSheet(
+/// With [image], only what was said about that image of the post.
+Future<void> showCommentsSheet(BuildContext context, Post p, {VoidCallback? onChanged, Media? image}) => showModalBottomSheet(
       context: context,
       // Inside the tab: pages opened from here keep the bottom bar.
       useRootNavigator: false,
       isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: true,
-      builder: (c) => FractionallySizedBox(heightFactor: .88, child: FilterScope(place: 'thread', child: _CommentsSheet(post: p, onChanged: onChanged))),
+      builder: (c) => FractionallySizedBox(heightFactor: .88, child: FilterScope(place: 'thread', child: _CommentsSheet(post: p, onChanged: onChanged, image: image))),
     );
 
 class _CommentsSheet extends StatefulWidget {
   final Post post;
   final VoidCallback? onChanged;
-  const _CommentsSheet({required this.post, this.onChanged});
+  final Media? image;
+  const _CommentsSheet({required this.post, this.onChanged, this.image});
   @override
   State<_CommentsSheet> createState() => _CommentsSheetState();
 }
@@ -723,7 +725,7 @@ class _CommentsSheetState extends State<_CommentsSheet> {
     super.initState();
     _load();
     _text.addListener(() => setState(() {}));
-    _waiting = Outbox.items(_account, thread: _thread);
+    _waiting = _mine();
     Outbox.changes.addListener(_onOutbox);
   }
 
@@ -733,8 +735,23 @@ class _CommentsSheetState extends State<_CommentsSheet> {
   late final _thread = 'post:${widget.post.rootId ?? widget.post.id}';
   List<OutboxItem> _waiting = const [];
 
+  List<OutboxItem> _mine() {
+    final all = Outbox.items(_account, thread: _thread), image = widget.image;
+    if (image == null) return all;
+    return [
+      for (final i in all)
+        if (i.data['target_media_id'] == image.id || (i.data['_reply'] is Map && i.data['_reply']['target_media_id'] == image.id)) i,
+    ];
+  }
+
+  /// One comment more or less on the image.
+  void _count(int by) {
+    final id = widget.image?.id, counts = widget.post.meta.imageReplies;
+    if (id != null) counts[id] = math.max(0, (counts[id] ?? 0) + by);
+  }
+
   void _onOutbox() {
-    final now = Outbox.items(_account, thread: _thread);
+    final now = _mine();
     final ids = {for (final i in now) i.id};
     final gone = _waiting.any((i) => !ids.contains(i.id));
     setState(() => _waiting = now);
@@ -752,7 +769,9 @@ class _CommentsSheetState extends State<_CommentsSheet> {
   Future<void> _load() async {
     setState(() => _error = null);
     try {
-      final ctx = await context.read<AppState>().api.thread(widget.post);
+      final api = context.read<AppState>().api;
+      final image = widget.image;
+      final ctx = await (image == null ? api.thread(widget.post) : api.context(widget.post.id, image: image.id));
       if (mounted) setState(() => _replies = ctx.descendants);
     } catch (e) {
       if (mounted) setState(() => _error = e);
@@ -770,12 +789,13 @@ class _CommentsSheetState extends State<_CommentsSheet> {
     try {
       final vis = widget.post.visibility == 'public' || widget.post.visibility == 'unlisted' ? 'public' : widget.post.visibility;
       final mention = _replyTo != null && !text.contains(_replyTo!.account.acct) ? '${_replyTo!.account.acct} ' : '';
-      body = Api.postBody(content: '$mention$text', parentId: parent.id, visibility: vis);
+      body = Api.postBody(content: '$mention$text', parentId: parent.id, visibility: vis, image: _replyTo == null ? widget.image?.id : null);
       final made = await app.api.sendPost(body, key: key);
       if (!mounted) return;
       setState(() {
         _replies = [...?_replies, ?made];
         _text.clear();
+        if (_replyTo == null) _count(1);
         _replyTo = null;
         widget.post.replyCount++;
       });
@@ -811,10 +831,12 @@ class _CommentsSheetState extends State<_CommentsSheet> {
 
   Future<void> _full() async {
     final parent = _replyTo ?? widget.post;
+    final image = _replyTo == null ? widget.image?.id : null;
     final root = Navigator.of(context, rootNavigator: true);
     Navigator.of(context).pop();
-    final ok = await root.push<bool>(MaterialPageRoute(builder: (_) => ComposeScreen(replyTo: parent), fullscreenDialog: true));
+    final ok = await root.push<bool>(MaterialPageRoute(builder: (_) => ComposeScreen(replyTo: parent, image: image), fullscreenDialog: true));
     if (ok == true) {
+      if (image != null) _count(1);
       widget.post.replyCount++;
       widget.onChanged?.call();
     }
@@ -845,7 +867,12 @@ class _CommentsSheetState extends State<_CommentsSheet> {
         ThreadReplies(
           root: widget.post,
           replies: _replies!,
-          onRemoved: (r) => setState(() => _replies!.remove(r)),
+          showImages: widget.image == null,
+          onRemoved: (r) {
+            setState(() => _replies!.remove(r));
+            if (r.parentId == widget.post.id) _count(-1);
+            widget.onChanged?.call();
+          },
           onLongPress: locked || app.guest ? null : (r) => setState(() => _replyTo = r),
         ),
         const SliverToBoxAdapter(child: SizedBox(height: 8)),
@@ -856,10 +883,16 @@ class _CommentsSheetState extends State<_CommentsSheet> {
       Padding(
         padding: const EdgeInsets.fromLTRB(16, 0, 8, 4),
         child: Row(children: [
-          Text(s('commentsTitle'), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+          Expanded(child: Row(children: [
+          Flexible(child: Text(
+            widget.image == null ? s('commentsTitle') : s.f('imageComments', {'n': widget.post.media.indexWhere((m) => m.id == widget.image!.id) + 1}),
+            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          )),
           const SizedBox(width: 8),
-          Text('${widget.post.replyCount}', textDirection: TextDirection.ltr, style: TextStyle(color: cs.onSurfaceVariant)),
-          const Spacer(),
+          Text('${widget.image == null ? widget.post.replyCount : widget.post.meta.imageReplies[widget.image!.id] ?? 0}', textDirection: TextDirection.ltr, style: TextStyle(color: cs.onSurfaceVariant)),
+          ])),
           IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Symbols.close), tooltip: s('cancel')),
         ]),
       ),

@@ -62,6 +62,9 @@ final _limitsCache = <String, ComposeLimits>{};
 class ComposeScreen extends StatefulWidget {
   final Post? replyTo;
 
+  /// The id of the image of [replyTo] this answers; null for the whole post.
+  final String? image;
+
   /// Quote this post (sent as `quote_id`).
   final Post? quote;
 
@@ -88,7 +91,7 @@ class ComposeScreen extends StatefulWidget {
 
   /// Photos and videos to attach, such as those shared from another app.
   final List<String> initialFiles;
-  const ComposeScreen({super.key, this.replyTo, this.quote, this.editing, this.initialText, this.initialVisibility, this.draft, this.draftMedia = const [], this.target, this.waiting, this.initialFiles = const []});
+  const ComposeScreen({super.key, this.replyTo, this.image, this.quote, this.editing, this.initialText, this.initialVisibility, this.draft, this.draftMedia = const [], this.target, this.waiting, this.initialFiles = const []});
 
   factory ComposeScreen.forWaiting(OutboxItem item) {
     final d = item.data;
@@ -97,6 +100,7 @@ class ComposeScreen extends StatefulWidget {
     return ComposeScreen(
       waiting: item,
       replyTo: post('_reply'),
+      image: d['target_media_id'],
       quote: post('_quote'),
       target: d['group_id'] != null
           ? PostTarget.group(d['group_id'], name)
@@ -254,6 +258,7 @@ class _ComposeScreenState extends State<ComposeScreen> {
         scheduledAt: _scheduledAt,
         expiresIn: _expiresIn,
         markdown: _limits.markdown == 'none' ? null : _markdown,
+        image: widget.image,
       );
 
   String get _thread {
@@ -710,6 +715,8 @@ class _ComposeScreenState extends State<ComposeScreen> {
         ? s('whatsNew')
         : widget.quote != null
             ? s('quotePlaceholder')
+            : widget.image != null
+                ? s('commentOnImage')
             : r != null
                 ? s.f('replyPlaceholder', {'handle': r.account.acct})
                 : s('whatsNew');
