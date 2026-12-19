@@ -883,13 +883,16 @@ class _CommentsSheetState extends State<_CommentsSheet> {
       Padding(
         padding: const EdgeInsets.fromLTRB(16, 0, 8, 4),
         child: Row(children: [
-          Text(
+          Expanded(child: Row(children: [
+          Flexible(child: Text(
             widget.image == null ? s('commentsTitle') : s.f('imageComments', {'n': widget.post.media.indexWhere((m) => m.id == widget.image!.id) + 1}),
             style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
-          ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          )),
           const SizedBox(width: 8),
           Text('${widget.image == null ? widget.post.replyCount : widget.post.meta.imageReplies[widget.image!.id] ?? 0}', textDirection: TextDirection.ltr, style: TextStyle(color: cs.onSurfaceVariant)),
-          const Spacer(),
+          ])),
           IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Symbols.close), tooltip: s('cancel')),
         ]),
       ),
