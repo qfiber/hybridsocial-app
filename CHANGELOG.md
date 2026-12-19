@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.0-beta.9 — 2026-12-19 (test build, unstable)
 
 New:
 - Images in a post can be reacted to and commented on one by one, in the viewer. A comment about one
