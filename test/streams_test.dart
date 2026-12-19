@@ -239,6 +239,8 @@ void main() {
     await open(t);
     await t.pump(const Duration(milliseconds: 200));
     expect(bare(t), isFalse);
+    // The time is one of them, without a touch on the ring.
+    expect(find.descendant(of: find.byType(AnimatedOpacity).first, matching: find.textContaining('/ 0:20')), findsOneWidget);
     await t.pump(const Duration(seconds: 3));
     await t.pump(const Duration(milliseconds: 300));
     expect(bare(t), isTrue);

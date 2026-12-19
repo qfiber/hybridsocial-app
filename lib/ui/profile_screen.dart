@@ -52,6 +52,7 @@ class _ProfileViewState extends State<ProfileView> {
   Relationship? _rel;
   bool _busy = false;
   String _tab = 'posts';
+  final _pins = PinnedTabs();
   bool _boostsUnsupported = false;
 
   /// Who of those you follow follows them.
@@ -415,7 +416,11 @@ class _ProfileViewState extends State<ProfileView> {
         child: Row(children: [
           for (final (k, label) in _tabs(s))
             InkWell(
-              onTap: () => setState(() => _tab = k),
+              onTap: () {
+                if (k == _tab) return;
+                _pins.turn();
+                setState(() => _tab = k);
+              },
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                 decoration: BoxDecoration(
@@ -472,9 +477,11 @@ class _ProfileViewState extends State<ProfileView> {
   Widget build(BuildContext context) {
     final s = S.of(context);
     final api = context.read<AppState>().api;
-    return PagedList<Post>(
+    return _pins.watch(PagedList<Post>(
       key: ValueKey('${widget.accountId}|$_tab'),
-      header: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [_card(), _tabBar(s)]),
+      header: _pins.card(_card()),
+      pinned: _pins.bar(_tabBar(s)),
+      startAt: _pins.start,
       load: (m) => _loadPage(api, m),
       empty: Padding(
         padding: const EdgeInsets.all(40),
@@ -490,7 +497,7 @@ class _ProfileViewState extends State<ProfileView> {
         ),
       ),
       itemBuilder: (c, p, remove) => PostCard(key: ValueKey(p.id), post: p, onDeleted: remove),
-    );
+    ));
   }
 }
 

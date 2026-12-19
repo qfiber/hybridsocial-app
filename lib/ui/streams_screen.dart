@@ -979,16 +979,8 @@ class _SeekRing extends StatefulWidget {
 
 class _SeekRingState extends State<_SeekRing> {
   double? _held; // where the finger holds the handle
-  bool _time = false;
-  Timer? _timer;
 
   double get _progress => widget.duration > Duration.zero ? (widget.position.inMilliseconds / widget.duration.inMilliseconds).clamp(0.0, 1.0) : 0;
-
-  @override
-  void dispose() {
-    _timer?.cancel();
-    super.dispose();
-  }
 
   void _move(Offset at) {
     final d = at - const Offset(_SeekRing.ring / 2 + _SeekRing.margin, _SeekRing.ring / 2 + _SeekRing.margin);
@@ -998,11 +990,7 @@ class _SeekRingState extends State<_SeekRing> {
     widget.onSeek(_held!);
   }
 
-  void _release() {
-    _timer?.cancel();
-    _timer = Timer(const Duration(seconds: 3), () => setState(() => _time = false));
-    setState(() => _held = null);
-  }
+  void _release() => setState(() => _held = null);
 
   static String _clock(Duration d) => '${d.inMinutes}:${(d.inSeconds % 60).toString().padLeft(2, '0')}';
 
@@ -1017,11 +1005,7 @@ class _SeekRingState extends State<_SeekRing> {
           slider: true,
           value: _clock(widget.position),
           child: Listener(
-            onPointerDown: (e) {
-              _timer?.cancel();
-              _time = true;
-              _move(e.localPosition);
-            },
+            onPointerDown: (e) => _move(e.localPosition),
             onPointerMove: (e) => _move(e.localPosition),
             onPointerUp: (_) => _release(),
             onPointerCancel: (_) => _release(),
@@ -1037,7 +1021,8 @@ class _SeekRingState extends State<_SeekRing> {
           ),
         ),
         widget.child,
-        if (_time)
+        // Comes and goes with the buttons around it.
+        if (widget.duration > Duration.zero)
           Positioned(
             top: side - _SeekRing.margin + 4,
             left: -20,

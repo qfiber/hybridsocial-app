@@ -72,11 +72,86 @@ List<Object> foldRuns<T extends Object>(
   return rows;
 }
 
+/// Keeps a page's tabs at the top while its card scrolls away, also from one
+/// tab to the next.
+class PinnedTabs {
+  final _card = GlobalKey(), _bar = GlobalKey();
+  double _at = 0;
+
+  /// Where the next tab's list opens: the card stays as far away as it was.
+  double start = 0;
+
+  Widget card(Widget child) => KeyedSubtree(key: _card, child: child);
+
+  /// The tabs, which stay as far sideways as they were moved.
+  Widget bar(Widget child) => KeyedSubtree(key: _bar, child: child);
+
+  Widget watch(Widget child) => NotificationListener<ScrollNotification>(
+        onNotification: (n) {
+          if (n.depth == 0 && n.metrics.axis == Axis.vertical) _at = n.metrics.pixels;
+          return false;
+        },
+        child: child,
+      );
+
+  /// Call before another tab is shown.
+  void turn() => _at = start = _at.clamp(0, _card.currentContext?.size?.height ?? 0);
+
+  /// [card], then [tabs] that stay, over the page's background.
+  static List<Widget> slivers(BuildContext context, Widget? card, Widget tabs) => [
+        if (card != null) SliverToBoxAdapter(child: card),
+        PinnedHeaderSliver(child: Material(color: Theme.of(context).scaffoldBackgroundColor, child: tabs)),
+      ];
+
+  /// As tall as the screen at least, so a short page can keep the card away.
+  static Widget rest(Widget child) => SliverLayoutBuilder(
+        builder: (_, c) => SliverToBoxAdapter(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: c.viewportMainAxisExtent),
+            child: Align(alignment: Alignment.topCenter, heightFactor: 1, child: child),
+          ),
+        ),
+      );
+}
+
+/// A tab that isn't a list of posts, under the same card and tabs.
+class PinnedPage extends StatefulWidget {
+  final Widget card, tabs, child;
+  final double startAt;
+  const PinnedPage({super.key, required this.card, required this.tabs, required this.startAt, required this.child});
+  @override
+  State<PinnedPage> createState() => _PinnedPageState();
+}
+
+class _PinnedPageState extends State<PinnedPage> {
+  late final _scroll = ScrollController(initialScrollOffset: widget.startAt, keepScrollOffset: false);
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => CustomScrollView(
+        controller: _scroll,
+        physics: const AlwaysScrollableScrollPhysics(),
+        slivers: [...PinnedTabs.slivers(context, widget.card, widget.tabs), PinnedTabs.rest(widget.child)],
+      );
+}
+
 /// Pull-to-refresh list that loads the next page near the end.
 class PagedList<T extends Object> extends StatefulWidget {
   final PageLoader<T> load;
   final Widget Function(BuildContext, T item, void Function() remove) itemBuilder;
   final Widget? header;
+
+  /// Under [header], and at the top once that is scrolled away. Not for a
+  /// list with a [store].
+  final Widget? pinned;
+
+  /// Where a list without a [store] opens.
+  final double startAt;
   final void Function(List<T> items)? onLoaded;
 
   /// When set, the list starts from its stored copy at the stored scroll
@@ -102,6 +177,8 @@ class PagedList<T extends Object> extends StatefulWidget {
     required this.load,
     required this.itemBuilder,
     this.header,
+    this.pinned,
+    this.startAt = 0,
     this.onLoaded,
     this.store,
     this.initial = const [],
@@ -109,7 +186,7 @@ class PagedList<T extends Object> extends StatefulWidget {
     this.idOf,
     this.foldAfter = 0,
     this.authorOf,
-  });
+  }) : assert(pinned == null || store == null);
 
   @override
   State<PagedList<T>> createState() => PagedListState<T>();
@@ -151,7 +228,7 @@ class PagedListState<T extends Object> extends State<PagedList<T>> with WidgetsB
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     final at = _restore();
-    _scroll = ScrollController(initialScrollOffset: at ?? 0, keepScrollOffset: false);
+    _scroll = ScrollController(initialScrollOffset: at ?? widget.startAt, keepScrollOffset: false);
     _scroll.addListener(() {
       if (_scroll.position.extentAfter < 800) _more();
       if (_store != null) {
@@ -444,15 +521,19 @@ class PagedListState<T extends Object> extends State<PagedList<T>> with WidgetsB
   @override
   Widget build(BuildContext context) {
     final s = S.of(context);
-    final head = widget.header;
-    final extra = head == null ? 0 : 1;
+    final head = widget.header, pinned = widget.pinned;
+    final extra = head == null || pinned != null ? 0 : 1;
+    // Nothing but [child] under the header.
+    Widget alone(Widget child) => pinned == null
+        ? ListView(controller: _scroll, children: [?head, child])
+        : CustomScrollView(controller: _scroll, physics: const AlwaysScrollableScrollPhysics(), slivers: [...PinnedTabs.slivers(context, head, pinned), PinnedTabs.rest(child)]);
     Widget body;
     if (_items.isEmpty && _loading) {
-      body = ListView(controller: _scroll, children: [if (head != null) head, const Padding(padding: EdgeInsets.all(48), child: Center(child: CircularProgressIndicator()))]);
+      body = alone(const Padding(padding: EdgeInsets.all(48), child: Center(child: CircularProgressIndicator())));
     } else if (_items.isEmpty && _error != null) {
-      body = ListView(controller: _scroll, children: [if (head != null) head, Notice(icon: Icons.cloud_off, text: '${s('error')}\n${errorText(s, _error!)}', onRetry: refresh)]);
+      body = alone(Notice(icon: Icons.cloud_off, text: '${s('error')}\n${errorText(s, _error!)}', onRetry: refresh));
     } else if (_items.isEmpty) {
-      body = ListView(controller: _scroll, children: [if (head != null) head, widget.empty ?? Notice(icon: Icons.inbox_outlined, text: s('empty'))]);
+      body = alone(widget.empty ?? Notice(icon: Icons.inbox_outlined, text: s('empty')));
     } else {
       final idOf = widget.idOf, authorOf = widget.authorOf;
       final rows = idOf == null || authorOf == null ? _items : foldRuns(_items, after: widget.foldAfter, idOf: idOf, authorOf: authorOf, unfolded: _unfolded);
@@ -513,11 +594,12 @@ class PagedListState<T extends Object> extends State<PagedList<T>> with WidgetsB
 
       body = CustomScrollView(
         controller: _scroll,
-        center: _below,
+        physics: pinned == null ? null : const AlwaysScrollableScrollPhysics(),
+        center: pinned == null ? _below : null,
         // Build a screen or so ahead, so posts are ready before they show.
         scrollCacheExtent: const ScrollCacheExtent.pixels(1500),
         slivers: [
-          SliverList(key: _aboveList, delegate: children(_aboveIds, above, (i) => start - 1 - i)),
+          if (pinned == null) SliverList(key: _aboveList, delegate: children(_aboveIds, above, (i) => start - 1 - i)) else ...PinnedTabs.slivers(context, head, pinned),
           SliverPadding(
             key: _below,
             padding: const EdgeInsets.only(bottom: 96),
@@ -549,7 +631,8 @@ class PagedListState<T extends Object> extends State<PagedList<T>> with WidgetsB
 /// A timeline of posts.
 class PostList extends StatelessWidget {
   final PageLoader<Post> load;
-  final Widget? header;
+  final Widget? header, pinned;
+  final double startAt;
   final GlobalKey<PagedListState<Post>>? listKey;
 
   /// Feed name to keep in the local database ('home', 'local' …), or null.
@@ -561,7 +644,7 @@ class PostList extends StatelessWidget {
 
   /// See [PagedList.foldAfter].
   final int foldAfter;
-  const PostList({super.key, required this.load, this.header, this.listKey, this.storeAs, this.place, this.empty, this.foldAfter = 0});
+  const PostList({super.key, required this.load, this.header, this.pinned, this.startAt = 0, this.listKey, this.storeAs, this.place, this.empty, this.foldAfter = 0});
 
   static String idOf(Post p) => p.boostedBy == null ? p.id : '${p.id}@${p.boostedBy!.id}';
 
@@ -576,6 +659,8 @@ class PostList extends StatelessWidget {
         empty: empty,
         load: load,
         header: header,
+        pinned: pinned,
+        startAt: startAt,
         store: storeAs == null
             ? null
             : FeedStore<Post>(

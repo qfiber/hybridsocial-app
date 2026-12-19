@@ -116,6 +116,7 @@ class _GroupScreenState extends State<GroupScreen> {
   bool _fresh = false, _busy = false, _pending = false;
   Object? _error;
   String _tab = 'posts';
+  final _pins = PinnedTabs();
   int _version = 0;
 
   @override
@@ -165,7 +166,7 @@ class _GroupScreenState extends State<GroupScreen> {
     if (ok == true && mounted) setState(() => _version++);
   }
 
-  Widget _header(S s, Group g) {
+  Widget _card(S s, Group g) {
     final cs = Theme.of(context).colorScheme;
     final Widget action;
     if (!_fresh) {
@@ -194,45 +195,48 @@ class _GroupScreenState extends State<GroupScreen> {
         child: Text(s(g.joinPolicy == 'open' || g.joinPolicy == 'invite_only' ? 'join' : 'askJoin')),
       );
     }
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Container(
-        margin: const EdgeInsets.fromLTRB(12, 12, 12, 4),
-        decoration: BoxDecoration(color: cs.surfaceContainerLowest, borderRadius: BorderRadius.circular(16), border: Border.all(color: cs.outlineVariant)),
-        clipBehavior: Clip.antiAlias,
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          if (g.headerUrl != null) NetImage(g.headerUrl!, height: 120, fit: BoxFit.cover, fallback: SizedBox(height: 120, child: ColoredBox(color: cs.primaryContainer))),
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [
-                Avatar(g.avatarUrl, size: 64, fallback: g.name),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(g.name, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
-                    const SizedBox(height: 2),
-                    Text('${s.f('members', {'n': g.members})} · ${s('gv_${g.visibility}')}', style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant)),
-                  ]),
-                ),
-              ]),
-              if (g.description.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: 12),
-                  child: Text(g.description, maxLines: 3, overflow: TextOverflow.ellipsis, textDirection: textDirectionOf(g.description), style: const TextStyle(height: 1.5)),
-                ),
-              const SizedBox(height: 12),
-              action,
+    return Container(
+      margin: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+      decoration: BoxDecoration(color: cs.surfaceContainerLowest, borderRadius: BorderRadius.circular(16), border: Border.all(color: cs.outlineVariant)),
+      clipBehavior: Clip.antiAlias,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (g.headerUrl != null) NetImage(g.headerUrl!, height: 120, fit: BoxFit.cover, fallback: SizedBox(height: 120, child: ColoredBox(color: cs.primaryContainer))),
+        Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Avatar(g.avatarUrl, size: 64, fallback: g.name),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(g.name, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 2),
+                  Text('${s.f('members', {'n': g.members})} · ${s('gv_${g.visibility}')}', style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant)),
+                ]),
+              ),
             ]),
-          ),
-        ]),
-      ),
-      ChipTabs(
+            if (g.description.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: Text(g.description, maxLines: 3, overflow: TextOverflow.ellipsis, textDirection: textDirectionOf(g.description), style: const TextStyle(height: 1.5)),
+              ),
+            const SizedBox(height: 12),
+            action,
+          ]),
+        ),
+      ]),
+    );
+  }
+
+  Widget _tabBar(S s) => ChipTabs(
         tabs: [('posts', s('posts')), ('media', s('tabMedia')), ('members', s('membersTab')), ('about', s('aboutTab'))],
         selected: _tab,
-        onSelect: (t) => setState(() => _tab = t),
-      ),
-    ]);
-  }
+        onSelect: (t) {
+          if (t == _tab) return;
+          _pins.turn();
+          setState(() => _tab = t);
+        },
+      );
 
   /// The posts with pictures, video or sound: the server has no such filter,
   /// so it reads on (up to 5 pages a call) until some turn up.
@@ -260,29 +264,33 @@ class _GroupScreenState extends State<GroupScreen> {
       body = RefreshIndicator(
         onRefresh: _load,
         child: ContentWidth(
-          child: ListView(children: [
-            _header(s, g),
-            if (_tab == 'about')
-              _About(g: g)
-            else
-              Loaded(
-                key: ValueKey(_version),
-                load: () => api.groupMembers(g.id),
-                builder: (_, l, _) => Column(children: [
-                  for (final m in l)
-                    if (m.account != null) AccountTile(m.account!, trailing: m.role == 'member' ? null : Chip(label: Text(s('role_${m.role}')), visualDensity: VisualDensity.compact)),
-                ]),
-              ),
-          ]),
+          child: PinnedPage(
+            key: ValueKey(_tab),
+            card: _pins.card(_card(s, g)),
+            tabs: _pins.bar(_tabBar(s)),
+            startAt: _pins.start,
+            child: _tab == 'about'
+                ? _About(g: g)
+                : Loaded(
+                    key: ValueKey(_version),
+                    load: () => api.groupMembers(g.id),
+                    builder: (_, l, _) => Column(children: [
+                      for (final m in l)
+                        if (m.account != null) AccountTile(m.account!, trailing: m.role == 'member' ? null : Chip(label: Text(s('role_${m.role}')), visualDensity: VisualDensity.compact)),
+                    ]),
+                  ),
+          ),
         ),
       );
     } else if (_fresh && !g.isMember && g.visibility == 'private') {
-      body = ContentWidth(child: ListView(children: [_header(s, g), Notice(icon: Symbols.lock, text: s('groupMembersOnly'))]));
+      body = ContentWidth(child: ListView(children: [_card(s, g), _tabBar(s), Notice(icon: Symbols.lock, text: s('groupMembersOnly'))]));
     } else {
       body = PostList(
         key: ValueKey('$_tab|$_version'),
         place: 'public',
-        header: _header(s, g),
+        header: _pins.card(_card(s, g)),
+        pinned: _pins.bar(_tabBar(s)),
+        startAt: _pins.start,
         load: _tab == 'media' ? _media : (m) => api.groupTimeline(g.id, maxId: m),
         empty: Notice(icon: Symbols.forum, text: s('noPostsYet')),
       );
@@ -292,7 +300,7 @@ class _GroupScreenState extends State<GroupScreen> {
       floatingActionButton: g != null && g.isMember && (_tab == 'posts' || _tab == 'media')
           ? FloatingActionButton(heroTag: null, tooltip: s('compose'), onPressed: _compose, child: const Icon(Symbols.edit))
           : null,
-      body: body,
+      body: _pins.watch(body),
     );
   }
 }
