@@ -14,14 +14,17 @@ import '../core/hashtags.dart';
 import '../core/image_cache.dart';
 import '../core/models.dart';
 import '../core/outbox.dart';
+import '../core/social.dart';
 import '../core/open_external.dart';
 import '../l10n/strings.dart';
 import '../state/app_state.dart';
 import 'compose_screen.dart';
 import 'forms.dart';
+import 'groups_screen.dart';
 import 'guest.dart';
 import 'media_viewer.dart';
 import 'messages_screen.dart';
+import 'pages_screen.dart';
 import 'post_actions.dart';
 import 'post_screen.dart';
 import 'profile_screen.dart';
@@ -44,8 +47,25 @@ const reactions = {
 final _tag = RegExp(r'^[\p{L}\p{M}\p{N}_·-]+$', unicode: true);
 final _postId = RegExp(r'^[A-Za-z0-9-]+$');
 
-/// Opens hashtags, mentions and posts of this server inside the app;
-/// everything else in the browser.
+final _acct = RegExp(r'^[A-Za-z0-9_.-]+(@[A-Za-z0-9.-]+\.[A-Za-z]{2,})?$');
+final _remoteProfile = RegExp(r'^/(?:@|users/|u/|profile/)([A-Za-z0-9_.-]+)/?$');
+
+/// The account a link is about: "@name" and "@name@server" paths on this
+/// server, as mentions are written, and the profile pages of other servers.
+String? acctOfLink(Uri u, String? domain) {
+  final seg = u.pathSegments;
+  if (u.host.isEmpty || u.host == domain) {
+    if (seg.length != 1 || !seg[0].startsWith('@')) return null;
+    final acct = seg[0].substring(1);
+    return _acct.hasMatch(acct) ? acct : null;
+  }
+  if (!u.isScheme('https') && !u.isScheme('http')) return null;
+  final m = _remoteProfile.firstMatch(u.path);
+  return m == null ? null : '${m[1]}@${u.host}';
+}
+
+/// Opens hashtags, mentions and profiles, posts, groups and pages of this
+/// server inside the app; everything else in the browser.
 ///
 /// What goes into an API path is checked first: an encoded `../` in a link
 /// would otherwise reach another endpoint with the account's token.
@@ -57,11 +77,42 @@ void openLink(BuildContext context, Uri u) {
     Navigator.push(context, MaterialPageRoute(builder: (_) => TagScreen(tag: seg[1])));
     return;
   }
-  if (u.host == domain && seg.length == 2 && (seg[0] == 'post' || seg[0] == 'posts') && _postId.hasMatch(seg[1])) {
+  final here = u.host == domain || u.host.isEmpty;
+  if (here && seg.length == 2 && (seg[0] == 'post' || seg[0] == 'posts') && _postId.hasMatch(seg[1])) {
     Navigator.push(context, PostScreen.route(seg[1]));
     return;
   }
-  openExternal(u);
+  if (here && seg.length == 2 && seg[0] == 'groups' && _postId.hasMatch(seg[1])) {
+    Navigator.push(context, MaterialPageRoute(builder: (_) => GroupScreen(id: seg[1])));
+    return;
+  }
+  if (here && seg.length == 2 && seg[0] == 'pages' && _acct.hasMatch(seg[1])) {
+    Navigator.push(context, MaterialPageRoute(builder: (_) => SocialPageScreen(id: seg[1])));
+    return;
+  }
+  final acct = acctOfLink(u, domain);
+  if (acct != null && app.active != null) {
+    _openAccount(context, acct, u);
+    return;
+  }
+  // A path without a server, as mentions are written, is on this one.
+  openExternal(here && u.host.isEmpty && domain != null ? u.replace(scheme: 'https', host: domain) : u);
+}
+
+/// A profile from a link, or the link in the browser when no account answers.
+Future<void> _openAccount(BuildContext context, String acct, Uri u) async {
+  final app = context.read<AppState>();
+  final nav = Navigator.of(context);
+  Account? a;
+  try {
+    a = await app.api.accountByAcct(acct);
+  } catch (_) {}
+  if (a == null) {
+    openExternal(u.host.isEmpty && app.active != null ? u.replace(scheme: 'https', host: app.active!.domain) : u);
+    return;
+  }
+  final found = a;
+  nav.push(MaterialPageRoute(builder: (_) => ProfileScreen(accountId: found.id, initial: found)));
 }
 
 /// A post, laid out like the web's PostCard on a phone

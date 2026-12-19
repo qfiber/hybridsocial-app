@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../core/api.dart';
 import '../core/branding.dart';
 import '../core/desktop_sign_in.dart';
+import '../core/incoming.dart';
 import '../core/secrets.dart';
 import '../core/servers.dart';
 import '../l10n/strings.dart';
@@ -27,9 +28,16 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   String _filter = '';
   bool _loading = true;
 
+
+  /// Something shared from another app waits for an account to post it.
+  Future<void> _remindShared() async {
+    if (await Incoming.waiting() && mounted) toast(context, S.of(context)('shareSignIn'));
+  }
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _remindShared());
     ServerDirectory.load(refresh: false).then((l) {
       if (mounted) setState(() => _all = l);
       return ServerDirectory.load();

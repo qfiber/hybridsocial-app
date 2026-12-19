@@ -384,9 +384,39 @@ extension SettingsApi on Api {
   Future<List<Account>> connections(String id, {required bool followers}) async =>
       [for (final a in rows(await get('/api/v1/accounts/$id/${followers ? 'followers' : 'following'}', {'limit': '40'}))) Account.fromJson(a)];
 
+  /// One page of who follows [id], or whom it follows. The server counts by
+  /// offset, so the next page's mark is how many came before it.
+  Future<ResultPage<Account>> connectionsPage(String id, {required bool followers, String? after}) async {
+    const limit = 40;
+    final from = int.tryParse(after ?? '') ?? 0;
+    final l = rows(await get('/api/v1/accounts/$id/${followers ? 'followers' : 'following'}', {'limit': '$limit', 'offset': '$from'}));
+    return ResultPage([for (final a in l) Account.fromJson(a)], l.length < limit ? null : '${from + l.length}');
+  }
+
+  /// What the server's team wants everyone to read, newest first.
+  Future<List<({String id, String text})>> announcements() async => [
+        for (final a in rows(await get('/api/v1/announcements')))
+          if ('${a['content'] ?? ''}'.trim().isNotEmpty) (id: '${a['id']}', text: '${a['content']}'.trim()),
+      ];
+
   Future<List<Account>> findAccounts(String q) async {
     final j = _m(await get('/api/v1/search', {'q': q, 'type': 'accounts', 'limit': '12', 'resolve': 'true'}));
     return [for (final a in rows(j['accounts'])) Account.fromJson(a)];
+  }
+
+  /// The account behind "name" or "name@server", fetched from its server
+  /// when this one doesn't know it yet. Null when there is none.
+  Future<Account?> accountByAcct(String acct) async {
+    try {
+      return Account.fromJson(_m(await get('/api/v1/accounts/lookup', {'handle': acct})));
+    } on ApiException catch (e) {
+      if (e.status != 404 || !acct.contains('@')) rethrow;
+    }
+    final want = acct.toLowerCase();
+    for (final a in await findAccounts('@$acct')) {
+      if (a.acct.toLowerCase().replaceFirst('@', '') == want) return a;
+    }
+    return null;
   }
 
   /// Whether a handle is free: nobody answers to it.

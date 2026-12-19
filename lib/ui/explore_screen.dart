@@ -5,10 +5,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../core/models.dart';
+import '../core/social.dart';
 import '../l10n/strings.dart';
 import '../state/app_state.dart';
 import 'feed_tabs.dart';
 import 'forms.dart';
+import 'groups_screen.dart';
 import 'post_card.dart';
 import 'profile_screen.dart';
 import 'timeline.dart';
@@ -51,7 +53,7 @@ class ExploreViewState extends State<ExploreView> {
     });
   }
   Timer? _debounce;
-  ({List<Account> accounts, List<Post> posts, List<String> tags})? _res;
+  ({List<Account> accounts, List<Post> posts, List<String> tags, List<Group> groups})? _res;
   bool _searching = false;
   String _last = '';
 
@@ -126,6 +128,16 @@ class ExploreViewState extends State<ExploreView> {
                     onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ProfileScreen(accountId: a.id, initial: a))),
                   ),
               ],
+              if (r != null && r.groups.isNotEmpty) ...[
+                _Section(s('groups')),
+                for (final g in r.groups)
+                  ListTile(
+                    leading: Avatar(g.avatarUrl, fallback: g.name),
+                    title: Text(g.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    subtitle: Text(s.f('members', {'n': g.members}), maxLines: 1),
+                    onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => GroupScreen(id: g.id, initial: g))),
+                  ),
+              ],
               if (r != null && r.tags.isNotEmpty) ...[
                 _Section(s('tags')),
                 Wrap(spacing: 8, children: [
@@ -140,7 +152,7 @@ class ExploreViewState extends State<ExploreView> {
                 _Section(s('posts')),
                 for (final p in r.posts) PostCard(post: p),
               ],
-              if (r != null && r.accounts.isEmpty && r.tags.isEmpty && r.posts.isEmpty) Notice(icon: Icons.search_off, text: s('empty')),
+              if (r != null && r.accounts.isEmpty && r.tags.isEmpty && r.posts.isEmpty && r.groups.isEmpty) Notice(icon: Icons.search_off, text: s('empty')),
             ]),
           ),
         ),

@@ -1,6 +1,10 @@
 package com.qfiber.hybridsocial
 
+import android.content.Intent
 import android.media.AudioFormat
+import android.net.Uri
+import android.provider.OpenableColumns
+import java.io.File
 import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
@@ -14,9 +18,26 @@ import kotlin.math.abs
 
 class MainActivity : FlutterActivity() {
     private val worker = Executors.newSingleThreadExecutor()
+    private var shareChannel: MethodChannel? = null
+
+    /** What another app shared or opened here, until Dart asks for it. */
+    private var pending: Map<String, Any?>? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        shareChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "hybridsocial/share").also {
+            it.setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "take" -> {
+                        result.success(pending)
+                        pending = null
+                    }
+                    "peek" -> result.success(pending != null)
+                    else -> result.notImplemented()
+                }
+            }
+        }
+        received(intent)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "hybridsocial/sound").setMethodCallHandler { call, result ->
             if (call.method == "canReduceNoise") return@setMethodCallHandler result.success(NoiseSuppressor.isAvailable())
             val path = call.argument<String>("path")
@@ -26,6 +47,59 @@ class MainActivity : FlutterActivity() {
                 runOnUiThread { result.success(levels) }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        received(intent)
+    }
+
+    /**
+     * Shared text, links and media, and links opened with the app. Files are
+     * copied into the app's cache: the other app's permission to read them
+     * ends with this activity.
+     */
+    private fun received(intent: Intent?) {
+        if (intent == null) return
+        val action = intent.action
+        if (action != Intent.ACTION_SEND && action != Intent.ACTION_SEND_MULTIPLE && action != Intent.ACTION_VIEW) return
+        intent.action = null // a rotation or a return to the app mustn't deliver it again
+        val link = if (action == Intent.ACTION_VIEW) intent.dataString else null
+        val text = intent.getStringExtra(Intent.EXTRA_TEXT)
+        val subject = intent.getStringExtra(Intent.EXTRA_SUBJECT)
+        @Suppress("DEPRECATION")
+        val uris: List<Uri> = when (action) {
+            Intent.ACTION_SEND -> listOfNotNull(intent.getParcelableExtra(Intent.EXTRA_STREAM))
+            Intent.ACTION_SEND_MULTIPLE -> intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM) ?: emptyList()
+            else -> emptyList()
+        }
+        worker.execute {
+            val files = uris.take(10).mapNotNull { runCatching { copy(it) }.getOrNull() }
+            val item = mapOf("link" to link, "text" to text, "subject" to subject, "files" to files)
+            runOnUiThread {
+                // Kept until the app takes it: signed out, it waits for the sign-in.
+                pending = item
+                shareChannel?.invokeMethod("received", item, object : MethodChannel.Result {
+                    override fun success(result: Any?) {
+                        if (result == true && pending === item) pending = null
+                    }
+                    override fun error(code: String, message: String?, details: Any?) {}
+                    override fun notImplemented() {}
+                })
+            }
+        }
+    }
+
+    private fun copy(uri: Uri): String {
+        var name = "shared"
+        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+            if (it.moveToFirst()) name = it.getString(0) ?: name
+        }
+        val dir = File(cacheDir, "shared").apply { mkdirs() }
+        val out = File(dir, "${System.currentTimeMillis()}-${name.replace(Regex("[^\\w.-]"), "_").takeLast(80)}")
+        contentResolver.openInputStream(uri)!!.use { input -> out.outputStream().use { input.copyTo(it) } }
+        return out.path
     }
 
     override fun onDestroy() {
