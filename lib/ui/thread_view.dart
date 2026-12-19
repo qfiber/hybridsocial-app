@@ -19,7 +19,10 @@ class ThreadReplies extends StatefulWidget {
 
   /// Long-press on a reply, e.g. to answer it.
   final ValueChanged<Post>? onLongPress;
-  const ThreadReplies({super.key, required this.root, required this.replies, required this.onRemoved, this.onReplied, this.onLongPress});
+
+  /// Say which image a reply is about; not where all are about the same one.
+  final bool showImages;
+  const ThreadReplies({super.key, required this.root, required this.replies, required this.onRemoved, this.onReplied, this.onLongPress, this.showImages = true});
 
   @override
   State<ThreadReplies> createState() => _ThreadRepliesState();
@@ -33,6 +36,7 @@ class _ThreadRepliesState extends State<ThreadReplies> {
       key: ValueKey('r${p.id}'),
       post: p,
       compact: true,
+      showImage: widget.showImages,
       // Nesting (or [replyTo]) already says who is answered.
       replyToAcct: replyTo ?? '',
       onDeleted: () => widget.onRemoved(p),

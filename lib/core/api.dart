@@ -391,8 +391,9 @@ class Api {
 
   Future<Post> getPost(String id) async => Post.fromJson((await get('/api/v1/statuses/$id') as Map).cast());
 
-  Future<({List<Post> ancestors, List<Post> descendants})> context(String id) async {
-    final j = (await get('/api/v1/statuses/$id/context') as Map);
+  /// With [image], only the replies to that image of the post.
+  Future<({List<Post> ancestors, List<Post> descendants})> context(String id, {String? image}) async {
+    final j = (await get('/api/v1/statuses/$id/context', {'media_id': ?image}) as Map);
     // Tombstones stand for deleted posts and have no author or text.
     List<Post> parse(dynamic l) => [
           for (final e in (l as List?) ?? const [])
@@ -474,6 +475,7 @@ class Api {
     DateTime? scheduledAt,
     Duration? expiresIn,
     bool? markdown,
+    String? image,
   }) => {
       'content': content,
       'status': content, // Mastodon name, harmless if ignored
@@ -481,6 +483,7 @@ class Api {
       if (sensitive || (spoiler != null && spoiler.isNotEmpty)) 'sensitive': true,
       if (spoiler != null && spoiler.isNotEmpty) 'spoiler_text': spoiler,
       if (parentId != null) ...{'parent_id': parentId, 'in_reply_to_id': parentId},
+      if (parentId != null && image != null) 'target_media_id': image,
       if (target?.groupId != null) 'group_id': target!.groupId,
       if (target?.pageId != null) 'page_id': target!.pageId,
       if (quoteId != null) 'quote_id': quoteId,
@@ -619,6 +622,11 @@ class Api {
     await delete('/api/v1/statuses/$id/react');
     return null;
   }
+
+  /// A reaction to one image of a post; null takes it back.
+  Future<void> reactToImage(String id, String image, String? type) => type == null
+      ? delete('/api/v1/statuses/$id/react', null, {'target_media_id': image})
+      : post('/api/v1/statuses/$id/react', {'type': type, 'target_media_id': image});
 
   /// Thread notifications off / on (the ⋯ menu's "mute conversation").
   Future<void> mutePost(String id, bool on) =>

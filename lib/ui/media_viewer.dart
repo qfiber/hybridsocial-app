@@ -5,6 +5,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 import 'package:video_player/video_player.dart';
 
 import '../core/sound.dart';
@@ -12,15 +13,24 @@ import '../core/image_cache.dart';
 import '../core/models.dart';
 import '../core/open_external.dart';
 import '../l10n/strings.dart';
+import '../state/app_state.dart';
 import 'desktop.dart';
+import 'forms.dart';
+import 'guest.dart';
+import 'post_actions.dart';
 import 'voice.dart';
+import 'widgets.dart';
 
 /// Full-screen swipeable media: images zoom, videos and audio play in the
 /// app. On a computer the arrows turn the pages and Esc closes.
 class MediaViewer extends StatefulWidget {
   final List<Media> media;
   final int index;
-  const MediaViewer({super.key, required this.media, this.index = 0});
+
+  /// The post the media is in: its images can then be reacted to and
+  /// commented on, one by one.
+  final Post? post;
+  const MediaViewer({super.key, required this.media, this.index = 0, this.post});
   @override
   State<MediaViewer> createState() => _MediaViewerState();
 }
@@ -100,8 +110,106 @@ class _MediaViewerState extends State<MediaViewer> {
             padding: const EdgeInsets.all(12),
             child: Text(cur.description!, style: const TextStyle(color: Colors.white)),
           ),
+        if (widget.post != null && cur.isImage) ImageBar(key: ValueKey(cur.id), post: widget.post!, image: cur),
       ]),
       ),
+    );
+  }
+}
+
+/// Reactions and comments of one image of a post, under it in the viewer
+/// (web: ImageLightbox.svelte).
+class ImageBar extends StatefulWidget {
+  final Post post;
+  final Media image;
+  const ImageBar({super.key, required this.post, required this.image});
+  @override
+  State<ImageBar> createState() => _ImageBarState();
+}
+
+class _ImageBarState extends State<ImageBar> {
+  /// What the viewer gave since the app started, by account and image: the
+  /// server counts these reactions but doesn't say which is one's own.
+  static final _given = <String, String>{};
+
+  final _dial = ReactionDial();
+  bool _busy = false;
+
+  late final _key = '${context.read<AppState>().active?.key}:${widget.image.id}';
+  Map<String, int> get _counts => widget.post.meta.imageReactions;
+
+  @override
+  void dispose() {
+    _dial.close();
+    super.dispose();
+  }
+
+  Future<void> _react(String? type) async {
+    if (_busy || needsAccount(context)) return;
+    final id = widget.image.id, before = _given[_key], count = _counts[id] ?? 0;
+    final next = type == before ? null : type;
+    if (next == before) return;
+    void show(String? mine, int n) {
+      mine == null ? _given.remove(_key) : _given[_key] = mine;
+      _counts[id] = n < 0 ? 0 : n;
+    }
+
+    _busy = true;
+    setState(() => show(next, count + (next == null ? 0 : 1) - (before == null ? 0 : 1)));
+    try {
+      await context.read<AppState>().api.reactToImage(widget.post.id, id, next);
+    } catch (e) {
+      show(before, count);
+      if (mounted) toast(context, errorText(S.of(context), e));
+    } finally {
+      _busy = false;
+      if (mounted) setState(() {});
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = S.of(context);
+    final mine = _given[_key];
+    Widget button(Widget icon, int n, String label, VoidCallback onTap) => Semantics(
+          button: true,
+          label: label,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(99),
+            onTap: onTap,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48, minWidth: 64),
+              child: Row(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, spacing: 8, children: [
+                icon,
+                if (n > 0) Text('$n', style: const TextStyle(color: Colors.white, fontSize: 15)),
+              ]),
+            ),
+          ),
+        );
+    return Material(
+      color: Colors.black,
+      child: Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+        // Held, it opens the same dial as a post's like button.
+        GestureDetector(
+          onLongPressStart: (d) => _dial.open(context, d.globalPosition, mine, _react),
+          onLongPressMoveUpdate: (d) => _dial.move(d.globalPosition),
+          onLongPressEnd: (_) => _dial.release(),
+          child: button(
+            mine == null ? const Icon(Icons.thumb_up_outlined, color: Colors.white) : ReactionGlyph(mine, size: 22),
+            _counts[widget.image.id] ?? 0,
+            s('reactToImage'),
+            () => _react(mine ?? 'like'),
+          ),
+        ),
+        button(
+          const Icon(Icons.mode_comment_outlined, color: Colors.white),
+          widget.post.meta.imageReplies[widget.image.id] ?? 0,
+          s('commentOnImage'),
+          () => showCommentsSheet(context, widget.post, image: widget.image, onChanged: () {
+            if (mounted) setState(() {});
+          }),
+        ),
+      ]),
     );
   }
 }
