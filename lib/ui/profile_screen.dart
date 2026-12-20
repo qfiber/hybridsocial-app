@@ -22,6 +22,7 @@ import 'mute.dart';
 import 'post_actions.dart';
 import 'post_card.dart';
 import 'timeline.dart';
+import 'verification_screen.dart';
 import 'widgets.dart';
 
 class ProfileScreen extends StatelessWidget {
@@ -61,6 +62,9 @@ class _ProfileViewState extends State<ProfileView> {
   /// Who of those you follow follows them.
   List<Account> _familiar = const [];
 
+  /// Set when they asked to be vouched for and someone did.
+  Vouches? _vouches;
+
   @override
   void initState() {
     super.initState();
@@ -81,11 +85,19 @@ class _ProfileViewState extends State<ProfileView> {
       } else if (a.id == app.active?.accountId) {
         app.updateMe(a);
       } else {
+        _loadVouches();
         final r = await app.api.relationship(a.id);
         if (mounted) setState(() => _rel = r);
         final known = await app.api.familiarFollowers(a.id);
         if (mounted) setState(() => _familiar = known);
       }
+    } catch (_) {}
+  }
+
+  Future<void> _loadVouches() async {
+    try {
+      final v = await context.read<AppState>().api.vouches(widget.accountId);
+      if (mounted) setState(() => _vouches = v.count > 0 ? v : null);
     } catch (_) {}
   }
 
@@ -125,6 +137,9 @@ class _ProfileViewState extends State<ProfileView> {
           if (remote && a.url != null)
             ListTile(leading: const Icon(Symbols.open_in_new), title: Text(s('viewRemote')), onTap: () => Navigator.pop(c, 'remote')),
           if (a.url != null) ListTile(leading: const Icon(Symbols.link), title: Text(s('copyLink')), onTap: () => Navigator.pop(c, 'copy')),
+          // A request nobody has vouched for yet can't be seen, so this is always here.
+          if (!remote && !a.isVerified && !a.isBot)
+            ListTile(leading: const Icon(Symbols.verified), title: Text(s('profile.vouch')), onTap: () => Navigator.pop(c, 'vouch')),
           ListTile(
             leading: const Icon(Symbols.repeat),
             title: Text(s.f(noBoosts ? 'showBoosts' : 'hideBoosts', {'acct': a.acct})),
@@ -170,6 +185,8 @@ class _ProfileViewState extends State<ProfileView> {
       case 'copy':
         await Clipboard.setData(ClipboardData(text: a.url!));
         if (mounted) toast(context, s('copied'));
+      case 'vouch':
+        if (await vouchFor(context, a)) _loadVouches();
       case 'mute':
         if (muting) {
           run(() => api.muteAccount(a.id, false));
@@ -404,6 +421,7 @@ class _ProfileViewState extends State<ProfileView> {
                     ),
                 ]),
               ),
+            if (_vouches case final v?) VouchBanner(account: a, vouches: v, onVouched: _loadVouches),
             if (_familiar.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 10), child: _familiarRow(s, cs)),
             const SizedBox(height: 14),
             Wrap(children: [

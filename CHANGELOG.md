@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+New:
+- Moderation status, in Settings: what moderators removed, why, and how long until it is deleted for
+  good. Each can be appealed, and shows how the appeal went. Its notification opens this page.
+- Verification, in Settings: ask for a verified badge, by review or with vouches, and follow the
+  request. The answer's notification has its own text and opens this page.
+- A profile's menu can vouch for who someone is, and a profile with vouches shows how many.
+- A page's owner and admins can give it a logo, a cover and a colour, which its page then shows.
+- The server's staff can see deleted groups and pages and restore them.
+
 ## 0.1.0-beta.10 — 2026-12-20 (test build, unstable)
 
 New:

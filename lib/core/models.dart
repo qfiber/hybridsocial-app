@@ -765,13 +765,19 @@ class Capabilities {
   /// Voice messages: whether the tier has them, and their longest.
   final bool voice;
   final Duration voiceMax;
-  const Capabilities({this.language, this.compact = false, this.homeTab = 0, this.visibility = 'public', this.voice = false, this.voiceMax = const Duration(minutes: 2), this.flatReplies = false, this.autoplay = true, this.premiumAllowed = false, this.translation = false, this.premium = const []});
+
+  /// Has a role on the server, such as moderator. Only decides what to offer:
+  /// the server checks each request.
+  final bool staff;
+  const Capabilities({this.staff = false, this.language, this.compact = false, this.homeTab = 0, this.visibility = 'public', this.voice = false, this.voiceMax = const Duration(minutes: 2), this.flatReplies = false, this.autoplay = true, this.premiumAllowed = false, this.translation = false, this.premium = const []});
 
   /// From the three raw answers; also how they are cached.
   factory Capabilities.fromJson(Map<String, dynamic> j) {
     Map at(dynamic m, String k) => m is Map && m[k] is Map ? m[k] as Map : const {};
     final list = at(j, 'reactions')['premium'];
+    final granted = at(j, 'me')['permissions'];
     return Capabilities(
+      staff: at(j, 'me')['is_admin'] == true || (granted is List && granted.isNotEmpty),
       language: _s(at(j['me'], 'preferences')['default_language']),
       compact: at(j['me'], 'preferences')['compact_mode'] == true,
       homeTab: switch (at(j['me'], 'preferences')['feed_algorithm']) { 'algorithmic' => 1, 'trending' => 2, _ => 0 },

@@ -9,6 +9,7 @@ import '../core/social.dart';
 import '../l10n/strings.dart';
 import '../state/app_state.dart';
 import 'compose_screen.dart';
+import 'deleted_screen.dart';
 import 'feed_tabs.dart';
 import 'forms.dart';
 import 'live_area.dart';
@@ -44,7 +45,10 @@ class _GroupsScreenState extends State<GroupsScreen> {
     final s = S.of(context);
     final api = context.read<AppState>().api;
     return Scaffold(
-      appBar: AppBar(title: Text(s('groups'))),
+      appBar: AppBar(title: Text(s('groups')), actions: [
+        if (context.select((AppState a) => a.caps.staff))
+          IconButton(tooltip: s('deletedGroups'), icon: const Icon(Symbols.restore_from_trash), onPressed: () => _open(const DeletedScreen(pages: false))),
+      ]),
       floatingActionButton: FloatingActionButton.extended(
         heroTag: null,
         icon: const Icon(Symbols.add),

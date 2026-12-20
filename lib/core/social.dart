@@ -284,10 +284,14 @@ class SocialPage {
   final int followers;
   final bool isFollowing;
   final DateTime? createdAt;
-  const SocialPage({required this.id, required this.handle, required this.name, this.bio = '', this.avatarUrl, this.headerUrl, this.role, this.website, this.category, this.followers = 0, this.isFollowing = false, this.createdAt});
+
+  /// The page's own look, over its picture and banner. [color] is as the
+  /// server keeps it, such as "#336699".
+  final String? logoUrl, coverUrl, color;
+  const SocialPage({this.logoUrl, this.coverUrl, this.color, required this.id, required this.handle, required this.name, this.bio = '', this.avatarUrl, this.headerUrl, this.role, this.website, this.category, this.followers = 0, this.isFollowing = false, this.createdAt});
 
   factory SocialPage.fromJson(Map<String, dynamic> j) {
-    final org = _m(j['organization']);
+    final org = _m(j['organization']), look = _m(j['branding']);
     final handle = _s(j['handle']) ?? '';
     return SocialPage(
       id: '${j['id']}',
@@ -302,6 +306,9 @@ class SocialPage {
       followers: _i(j['followers_count']),
       isFollowing: j['is_following'] == true,
       createdAt: _t(j['created_at']),
+      logoUrl: _s(look['logo_url']),
+      coverUrl: _s(look['cover_image_url']),
+      color: _s(look['theme_color']),
     );
   }
 
@@ -506,6 +513,10 @@ extension GroupsApi on Api {
   Future<Group> updateGroup(String id, Map<String, dynamic> body) async => Group.fromJson(_m(await patch('$_g/$id', body)));
   Future<void> deleteGroup(String id) => delete('$_g/$id');
 
+  /// For the server's staff only, as is bringing one back: an owner appeals.
+  Future<List<Group>> deletedGroups() async => [for (final g in rows(await get('$_g/deleted', {'limit': '100'}))) Group.fromJson(g)];
+  Future<void> restoreGroup(String id) => post('$_g/$id/restore');
+
   /// True when already in; false when the request waits for an answer.
   Future<bool> joinGroup(String id) async {
     try {
@@ -567,6 +578,13 @@ extension PagesApi on Api {
   Future<SocialPage> createPage(Map<String, dynamic> body) async => SocialPage.fromJson(_m(await post(_p, body)));
   Future<void> updatePage(String id, Map<String, dynamic> body) => patch('$_p/$id', body);
   Future<void> deletePage(String id) => delete('$_p/$id');
+
+  /// For the server's staff only, as with groups.
+  Future<List<SocialPage>> deletedPages() async => [for (final p in rows(await get('$_p/deleted', {'limit': '100'}))) SocialPage.fromJson(p)];
+  Future<void> restorePage(String id) => post('$_p/$id/restore');
+
+  /// `logo_url`, `cover_image_url` and `theme_color`; null takes one away.
+  Future<void> brandPage(String id, Map<String, String?> look) => patch('$_p/$id/branding', look);
   Future<void> followPage(String id, bool on) => post('$_p/$id/${on ? 'follow' : 'unfollow'}');
   Future<ResultPage<Post>> pagePosts(String id, {String? maxId}) => list('$_p/$id/statuses', Post.fromJson, maxId: maxId);
   Future<List<PageRole>> pageRoles(String id) async => [for (final r in rows(await get('$_p/$id/roles'))) PageRole.fromJson(r)];
@@ -577,4 +595,74 @@ extension PagesApi on Api {
   Future<void> cancelPageInvite(String id, String invite) => delete('$_p/$id/invites/$invite');
   Future<List<Invite>> myPageInvites() async => [for (final i in rows(await get('$_p/invites'))) if ((_s(i['status']) ?? 'pending') == 'pending') Invite.fromJson(i)];
   Future<void> answerPageInvite(String invite, bool accept) => post('$_p/invites/$invite/${accept ? 'accept' : 'decline'}');
+}
+
+// ---- Moderation and verification ---------------------------------------------
+
+/// Something of the account's that a moderator removed.
+class Takedown {
+  final String id, targetType, status;
+  final String? reason;
+
+  /// When it is deleted for good, unless restored before.
+  final DateTime? purgeAfter;
+  final DateTime? createdAt;
+
+  /// The last appeal's state and the moderator's answer to it, if any.
+  final String? appeal, answer;
+  const Takedown({required this.id, required this.targetType, required this.status, this.reason, this.purgeAfter, this.createdAt, this.appeal, this.answer});
+  factory Takedown.fromJson(Map<String, dynamic> j, [Map<String, dynamic> appeal = const {}]) => Takedown(
+        id: '${j['id']}',
+        targetType: _s(j['target_type']) ?? '',
+        status: _s(j['status']) ?? 'active',
+        reason: _s(j['reason']),
+        purgeAfter: _t(j['purge_after']),
+        createdAt: _t(j['created_at']),
+        appeal: _s(appeal['status']),
+        answer: _s(appeal['response']),
+      );
+
+  /// Whole days left before it is deleted for good.
+  int? daysLeft(DateTime now) => purgeAfter == null ? null : purgeAfter!.difference(now).inDays.clamp(0, 1 << 31);
+}
+
+/// Where the account's request for a verified badge stands: none, pending,
+/// approved, rejected or expired.
+typedef Verification = ({String status, bool byVouches, int vouches, DateTime? since});
+
+/// Who confirmed an account that asked for it, out of how many.
+typedef Vouches = ({int count, int required, Set<String> by});
+
+extension StandingApi on Api {
+  Future<List<Takedown>> takedowns() async {
+    // The appeals only add what was answered; without them the list still holds.
+    final (removed, appeals) = await (
+      get('/api/v1/takedowns', {'limit': '100'}),
+      get('/api/v1/appeals', {'limit': '100'}).catchError((_) => null),
+    ).wait;
+    final last = <String, Map<String, dynamic>>{};
+    for (final a in rows(appeals)) {
+      final of = '${a['takedown_id']}', old = last[of];
+      if (old == null || '${a['created_at']}'.compareTo('${old['created_at']}') > 0) last[of] = a;
+    }
+    return [for (final t in rows(removed)) Takedown.fromJson(t, last['${t['id']}'] ?? const {})];
+  }
+
+  Future<void> appealTakedown(String id, String reason) => post('/api/v1/takedowns/$id/appeal', {'reason': reason});
+
+  Future<Verification> verification() async {
+    final j = _m(await get('/api/v1/verification/status'));
+    return (status: _s(j['status']) ?? 'none', byVouches: j['type'] == 'peer_vouch', vouches: _i(j['vouch_count']), since: _t(j['verified_at']));
+  }
+
+  Future<void> applyForVerification({required bool byVouches}) => post('/api/v1/verification/apply', {'type': byVouches ? 'peer_vouch' : 'manual'});
+
+  /// An account that asked and has no vouches yet looks the same as one that
+  /// never asked.
+  Future<Vouches> vouches(String account) async {
+    final j = _m(await get('/api/v1/verification/vouches/$account'));
+    return (count: _i(j['count']), required: j['required'] is num ? _i(j['required']) : 3, by: {for (final v in rows(j['vouches'])) '${_m(v['voucher'])['id']}'});
+  }
+
+  Future<void> vouchFor(String account) => post('/api/v1/verification/vouch/$account');
 }

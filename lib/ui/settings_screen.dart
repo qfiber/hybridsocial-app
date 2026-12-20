@@ -10,7 +10,9 @@ import 'account_settings.dart';
 import 'forms.dart';
 import 'history_screen.dart';
 import 'post_card.dart' show openLink;
+import 'takedowns_screen.dart';
 import 'timeline.dart';
+import 'verification_screen.dart';
 import 'welcome_screen.dart';
 import 'waiting_screen.dart';
 import 'widgets.dart';
@@ -46,6 +48,7 @@ class SettingsScreen extends StatelessWidget {
           (icon: Icons.people_outline, title: s('accounts'), hint: s('accountsHint'), page: const AccountsPage()),
           (icon: Icons.badge_outlined, title: s('editProfile'), hint: s('settings.nav_profile_desc'), page: const ProfileEditPage()),
           (icon: Icons.person_add_alt, title: s('settings.nav_follow_requests'), hint: s('settings.nav_follow_requests_desc'), page: const FollowRequestsPage()),
+          (icon: Icons.verified_outlined, title: s('settings.verify_title'), hint: s('settings.verify_desc'), page: const VerificationPage()),
           (icon: Icons.manage_accounts_outlined, title: s('accountOnWeb'), hint: s('accountOnWebHint'), page: const AccountOnWebPage()),
         ]
       ),
@@ -65,6 +68,7 @@ class SettingsScreen extends StatelessWidget {
           (icon: Icons.lock_outline, title: s('settings.nav_privacy'), hint: s('settings.nav_privacy_desc'), page: const PrivacyPage()),
           (icon: Icons.block, title: s('settings.nav_blocks'), hint: s('settings.nav_blocks_desc'), page: const BlocksPage()),
           (icon: Icons.filter_alt_outlined, title: s('settings.nav_filters'), hint: s('settings.nav_filters_desc'), page: const FiltersPage()),
+          (icon: Icons.gavel, title: s('settings.nav_moderation'), hint: s('settings.nav_moderation_desc'), page: const TakedownsPage()),
         ]
       ),
       (
