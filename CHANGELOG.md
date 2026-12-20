@@ -7,6 +7,8 @@ New:
   the largest picture and video your account may send.
 - Pictures, videos and sounds can be looked at or played before they are sent, also while they are
   uploading. Posts can carry sound files, where the account allows it.
+- Each message you send shows whether it was sent (one tick), has arrived (two) or was read (two in
+  color), not only the last one.
 - Android: pictures and videos above that limit are made smaller instead of being refused, and videos
   in other formats (HEVC, MKV, AVI…) are converted to MP4, which plays everywhere.
 

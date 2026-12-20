@@ -503,10 +503,14 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               if (m.sender?.id == _me) m.delivery = 'read';
             }
           });
+          _keepCopy();
         }
       case 'chat.delivered':
         final m = _messages.where((m) => m.id == '${e.map['message_id']}').firstOrNull;
-        if (m != null && m.delivery != 'read' && m.sender?.id == _me) setState(() => m.delivery = 'delivered');
+        if (m != null && m.delivery != 'read' && m.sender?.id == _me) {
+          setState(() => m.delivery = 'delivered');
+          _keepCopy();
+        }
       case 'chat.reaction_added' || 'chat.reaction_removed':
         final m = _messages.where((m) => m.id == '${e.map['message_id']}').firstOrNull;
         if (m != null) setState(() => m.reactions = ChatMessage.parseReactions(e.map['reactions']));
@@ -876,7 +880,10 @@ class _Bubble extends StatelessWidget {
         ),
       if (m.text.isNotEmpty) LinkedText(m.text, color: ink, linkColor: mine ? cs.onPrimary : BrandExtras.of(context).link),
       const SizedBox(height: 2),
-      Text([time, if (m.editedAt != null) s('dm.edited')].join(' · '), style: TextStyle(fontSize: 11, color: faint)),
+      Row(mainAxisSize: MainAxisSize.min, spacing: 4, children: [
+        Text([time, if (m.editedAt != null) s('dm.edited')].join(' · '), style: TextStyle(fontSize: 11, color: faint)),
+        if (mine && !sending && note == null && m.delivery != null) DeliveryTicks(m.delivery!, color: ink),
+      ]),
     ]);
     final status = note ?? (sending
         ? s('dm.sending')
@@ -1025,6 +1032,32 @@ class _LinkedTextState extends State<LinkedText> {
       ]),
       textDirection: textDirectionOf(widget.text),
       style: TextStyle(fontSize: 15, height: 1.45, color: widget.color),
+    );
+  }
+}
+
+/// Beside the time of a message one sent: one tick once the server has it, two
+/// once it reached the other side, and two in color once it was read there (in a
+/// group: by everyone).
+class DeliveryTicks extends StatelessWidget {
+  /// sent, delivered or read.
+  final String state;
+
+  /// The bubble's text color.
+  final Color color;
+  const DeliveryTicks(this.state, {super.key, required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    final read = state == 'read';
+    // Seen apart from the text on a bubble of any color.
+    final bright = color.computeLuminance() > .5 ? const Color(0xFF7DF0FF) : const Color(0xFF0B4FC4);
+    return Icon(
+      state == 'sent' ? Symbols.check : Symbols.done_all,
+      size: 15,
+      weight: read ? 700 : 400,
+      color: read ? bright : color.withValues(alpha: .75),
+      semanticLabel: S.of(context)(read ? 'seen' : state == 'delivered' ? 'deliveredMark' : 'sentMark'),
     );
   }
 }

@@ -199,6 +199,21 @@ void main() {
     expect(find.text('elsewhere'), findsNothing);
     expect(find.textContaining('typing'), findsNothing);
 
+    // One tick, two, then two in color: on every message of one's own.
+    Iterable<String> ticks() => t.widgetList<DeliveryTicks>(find.byType(DeliveryTicks)).map((w) => w.state);
+    final mine = ticks().length;
+    expect(mine, greaterThan(1));
+    expect(ticks().toSet(), {'sent'});
+    app.live.emit(LiveEvent('chat.delivered', const {'conversation_id': 'c1', 'message_id': 'm9', 'status': 'delivered'}));
+    await settle(t);
+    expect(ticks().where((s) => s == 'delivered').length, 1);
+    app.live.emit(LiveEvent('chat.read', const {'conversation_id': 'c1', 'identity_id': 'me'}));
+    await settle(t);
+    expect(ticks(), isNot(contains('read')), reason: 'reading it oneself says nothing about the other');
+    app.live.emit(LiveEvent('chat.read', const {'conversation_id': 'c1', 'identity_id': 'amal'}));
+    await settle(t);
+    expect(ticks(), List.filled(mine, 'read'));
+
     await t.longPress(find.text('live one'));
     await settle(t);
     await t.tap(find.text('Reply'));
