@@ -2,12 +2,14 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../core/branding.dart';
 import '../core/models.dart';
 import '../core/open_external.dart';
 import '../core/social.dart';
 import '../l10n/strings.dart';
 import '../state/app_state.dart';
 import 'compose_screen.dart';
+import 'deleted_screen.dart';
 import 'forms.dart';
 import 'group_manage.dart' show InviteList;
 import 'post_card.dart' show openLink;
@@ -120,7 +122,17 @@ class _PagesScreenState extends State<PagesScreen> {
       ]);
     }
     return Scaffold(
-      appBar: AppBar(title: Text(s('pages'))),
+      appBar: AppBar(title: Text(s('pages')), actions: [
+        if (context.select((AppState a) => a.caps.staff))
+          IconButton(
+            tooltip: s('deletedPages'),
+            icon: const Icon(Symbols.restore_from_trash),
+            onPressed: () async {
+              await Navigator.push(context, MaterialPageRoute(builder: (_) => const DeletedScreen(pages: true)));
+              if (mounted) _load();
+            },
+          ),
+      ]),
       floatingActionButton: FloatingActionButton.extended(
         heroTag: null,
         icon: const Icon(Symbols.add),
@@ -184,18 +196,24 @@ class _SocialPageScreenState extends State<SocialPageScreen> {
 
   Widget _header(S s, SocialPage p) {
     final cs = Theme.of(context).colorScheme;
+    // The page's own look, where its managers gave it one.
+    final own = parseColor(p.color), banner = p.coverUrl ?? p.headerUrl, plain = own ?? cs.primaryContainer;
+    final button = own == null
+        ? null
+        : FilledButton.styleFrom(backgroundColor: own, foregroundColor: ThemeData.estimateBrightnessForColor(own) == Brightness.dark ? Colors.white : Colors.black);
     final site = Uri.tryParse(p.website == null || p.website!.contains('://') ? p.website ?? '' : 'https://${p.website}');
     return Container(
       margin: const EdgeInsets.fromLTRB(12, 12, 12, 4),
       decoration: BoxDecoration(color: cs.surfaceContainerLowest, borderRadius: BorderRadius.circular(16), border: Border.all(color: cs.outlineVariant)),
       clipBehavior: Clip.antiAlias,
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        if (p.headerUrl != null) NetImage(p.headerUrl!, height: 120, fit: BoxFit.cover, fallback: SizedBox(height: 120, child: ColoredBox(color: cs.primaryContainer))),
+        if (banner != null) NetImage(banner, height: 120, fit: BoxFit.cover, fallback: SizedBox(height: 120, child: ColoredBox(color: plain))),
+        if (own != null) SizedBox(height: banner == null ? 48 : 4, child: ColoredBox(color: own)),
         Padding(
           padding: const EdgeInsets.all(16),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
-              Avatar(p.avatarUrl, size: 64, fallback: p.name),
+              Avatar(p.logoUrl ?? p.avatarUrl, size: 64, fallback: p.name),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -218,7 +236,7 @@ class _SocialPageScreenState extends State<SocialPageScreen> {
                 if (p.role != 'owner')
                   p.isFollowing
                       ? OutlinedButton(onPressed: _busy ? null : _follow, child: Text(s('followingBtn')))
-                      : FilledButton(onPressed: _busy ? null : _follow, child: Text(s('follow'))),
+                      : FilledButton(style: button, onPressed: _busy ? null : _follow, child: Text(s('follow'))),
                 if (p.canManage)
                   FilledButton.tonalIcon(
                     icon: const Icon(Symbols.settings, size: 18),
@@ -372,6 +390,12 @@ class PageManageScreen extends StatelessWidget {
               },
             ),
             ListTile(
+              leading: const Icon(Symbols.palette),
+              title: Text(s('pageLook')),
+              trailing: const Icon(Symbols.chevron_right),
+              onTap: () => open(s('pageLook'), Loaded(load: () => api.page(page.id), builder: (_, p, reload) => _PageLook(page: p, reload: reload))),
+            ),
+            ListTile(
               leading: const Icon(Symbols.manage_accounts),
               title: Text(s('managers')),
               trailing: const Icon(Symbols.chevron_right),
@@ -402,6 +426,94 @@ class PageManageScreen extends StatelessWidget {
         ]),
       ),
     );
+  }
+}
+
+/// The logo, cover and colour of a page. Each is saved as it is chosen.
+class _PageLook extends StatelessWidget {
+  final SocialPage page;
+  final Future<void> Function() reload;
+  const _PageLook({required this.page, required this.reload});
+
+  static const _colors = ['#6C3EDD', '#2563EB', '#0F766E', '#15803D', '#B45309', '#C2410C', '#BE123C', '#A21CAF', '#475569'];
+
+  @override
+  Widget build(BuildContext context) {
+    final s = S.of(context);
+    final cs = Theme.of(context).colorScheme;
+    final api = context.read<AppState>().api;
+    Future<void> set(Map<String, String?> look) async {
+      if (await attempt(context, () => api.brandPage(page.id, look), done: s('saved'))) await reload();
+    }
+
+    final now = parseColor(page.color);
+    final listed = _colors.any((c) => parseColor(c) == now);
+    Widget swatch(String? value, {required bool chosen}) {
+      final color = parseColor(value);
+      return Semantics(
+        button: true,
+        selected: chosen,
+        label: value ?? s('pageColorNone'),
+        child: Tooltip(
+          message: value ?? s('pageColorNone'),
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: chosen ? null : () => set({'theme_color': value}),
+            child: Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: color ?? cs.surfaceContainerHigh,
+                shape: BoxShape.circle,
+                border: Border.all(color: chosen ? cs.onSurface : cs.outlineVariant, width: chosen ? 3 : 1),
+              ),
+              child: value == null ? Icon(Symbols.format_color_reset, size: 20, color: cs.onSurfaceVariant) : null,
+            ),
+          ),
+        ),
+      );
+    }
+
+    return ListView(padding: const EdgeInsets.only(bottom: 24), children: [
+      FormSection(hint: s('pageLookHint'), children: [
+        PictureEditor(
+          avatarUrl: page.logoUrl ?? page.avatarUrl,
+          headerUrl: page.coverUrl ?? page.headerUrl,
+          name: page.name,
+          onPicked: (url, {required header}) async {
+            await api.brandPage(page.id, {header ? 'cover_image_url' : 'logo_url': url});
+            await reload();
+          },
+        ),
+        if (page.logoUrl != null || page.coverUrl != null)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton(onPressed: () => set({'logo_url': null, 'cover_image_url': null}), child: Text(s('pageLookReset'))),
+          ),
+      ]),
+      FormSection(title: s('pageColor'), children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+          child: Wrap(spacing: 12, runSpacing: 12, children: [
+            swatch(null, chosen: now == null),
+            for (final c in _colors) swatch(c, chosen: parseColor(c) == now),
+            if (now != null && !listed) swatch(page.color, chosen: true),
+          ]),
+        ),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: TextButton(
+            onPressed: () async {
+              final v = await askText(context, s('pageColorOther'), initial: page.color ?? '', hint: s('pageColorHint'), max: 7);
+              if (v == null || !context.mounted) return;
+              if (!RegExp(r'^#?[0-9a-fA-F]{6}$').hasMatch(v)) return toast(context, s('pageColorBad'));
+              await set({'theme_color': v.startsWith('#') ? v : '#$v'});
+            },
+            child: Text(s('pageColorOther')),
+          ),
+        ),
+      ]),
+    ]);
   }
 }
 

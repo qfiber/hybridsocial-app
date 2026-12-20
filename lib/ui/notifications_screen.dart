@@ -20,7 +20,9 @@ import 'pages_screen.dart';
 import 'post_actions.dart';
 import 'post_screen.dart';
 import 'profile_screen.dart';
+import 'takedowns_screen.dart';
 import 'timeline.dart';
+import 'verification_screen.dart';
 import 'widgets.dart';
 
 /// The web's notification tabs and the types each one asks for
@@ -101,6 +103,9 @@ class _NotificationRowState extends State<NotificationRow> {
         'update' => (Symbols.edit, cs.onSurfaceVariant),
         'group_invite' || 'group_application' => (Symbols.groups, cs.onSurfaceVariant),
         'page_invite' => (Symbols.flag, cs.onSurfaceVariant),
+        'moderation_takedown' => (Symbols.gavel, cs.error),
+        'verification_approved' => (Symbols.verified, ex.success),
+        'verification_rejected' => (Symbols.cancel, cs.error),
         _ => (Symbols.notifications, cs.onSurfaceVariant),
       };
 
@@ -237,6 +242,8 @@ void openNotificationTarget(BuildContext context, {String? type, String? targetT
   final Widget? page = switch (type) {
     'follow_request' => const FollowRequestsPage(),
     'page_invite' => const PagesScreen(),
+    'moderation_takedown' => const TakedownsPage(),
+    'verification_approved' || 'verification_rejected' => const VerificationPage(),
     _ when target != null && targetType == 'group' => GroupScreen(id: target),
     _ when target != null && targetType == 'conversation' => ChatScreen(id: target),
     _ => null,
