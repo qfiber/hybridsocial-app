@@ -240,6 +240,23 @@ class _ProfileFormState extends State<_ProfileForm> {
 /// the appearance page.
 class FeedPreferences extends StatelessWidget {
   const FeedPreferences({super.key});
+
+  /// The website's list (frontend/src/locales/meta.json).
+  static const postingLanguages = <(String?, String)>[
+    ('ar', 'العربية'),
+    ('en', 'English'),
+    ('he', 'עברית'),
+    ('es', 'Español'),
+    ('fr', 'Français'),
+    ('de', 'Deutsch'),
+    ('ja', '日本語'),
+    ('zh', '中文'),
+    ('ko', '한국어'),
+    ('pt', 'Português'),
+    ('ru', 'Русский'),
+    ('fa', 'فارسی'),
+    ('tr', 'Türkçe'),
+  ];
   @override
   Widget build(BuildContext context) {
     final s = S.of(context);
@@ -261,6 +278,13 @@ class FeedPreferences extends StatelessWidget {
         value: caps.flatReplies,
         options: [(false, s('settings.reply_layout_threaded')), (true, s('settings.reply_layout_flat'))],
         onChanged: (v) => set('reply_layout', v ? 'flat' : 'threaded', v ? 'threaded' : 'flat'),
+      ),
+      ChoiceTile<String?>(
+        title: s('settings.posting_language_title'),
+        help: s('settings.posting_language_desc'),
+        value: caps.language,
+        options: [(null, s('settings.posting_language_none')), ...postingLanguages],
+        onChanged: (v) => set('default_language', v, caps.language),
       ),
       SwitchListTile(
         title: Text(s('settings.autoplay_label')),

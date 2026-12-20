@@ -8,6 +8,8 @@ import '../l10n/strings.dart';
 import '../state/app_state.dart';
 import 'account_settings.dart';
 import 'forms.dart';
+import 'history_screen.dart';
+import 'post_card.dart' show openLink;
 import 'timeline.dart';
 import 'welcome_screen.dart';
 import 'waiting_screen.dart';
@@ -71,6 +73,7 @@ class SettingsScreen extends StatelessWidget {
         [
           (icon: Icons.tag, title: s('settings.nav_tags'), hint: s('settings.nav_tags_desc'), page: const TagsPage()),
           (icon: Icons.bookmark_outline, title: s('bookmarks'), hint: s('bookmarksHint'), page: const BookmarksScreen()),
+          (icon: Icons.history, title: s('seenHistory'), hint: s('seenHint'), page: const HistoryPage()),
         ]
       ),
       (
@@ -459,12 +462,42 @@ class ServerInfoPage extends StatelessWidget {
           if (info?.description != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(info!.description!, textAlign: TextAlign.center)),
           const SizedBox(height: 16),
           if (info?.users != null) ListTile(leading: const Icon(Icons.people_outline), title: Text(s.f('users', {'n': info!.users!}))),
+          for (final (slug, icon) in const [('about', Icons.info_outline), ('terms', Icons.gavel), ('privacy', Icons.privacy_tip_outlined)])
+            ListTile(
+              leading: Icon(icon),
+              title: Text(s('sitePage_$slug')),
+              trailing: const Icon(Icons.chevron_right, size: 20),
+              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => SitePageScreen(slug: slug))),
+            ),
           ListTile(
             leading: const Icon(Icons.open_in_browser),
             title: Text(s('openInBrowser')),
             onTap: () => launchUrl(Uri.https(app.active!.domain, '/'), mode: LaunchMode.externalApplication),
           ),
         ]),
+      ),
+    );
+  }
+}
+
+/// What the server's team wrote about it, its terms or its privacy.
+class SitePageScreen extends StatelessWidget {
+  final String slug;
+  const SitePageScreen({super.key, required this.slug});
+
+  @override
+  Widget build(BuildContext context) {
+    final s = S.of(context);
+    final api = context.read<AppState>().api;
+    return Scaffold(
+      appBar: AppBar(title: Text(s('sitePage_$slug'))),
+      body: ContentWidth(
+        child: Loaded<String?>(
+          load: () => api.sitePage(slug),
+          builder: (c, html, _) => ListView(padding: const EdgeInsets.all(16), children: [
+            if (html == null) Notice(icon: Icons.description_outlined, text: s('sitePageNone')) else HtmlBody(html, onLink: (u) => openLink(c, u)),
+          ]),
+        ),
       ),
     );
   }

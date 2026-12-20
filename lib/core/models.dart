@@ -10,6 +10,14 @@ int _i(dynamic v) => v is int ? v : (v is num ? v.toInt() : int.tryParse('$v') ?
 bool _b(dynamic v) => v == true;
 DateTime _d(dynamic v) => DateTime.tryParse('${v ?? ''}')?.toLocal() ?? DateTime.now();
 
+/// A role (owner, admin, moderator, editor, bot) or a level of verification
+/// (verified_l0 to verified_l3).
+class AccountBadge {
+  final String type;
+  final String? label;
+  const AccountBadge(this.type, [this.label]);
+}
+
 class Account {
   final String id;
   final String handle; // local part, or user@domain for remote accounts
@@ -46,9 +54,27 @@ class Account {
     this.location,
     this.fields = const [],
     this.createdAt,
+    this.badges = const [],
   });
 
   final String? location;
+  final List<AccountBadge> badges;
+
+  /// As the website picks them (badges.ts): every role once, then the highest
+  /// level only. A level says "verified" by itself, so the mark then goes.
+  ({List<AccountBadge> badges, bool verified}) get shownBadges {
+    final seen = <String>{};
+    final roles = <AccountBadge>[];
+    AccountBadge? level;
+    for (final b in badges) {
+      if (b.type.startsWith('verified_l')) {
+        if (level == null || b.type.compareTo(level.type) > 0) level = b;
+      } else if (seen.add('${b.type}:${b.label}')) {
+        roles.add(b);
+      }
+    }
+    return (badges: [...roles, ?level], verified: isVerified && level == null);
+  }
 
   /// Profile fields (name, value), shown under the bio.
   final List<(String, String)> fields;
@@ -84,6 +110,10 @@ class Account {
             if (f is Map && _s(f['name']) != null) (f['name'] as String, '${f['value'] ?? ''}'),
         ],
         createdAt: j['created_at'] == null ? null : DateTime.tryParse('${j['created_at']}')?.toLocal(),
+        badges: [
+          for (final b in (j['badges'] is List ? j['badges'] as List : const []))
+            if (b is Map && _s(b['type']) != null) AccountBadge(b['type'] as String, _s(b['label'])),
+        ],
       );
 }
 
@@ -602,7 +632,10 @@ class Relationship {
   final bool blocking;
   final bool muting;
 
-  Relationship({this.following = false, this.requested = false, this.followedBy = false, this.blocking = false, this.muting = false});
+  /// Null from servers that don't say.
+  final bool? mutingBoosts;
+
+  Relationship({this.following = false, this.requested = false, this.followedBy = false, this.blocking = false, this.muting = false, this.mutingBoosts});
 
   factory Relationship.fromJson(Map<String, dynamic> j) => Relationship(
         following: _b(j['following']),
@@ -610,6 +643,7 @@ class Relationship {
         followedBy: _b(j['followed_by']),
         blocking: _b(j['blocking']),
         muting: _b(j['muting']),
+        mutingBoosts: j['muting_boosts'] is bool ? j['muting_boosts'] as bool : null,
       );
 }
 
@@ -725,16 +759,20 @@ class Capabilities {
   /// Who a new post is for unless changed: public, followers or direct.
   final String visibility;
 
+  /// `preferences.default_language`: what new posts are tagged with, if any.
+  final String? language;
+
   /// Voice messages: whether the tier has them, and their longest.
   final bool voice;
   final Duration voiceMax;
-  const Capabilities({this.compact = false, this.homeTab = 0, this.visibility = 'public', this.voice = false, this.voiceMax = const Duration(minutes: 2), this.flatReplies = false, this.autoplay = true, this.premiumAllowed = false, this.translation = false, this.premium = const []});
+  const Capabilities({this.language, this.compact = false, this.homeTab = 0, this.visibility = 'public', this.voice = false, this.voiceMax = const Duration(minutes: 2), this.flatReplies = false, this.autoplay = true, this.premiumAllowed = false, this.translation = false, this.premium = const []});
 
   /// From the three raw answers; also how they are cached.
   factory Capabilities.fromJson(Map<String, dynamic> j) {
     Map at(dynamic m, String k) => m is Map && m[k] is Map ? m[k] as Map : const {};
     final list = at(j, 'reactions')['premium'];
     return Capabilities(
+      language: _s(at(j['me'], 'preferences')['default_language']),
       compact: at(j['me'], 'preferences')['compact_mode'] == true,
       homeTab: switch (at(j['me'], 'preferences')['feed_algorithm']) { 'algorithmic' => 1, 'trending' => 2, _ => 0 },
       visibility: switch (at(j, 'me')['default_visibility']) { 'followers' => 'followers', 'direct' => 'direct', _ => 'public' },

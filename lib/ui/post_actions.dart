@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../core/api.dart';
+import '../core/device_notes.dart';
 import '../core/models.dart';
 import '../core/outbox.dart';
 import '../l10n/strings.dart';
@@ -792,6 +793,7 @@ class _CommentsSheetState extends State<_CommentsSheet> {
       final mention = _replyTo != null && !text.contains(_replyTo!.account.acct) ? '${_replyTo!.account.acct} ' : '';
       body = Api.postBody(content: '$mention$text', parentId: parent.id, visibility: vis, image: _replyTo == null ? widget.image?.id : null);
       final made = await app.api.sendPost(body, key: key);
+      SeenPosts.mark(app.active, parent.id);
       if (!mounted) return;
       setState(() {
         _replies = [...?_replies, ?made];
