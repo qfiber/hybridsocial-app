@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import 'models.dart';
 import 'social.dart';
 import 'thread.dart';
+import 'upload.dart';
 
 /// Thrown for any non-2xx answer. [message] is the server's own text when it
 /// sent one, so the UI can show it as is.
@@ -193,16 +194,95 @@ class Api {
     return null;
   }
 
-  /// Multipart upload of one file to /api/v1/media.
-  Future<Media> uploadMedia(String filePath, {String? description}) async {
-    final req = http.MultipartRequest('POST', uri('/api/v1/media'))
-      ..headers.addAll(_headers)
-      ..files.add(await http.MultipartFile.fromPath('file', filePath));
-    if (description != null && description.isNotEmpty) req.fields.addAll({'description': description, 'alt_text': description});
-    final streamed = await _http.send(req).timeout(const Duration(minutes: 5));
-    final r = await http.Response.fromStream(streamed);
-    if (r.statusCode < 200 || r.statusCode >= 300) throw _error(r);
-    return Media.fromJson((_json(r) as Map).cast<String, dynamic>());
+  Future<ComposeLimits>? _limits;
+
+  /// The most bytes this account may send of a file of this [kind]; null when
+  /// the server doesn't say.
+  Future<int?> _maxBytes(String kind) async {
+    try {
+      final l = await (_limits ??= composeLimits());
+      final mb = kind.startsWith('image/') ? l.imageMb : l.videoMb;
+      return mb == null ? null : mb << 20;
+    } catch (_) {
+      _limits = null; // the server still enforces its own
+      return null;
+    }
+  }
+
+  /// Uploads one file to /api/v1/media, made smaller or converted first where
+  /// it needs it and the system can ([fitMedia]). [cancel] stops it, which
+  /// throws [http.RequestAbortedException].
+  Future<Media> uploadMedia(String filePath, {String? description, void Function(UploadStep)? onProgress, Future<void>? cancel}) async {
+    final stop = Completer<void>();
+    var cancelled = false;
+    void abort() {
+      if (!stop.isCompleted) stop.complete();
+    }
+
+    cancel?.whenComplete(() {
+      cancelled = true;
+      abort();
+    }).ignore();
+
+    final original = File(filePath);
+    var kind = await mediaKind(original);
+    File? copy;
+    Timer? patience;
+    try {
+      if (kind != null) {
+        // Nobody's limit is below a megabyte.
+        final max = await original.length() > 1 << 20 ? await _maxBytes(kind) : null;
+        copy = await fitMedia?.call(original, kind: kind, maxBytes: max, onPercent: (p) => onProgress?.call(UploadStep(p, 100, preparing: true)), cancel: cancel);
+        if (cancelled) throw http.RequestAbortedException();
+        if (copy != null) kind = await mediaKind(copy);
+        final size = await (copy ?? original).length();
+        // Told now, not after sending it all.
+        if (max != null && kind != unknownMedia && size > max) {
+          throw ApiException(413, 'media.file_too_large', {'error': 'media.file_too_large', 'max_mb': max >> 20, 'size_mb': (size / (1 << 20)).toStringAsFixed(1)});
+        }
+      }
+
+      var stalled = false;
+      void wait(Duration d) {
+        patience?.cancel();
+        patience = Timer(d, () {
+          stalled = true;
+          abort();
+        });
+      }
+
+      var shown = -1;
+      final req = UploadRequest(uri('/api/v1/media'), abortTrigger: stop.future, onSent: (sent, total) {
+        // However slow the network: only one that stands still is given up on.
+        wait(Duration(minutes: sent >= total ? 5 : 2));
+        final step = UploadStep(sent, total);
+        if (step.percent == shown) return;
+        shown = step.percent;
+        onProgress?.call(step);
+      })
+        ..headers.addAll(_headers)
+        ..files.add(await http.MultipartFile.fromPath(
+          'file',
+          (copy ?? original).path,
+          filename: copy == null ? null : '${original.uri.pathSegments.last.replaceFirst(RegExp(r'\.[^.]*$'), '')}.${kind!.split('/').last}',
+          contentType: kind == null ? null : http.MediaType.parse(kind),
+        ));
+      if (description != null && description.isNotEmpty) req.fields.addAll({'description': description, 'alt_text': description});
+      wait(const Duration(minutes: 2));
+      final r = await Future.any([
+        _http.send(req).then(http.Response.fromStream),
+        stop.future.then<http.Response>((_) => throw stalled ? TimeoutException('upload') : http.RequestAbortedException()),
+      ]);
+      if (r.statusCode < 200 || r.statusCode >= 300) {
+        final e = _error(r);
+        // A proxy in front of the server has its own limit, and doesn't say it.
+        throw r.statusCode == 413 && e.body['max_mb'] == null ? ApiException(413, e.message, const {'error': 'media.too_large_for_server'}) : e;
+      }
+      return Media.fromJson((_json(r) as Map).cast<String, dynamic>());
+    } finally {
+      patience?.cancel();
+      copy?.delete().ignore();
+    }
   }
 
   // ---- Instance ---------------------------------------------------------

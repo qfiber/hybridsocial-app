@@ -69,6 +69,10 @@ flutter {
 
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
+    // Makes videos fit for uploading. The version of video_player_android.
+    implementation("androidx.media3:media3-transformer:1.9.2")
+    implementation("androidx.media3:media3-effect:1.9.2")
+    implementation("androidx.media3:media3-common:1.9.2")
 }
 
 // unifiedpush_android needs com.google.crypto.tink:tink 1.24 and

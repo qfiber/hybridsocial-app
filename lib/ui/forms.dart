@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../core/api.dart';
+import '../core/upload.dart';
 import '../core/models.dart';
 import '../core/outbox.dart';
 import '../core/social.dart';
@@ -32,7 +33,16 @@ String errorText(S s, Object e) {
   if (s.t(key) == key) return e.message;
   var details = e.body['details'];
   if (details is Map) details = [for (final x in details.entries) '${x.key}: ${x.value is List ? (x.value as List).join(', ') : x.value}'].join(' · ');
-  return s.f(key, {'details': details ?? ''});
+  return s.f(key, {'details': details ?? '', 'max': e.body['max_mb'] ?? '', 'size': e.body['size_mb'] ?? ''});
+}
+
+/// "Uploading 45% (12.3 of 27.4 MB)", and what comes before and after it.
+String uploadText(S s, UploadStep? step) {
+  if (step == null) return s('dm.uploading');
+  if (step.preparing) return s.f('uploadPreparing', {'percent': step.percent});
+  if (step.done >= step.total) return s('uploadProcessing');
+  String mb(int bytes) => (bytes / (1 << 20)).toStringAsFixed(1);
+  return s.f('uploadProgress', {'percent': step.percent, 'done': mb(step.done), 'total': mb(step.total)});
 }
 
 Future<bool> confirm(BuildContext context, String text, String action, {bool danger = true}) async =>

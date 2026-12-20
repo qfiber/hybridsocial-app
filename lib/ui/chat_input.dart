@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:http/http.dart' as http;
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -11,6 +12,7 @@ import '../core/models.dart';
 import '../core/outbox.dart';
 import '../core/private_dir.dart';
 import '../core/social.dart';
+import '../core/upload.dart';
 import '../l10n/strings.dart';
 import '../state/app_state.dart';
 import 'forms.dart';
@@ -42,6 +44,8 @@ class _ChatInputState extends State<ChatInput> {
   Media? _media;
   String? _fileName;
   bool _uploading = false;
+  UploadStep? _step;
+  Completer<void>? _cancel;
 
   /// The file whose upload failed, kept to try again: a voice message can't be
   /// picked a second time.
@@ -107,22 +111,33 @@ class _ChatInputState extends State<ChatInput> {
     final api = context.read<AppState>().api;
     setState(() {
       _uploading = true;
+      _step = null;
       _failed = null;
       _fileName = name;
     });
     Media? m;
+    var cancelled = false;
+    final cancel = _cancel = Completer<void>();
     try {
-      m = await api.uploadMedia(path);
+      m = await api.uploadMedia(path, cancel: cancel.future, onProgress: (p) {
+        if (mounted) setState(() => _step = p);
+      });
+    } on http.RequestAbortedException {
+      cancelled = true;
     } catch (e) {
       _offline = noAnswer(e);
       if (mounted) toast(context, _offline ? s('outboxFile') : '${s('dm.upload_failed')}: ${errorText(s, e)}');
     }
-    if (m != null || !mounted) _dropVoice();
+    if (m != null || cancelled || !mounted) _dropVoice();
     if (!mounted) return;
     setState(() {
       _uploading = false;
       _media = m;
-      if (m == null) _failed = path;
+      if (cancelled) {
+        _fileName = null;
+      } else if (m == null) {
+        _failed = path;
+      }
     });
   }
 
@@ -246,14 +261,19 @@ class _ChatInputState extends State<ChatInput> {
           if (_fileName != null)
             ListTile(
               dense: true,
-              leading: _uploading ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)) : Icon(_failed == null ? Symbols.attach_file : Symbols.error, color: _failed == null ? null : cs.error),
+              leading: _uploading ? SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, value: _step == null || _step!.done >= _step!.total ? null : _step!.percent / 100)) : Icon(_failed == null ? Symbols.attach_file : Symbols.error, color: _failed == null ? null : cs.error),
               // A recording can be heard before it is sent.
               title: _media?.type == 'audio'
                   ? VoicePlayer(url: _media!.url, color: cs.primary, width: null)
                   : Text(_fileName!, maxLines: 1, overflow: TextOverflow.ellipsis),
-              subtitle: _uploading ? Text(s('dm.uploading')) : null,
+              subtitle: _uploading ? Text(uploadText(s, _step)) : null,
               trailing: _uploading
-                  ? null
+                  ? IconButton(
+                      tooltip: s('cancel'),
+                      icon: const Icon(Symbols.close),
+                      onPressed: () {
+                        if (!_cancel!.isCompleted) _cancel!.complete();
+                      })
                   : Row(mainAxisSize: MainAxisSize.min, children: [
                       if (_failed != null) IconButton(tooltip: s('retry'), icon: const Icon(Symbols.refresh), onPressed: () => _upload(_failed!, _fileName!)),
                       IconButton(

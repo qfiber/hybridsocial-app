@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+New:
+- An upload shows how far it is, in percent and megabytes, and can be cancelled. The composer tells
+  the largest picture and video your account may send.
+- Android: pictures and videos above that limit are made smaller instead of being refused, and videos
+  in other formats (HEVC, MKV, AVI…) are converted to MP4, which plays everywhere.
+
+Fixed:
+- Videos were held to the limit for pictures, because the app didn't tell the server what they are.
+- A failed upload says why. A slow one is no longer given up on after five minutes.
+
 ## 0.1.0-beta.11 — 2026-12-20 (test build, unstable)
 
 New:

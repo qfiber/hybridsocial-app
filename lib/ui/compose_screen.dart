@@ -13,6 +13,7 @@ import '../core/branding.dart';
 import '../core/device_notes.dart';
 import '../core/models.dart';
 import '../core/outbox.dart';
+import '../core/upload.dart';
 import '../l10n/strings.dart';
 import '../state/app_state.dart';
 import 'forms.dart';
@@ -25,6 +26,12 @@ class _Attachment {
   String alt;
   Object? error;
   bool uploading = false;
+  UploadStep? step;
+  Completer<void>? _cancel;
+
+  void stop() {
+    if (_cancel?.isCompleted == false) _cancel!.complete();
+  }
 
   /// The copy that is kept with the unfinished post.
   String? copy;
@@ -328,6 +335,9 @@ class _ComposeScreenState extends State<ComposeScreen> {
     _text.dispose();
     _cw.dispose();
     _focus.dispose();
+    for (final a in _files) {
+      a.stop();
+    }
     for (final c in _poll ?? const <TextEditingController>[]) {
       c.dispose();
     }
@@ -389,10 +399,14 @@ class _ComposeScreenState extends State<ComposeScreen> {
     final api = context.read<AppState>().api;
     setState(() {
       a.uploading = true;
+      a.step = null;
       a.error = null;
     });
+    final cancel = a._cancel = Completer<void>();
     try {
-      final m = await api.uploadMedia(a.path, description: a.alt);
+      final m = await api.uploadMedia(a.path, description: a.alt, cancel: cancel.future, onProgress: (p) {
+        if (mounted) setState(() => a.step = p);
+      });
       if (mounted) setState(() => a.uploaded = m);
     } catch (e) {
       if (mounted) setState(() => a.error = e);
@@ -785,7 +799,16 @@ class _ComposeScreenState extends State<ComposeScreen> {
       if (_files.isNotEmpty)
         Padding(
           padding: const EdgeInsets.only(top: 12),
-          child: Wrap(spacing: 8, runSpacing: 8, children: [for (final a in _files) _mediaTile(a, cs, s)]),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 6, children: [
+            Wrap(spacing: 8, runSpacing: 8, children: [for (final a in _files) _mediaTile(a, cs, s)]),
+            for (final a in _files)
+              if (a.uploading)
+                Text(uploadText(s, a.step), style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant))
+              else if (a.error != null)
+                Text(errorText(s, a.error!), style: TextStyle(fontSize: 12.5, color: cs.error)),
+            if (_limits.imageMb != null && _limits.videoMb != null)
+              Text(s.f('uploadLimits', {'image': _limits.imageMb!, 'video': _limits.videoMb!}), style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
+          ]),
         ),
       if (_poll != null) _pollEditor(cs, s),
       if (_scheduledAt != null)
@@ -900,7 +923,13 @@ class _ComposeScreenState extends State<ComposeScreen> {
             a.isVideo
                 ? ColoredBox(color: cs.surfaceContainerHigh, child: Icon(Symbols.movie, color: cs.onSurfaceVariant, size: 36))
                 : a.image(),
-            if (a.uploading) const ColoredBox(color: Color(0x66000000), child: Center(child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))),
+            if (a.uploading)
+              ColoredBox(
+                color: const Color(0x66000000),
+                child: Center(
+                  child: CircularProgressIndicator(strokeWidth: 3, color: Colors.white, backgroundColor: Colors.white24, value: a.step == null || a.step!.done >= a.step!.total ? null : a.step!.percent / 100),
+                ),
+              ),
             if (a.error != null)
               ColoredBox(
                 color: const Color(0x99000000),
@@ -909,7 +938,10 @@ class _ComposeScreenState extends State<ComposeScreen> {
             PositionedDirectional(
               top: 4,
               end: 4,
-              child: _round(Symbols.close, () => setState(() => _files.remove(a)), s('delete')),
+              child: _round(Symbols.close, () {
+                a.stop();
+                setState(() => _files.remove(a));
+              }, s('delete')),
             ),
             if (!a.isVideo)
               PositionedDirectional(

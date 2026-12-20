@@ -16,6 +16,7 @@ import '../core/image_cache.dart';
 import '../core/models.dart';
 import '../core/social.dart';
 import '../core/open_external.dart';
+import '../core/upload.dart';
 import '../l10n/strings.dart';
 import '../state/app_state.dart';
 import 'desktop.dart';
@@ -883,6 +884,7 @@ class _StoryComposerState extends State<StoryComposer> {
   final _caption = TextEditingController();
   int _hours = 24;
   bool _sending = false;
+  UploadStep? _step;
   String? _error;
 
   /// The file once the server has it: a second try doesn't send it again.
@@ -912,10 +914,13 @@ class _StoryComposerState extends State<StoryComposer> {
     final s = S.of(context);
     setState(() {
       _sending = true;
+      _step = null;
       _error = null;
     });
     try {
-      final media = _uploaded ??= await widget.api.uploadMedia(_path!);
+      final media = _uploaded ??= await widget.api.uploadMedia(_path!, onProgress: (p) {
+        if (mounted) setState(() => _step = p);
+      });
       await widget.api.createStory(mediaId: media.id, caption: _caption.text, hours: _hours);
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
@@ -993,7 +998,7 @@ class _StoryComposerState extends State<StoryComposer> {
               child: FilledButton(onPressed: path == null || _sending ? null : _post, child: Text(s(_sending ? 'storyPosting' : 'post'))),
             ),
           ],
-          bottom: _sending ? const PreferredSize(preferredSize: Size.fromHeight(3), child: LinearProgressIndicator(minHeight: 3)) : null,
+          bottom: _sending ? PreferredSize(preferredSize: const Size.fromHeight(3), child: LinearProgressIndicator(minHeight: 3, value: _step == null || _step!.done >= _step!.total ? null : _step!.percent / 100)) : null,
         ),
         body: ContentWidth(
           child: ListView(padding: const EdgeInsets.all(16), children: [
@@ -1011,6 +1016,7 @@ class _StoryComposerState extends State<StoryComposer> {
                 ),
               ),
             ),
+            if (_sending) Padding(padding: const EdgeInsets.only(top: 12), child: Text(uploadText(s, _step), textAlign: TextAlign.center, style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant))),
             if (_error != null)
               Container(
                 margin: const EdgeInsets.only(top: 16),
