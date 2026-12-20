@@ -1,0 +1,81 @@
+# Builds the iOS app without a signature: only a certificate from Apple can give
+# it one (docs/PACKAGING.md). Also starts it once in a simulator.
+name: iOS
+
+on:
+  push:
+    branches: ['android/**', 'ios/**']
+    paths: ['ios/**', 'pubspec.*', '.github/workflows/ios.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ipa:
+    runs-on: macos-latest
+    steps:
+      # This repository uses SHA-256 object IDs, which actions/checkout
+      # cannot fetch yet: check out with plain git instead.
+      - name: Checkout (SHA-256 repository)
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          git fetch -q --depth 1 origin "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
+        with:
+          channel: stable
+          flutter-version: 3.50.3
+          cache: true
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter build ios --release --no-codesign
+      - name: Package
+        run: |
+          version=$(sed -n 's/^version: \([^+]*\).*/\1/p' pubspec.yaml)
+          mkdir -p build/dist/Payload
+          cp -R build/ios/iphoneos/Runner.app build/dist/Payload/
+          cd build/dist
+          zip -qry "HybridSocial-$version-ios-unsigned.ipa" Payload
+          rm -r Payload
+          ls -l
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ios-unsigned
+          path: build/dist/*.ipa
+          if-no-files-found: error
+
+  simulator:
+    runs-on: macos-latest
+    steps:
+      # This repository uses SHA-256 object IDs, which actions/checkout
+      # cannot fetch yet: check out with plain git instead.
+      - name: Checkout (SHA-256 repository)
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          git fetch -q --depth 1 origin "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
+        with:
+          channel: stable
+          flutter-version: 3.50.3
+          cache: true
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter build ios --simulator --debug
+      - name: Still running after 30 seconds
+        run: |
+          device=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')
+          xcrun simctl boot "$device"
+          xcrun simctl bootstatus "$device"
+          xcrun simctl install "$device" build/ios/iphonesimulator/Runner.app
+          pid=$(xcrun simctl launch "$device" com.qfiber.hybridsocial | sed 's/.*: //')
+          sleep 30
+          xcrun simctl io "$device" screenshot simulator.png
+          ps -p "$pid"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: ios-simulator
+          path: simulator.png
+          if-no-files-found: warn
