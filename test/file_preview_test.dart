@@ -17,7 +17,7 @@ void main() {
     final file = File('${dir.path}/a.png')
       ..writeAsBytesSync(base64Decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='));
     final media = LocalMedia(file.path, kind: 'image');
-    final s = S(const Locale('ar'));
+    final s = S('ar');
     await t.pumpWidget(MaterialApp(
       home: Builder(builder: (c) => Center(child: SizedBox(width: 104, height: 104, child: GestureDetector(onTap: () => showFilePreview(c, media), child: FileThumb(media))))),
     ));
