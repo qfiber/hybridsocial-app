@@ -17,7 +17,7 @@ import 'welcome_screen.dart';
 import 'waiting_screen.dart';
 import 'widgets.dart';
 
-const appVersion = '0.1.0-beta.10';
+const appVersion = '0.1.0-beta.11';
 const repoUrl = 'https://github.com/qfiber/hybridsocial-app';
 
 typedef _Section = ({IconData icon, String title, String hint, Widget page});

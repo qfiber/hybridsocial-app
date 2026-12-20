@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.0-beta.11 — 2026-12-20 (test build, unstable)
 
 New:
 - Moderation status, in Settings: what moderators removed, why, and how long until it is deleted for
