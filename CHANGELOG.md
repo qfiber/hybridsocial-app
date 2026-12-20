@@ -13,6 +13,9 @@ New:
 - The server's about, terms and privacy pages open in the app, from Server information.
 - A posting language can be chosen in Appearance, as on the website.
 
+Fixed:
+- iPhone: the app opens at once, and asks to send notifications only after signing in.
+
 ## 0.1.0-beta.9 — 2026-12-19 (test build, unstable)
 
 New:

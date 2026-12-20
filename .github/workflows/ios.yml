@@ -5,7 +5,7 @@ name: iOS
 on:
   push:
     branches: ['android/**', 'ios/**']
-    paths: ['ios/**', 'pubspec.*', '.github/workflows/ios.yml']
+    paths: ['lib/**', 'assets/**', 'ios/**', 'pubspec.*', '.github/workflows/ios.yml']
   workflow_dispatch:
 
 permissions:
