@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.0-beta.10 — 2026-12-20 (test build, unstable)
 
 New:
 - Muting asks for how long: an hour, a day, 7 or 30 days, or until you unmute. A profile's menu can
