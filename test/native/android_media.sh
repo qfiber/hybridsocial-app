@@ -66,7 +66,7 @@ check hevc.mp4 4000000 h264 640 wide
 check old.avi 4000000 h264 640 wide
 check photo.jpg 1000000 mjpeg 4096 wide
 for same in fine.mp4 fine.webm; do
-  if [ -e "$dir/$same.out" ]; then echo "BAD $same: was changed"; bad=1; else echo "GOOD $same: left as it is"; fi
+  if grep -q "FIT $same: as it is" "$log"; then echo "GOOD $same: left as it is"; else echo "BAD $same: was changed, or never reached"; bad=1; fi
 done
 grep -q 'FIT DONE' "$log" || bad=1
 exit $bad

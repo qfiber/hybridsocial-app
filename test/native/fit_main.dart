@@ -23,7 +23,9 @@ Future<void> main() async {
       debugPrint('FIT $name: ${out == null ? 'as it is' : '${out.lengthSync()} bytes, last told $last%'}');
       if (out != null) {
         final put = await web.putUrl(at('$name.out'));
-        put.add(out.readAsBytesSync());
+        final made = out.readAsBytesSync();
+        put.contentLength = made.length;
+        put.add(made);
         await (await put.close()).drain<void>();
       }
     }
