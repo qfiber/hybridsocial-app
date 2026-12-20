@@ -67,6 +67,8 @@ dependencies:
   # its own: libmpv behind the same API (lib/core/desktop_player.dart). Phones
   # keep theirs.
   media_kit: ^1.2.6
+  # Reading a sound's samples with the same libmpv (lib/core/mpv_sound.dart).
+  ffi: ^2.2.0
   media_kit_video: ^2.0.1
   media_kit_libs_linux: ^1.2.1
   media_kit_libs_windows_video: ^1.0.11

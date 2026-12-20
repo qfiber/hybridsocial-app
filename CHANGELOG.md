@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+New:
+- Voice messages and other sounds show their waveform on GNU/Linux, Windows, iPhone and Mac too. An
+  iPhone or Mac can't read what most browsers record (WebM), and keeps the plain line for those.
+
+Fixed:
+- Mac: the app asks to use the microphone, which it needs to record a voice message.
+
 ## 0.1.0-beta.11 — 2026-12-20 (test build, unstable)
 
 New:
