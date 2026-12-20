@@ -16,10 +16,12 @@ import '../core/image_cache.dart';
 import '../core/models.dart';
 import '../core/social.dart';
 import '../core/open_external.dart';
+import '../core/upload.dart';
 import '../l10n/strings.dart';
 import '../state/app_state.dart';
 import 'desktop.dart';
 import 'feed_tabs.dart';
+import 'file_preview.dart';
 import 'forms.dart';
 import 'media_viewer.dart';
 import 'streams_screen.dart' show directionOf;
@@ -883,6 +885,7 @@ class _StoryComposerState extends State<StoryComposer> {
   final _caption = TextEditingController();
   int _hours = 24;
   bool _sending = false;
+  UploadStep? _step;
   String? _error;
 
   /// The file once the server has it: a second try doesn't send it again.
@@ -912,10 +915,13 @@ class _StoryComposerState extends State<StoryComposer> {
     final s = S.of(context);
     setState(() {
       _sending = true;
+      _step = null;
       _error = null;
     });
     try {
-      final media = _uploaded ??= await widget.api.uploadMedia(_path!);
+      final media = _uploaded ??= await widget.api.uploadMedia(_path!, onProgress: (p) {
+        if (mounted) setState(() => _step = p);
+      });
       await widget.api.createStory(mediaId: media.id, caption: _caption.text, hours: _hours);
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
@@ -952,7 +958,7 @@ class _StoryComposerState extends State<StoryComposer> {
         color: Colors.black,
         child: Stack(fit: StackFit.expand, children: [
           if (_isVideo)
-            _FilePreview(key: ValueKey(path), path: path)
+            FilePlayer(key: ValueKey(path), LocalMedia(path, kind: 'video'))
           else
             Image.file(File(path), fit: BoxFit.contain, cacheWidth: 1080, errorBuilder: (_, _, _) => const Center(child: Icon(Symbols.image, size: 56, color: Colors.white54))),
           if (_caption.text.trim().isNotEmpty)
@@ -993,7 +999,7 @@ class _StoryComposerState extends State<StoryComposer> {
               child: FilledButton(onPressed: path == null || _sending ? null : _post, child: Text(s(_sending ? 'storyPosting' : 'post'))),
             ),
           ],
-          bottom: _sending ? const PreferredSize(preferredSize: Size.fromHeight(3), child: LinearProgressIndicator(minHeight: 3)) : null,
+          bottom: _sending ? PreferredSize(preferredSize: const Size.fromHeight(3), child: LinearProgressIndicator(minHeight: 3, value: _step == null || _step!.done >= _step!.total ? null : _step!.percent / 100)) : null,
         ),
         body: ContentWidth(
           child: ListView(padding: const EdgeInsets.all(16), children: [
@@ -1011,6 +1017,7 @@ class _StoryComposerState extends State<StoryComposer> {
                 ),
               ),
             ),
+            if (_sending) Padding(padding: const EdgeInsets.only(top: 12), child: Text(uploadText(s, _step), textAlign: TextAlign.center, style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant))),
             if (_error != null)
               Container(
                 margin: const EdgeInsets.only(top: 16),
@@ -1040,52 +1047,6 @@ class _StoryComposerState extends State<StoryComposer> {
           ]),
         ),
       ),
-    );
-  }
-}
-
-/// The video just picked: a tap plays and pauses it.
-class _FilePreview extends StatefulWidget {
-  final String path;
-  const _FilePreview({super.key, required this.path});
-  @override
-  State<_FilePreview> createState() => _FilePreviewState();
-}
-
-class _FilePreviewState extends State<_FilePreview> {
-  VideoPlayerController? _c;
-
-  @override
-  void initState() {
-    super.initState();
-    if (!Player.supported) return;
-    final c = _c = VideoPlayerController.file(File(widget.path));
-    c.initialize().then((_) {
-      if (!mounted) return;
-      c.addListener(() {
-        if (mounted) setState(() {});
-      });
-      setState(() {});
-    }, onError: (_) {});
-  }
-
-  @override
-  void dispose() {
-    _c?.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final c = _c;
-    if (c == null || !c.value.isInitialized) return const Center(child: Icon(Symbols.movie, size: 56, color: Colors.white54));
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () => c.value.isPlaying ? c.pause() : c.play(),
-      child: Stack(alignment: Alignment.center, children: [
-        AspectRatio(aspectRatio: c.value.aspectRatio, child: VideoPlayer(c)),
-        if (!c.value.isPlaying) const Icon(Symbols.play_circle, size: 64, color: Colors.white70),
-      ]),
     );
   }
 }

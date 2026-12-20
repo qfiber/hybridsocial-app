@@ -900,6 +900,9 @@ class ComposeLimits {
   final int chars, media, pollOptions;
   final bool schedule, expiry;
 
+  /// The largest files this account may upload, in megabytes; null if not told.
+  final int? imageMb, videoMb;
+
   /// "none", "basic" or "full": whether the MD toggle shows.
   final String markdown;
   final Duration expiryMin, expiryMax;
@@ -910,6 +913,8 @@ class ComposeLimits {
     this.pollOptions = 4,
     this.schedule = false,
     this.expiry = false,
+    this.imageMb,
+    this.videoMb,
     this.markdown = 'basic',
     this.expiryMin = const Duration(minutes: 5),
     this.expiryMax = const Duration(days: 365),
@@ -924,6 +929,8 @@ class ComposeLimits {
       pollOptions: l['poll_options'] == null ? 4 : _i(l['poll_options']),
       schedule: _b(l['scheduled_posts']),
       expiry: _b(l['post_expiry']),
+      imageMb: l['image_size_mb'] == null ? null : _i(l['image_size_mb']),
+      videoMb: l['video_size_mb'] == null ? null : _i(l['video_size_mb']),
       markdown: _s(l['markdown']) ?? 'basic',
       expiryMin: Duration(seconds: b['min'] == null ? 300 : _i(b['min'])),
       expiryMax: Duration(seconds: b['max'] == null ? 365 * 86400 : _i(b['max'])),

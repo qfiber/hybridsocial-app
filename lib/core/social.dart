@@ -96,7 +96,13 @@ class ChatMessage {
   List<MessageReaction> reactions;
 
   /// sent, delivered or read; only on the viewer's own messages.
-  String? delivery;
+  String? get delivery => _delivery;
+  String? _delivery;
+  set delivery(String? v) {
+    _delivery = v;
+    raw?['delivery_status'] = v; // the copy on the device too
+  }
+
   final DateTime createdAt;
   DateTime? editedAt;
 
@@ -107,10 +113,10 @@ class ChatMessage {
     this.text = '',
     this.media = const [],
     this.reactions = const [],
-    this.delivery,
+    String? delivery,
     required this.createdAt,
     this.editedAt,
-  });
+  }) : _delivery = delivery;
 
   /// The server's own JSON, to keep on the device.
   Map<String, dynamic>? raw;

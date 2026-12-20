@@ -13,8 +13,10 @@ import '../core/branding.dart';
 import '../core/device_notes.dart';
 import '../core/models.dart';
 import '../core/outbox.dart';
+import '../core/upload.dart';
 import '../l10n/strings.dart';
 import '../state/app_state.dart';
+import 'file_preview.dart';
 import 'forms.dart';
 import 'suggest.dart';
 import 'widgets.dart';
@@ -25,6 +27,12 @@ class _Attachment {
   String alt;
   Object? error;
   bool uploading = false;
+  UploadStep? step;
+  Completer<void>? _cancel;
+
+  void stop() {
+    if (_cancel?.isCompleted == false) _cancel!.complete();
+  }
 
   /// The copy that is kept with the unfinished post.
   String? copy;
@@ -51,7 +59,13 @@ class _Attachment {
     if (f.mediaId != null) uploaded = Media(id: f.mediaId!, type: f.type ?? 'unknown', url: '');
   }
 
-  bool get isVideo => uploaded?.type == 'video' || RegExp(r'\.(mp4|mov|webm|mkv|m4v)$', caseSensitive: false).hasMatch(path);
+  String get kind => switch (uploaded?.type) {
+        null || 'unknown' => LocalMedia.kindOf(path),
+        'gifv' => 'image',
+        final type => type,
+      };
+
+  LocalMedia get media => LocalMedia(path, url: uploaded?.url ?? '', kind: kind);
 }
 
 /// The account tier's limits, fetched once per account.
@@ -328,6 +342,9 @@ class _ComposeScreenState extends State<ComposeScreen> {
     _text.dispose();
     _cw.dispose();
     _focus.dispose();
+    for (final a in _files) {
+      a.stop();
+    }
     for (final c in _poll ?? const <TextEditingController>[]) {
       c.dispose();
     }
@@ -371,6 +388,13 @@ class _ComposeScreenState extends State<ComposeScreen> {
     await _attach([for (final f in res) ?f.path]);
   }
 
+  Future<void> _pickAudio() async {
+    final s = S.of(context);
+    if (_poll != null) return toast(context, s('pollsMediaExclusive'));
+    final res = await FilePicker.pickFiles(type: FileType.audio);
+    await _attach([for (final f in res) ?f.path]);
+  }
+
   /// Adds files up to the server's limit, and starts uploading them.
   Future<void> _attach(List<String> paths) async {
     if (!mounted) return;
@@ -389,10 +413,14 @@ class _ComposeScreenState extends State<ComposeScreen> {
     final api = context.read<AppState>().api;
     setState(() {
       a.uploading = true;
+      a.step = null;
       a.error = null;
     });
+    final cancel = a._cancel = Completer<void>();
     try {
-      final m = await api.uploadMedia(a.path, description: a.alt);
+      final m = await api.uploadMedia(a.path, description: a.alt, cancel: cancel.future, onProgress: (p) {
+        if (mounted) setState(() => a.step = p);
+      });
       if (mounted) setState(() => a.uploaded = m);
     } catch (e) {
       if (mounted) setState(() => a.error = e);
@@ -785,7 +813,16 @@ class _ComposeScreenState extends State<ComposeScreen> {
       if (_files.isNotEmpty)
         Padding(
           padding: const EdgeInsets.only(top: 12),
-          child: Wrap(spacing: 8, runSpacing: 8, children: [for (final a in _files) _mediaTile(a, cs, s)]),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 6, children: [
+            Wrap(spacing: 8, runSpacing: 8, children: [for (final a in _files) _mediaTile(a, cs, s)]),
+            for (final a in _files)
+              if (a.uploading)
+                Text(uploadText(s, a.step), style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant))
+              else if (a.error != null)
+                Text(errorText(s, a.error!), style: TextStyle(fontSize: 12.5, color: cs.error)),
+            if (_limits.imageMb != null && _limits.videoMb != null)
+              Text(s.f('uploadLimits', {'image': _limits.imageMb!, 'video': _limits.videoMb!}), style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
+          ]),
         ),
       if (_poll != null) _pollEditor(cs, s),
       if (_scheduledAt != null)
@@ -805,6 +842,7 @@ class _ComposeScreenState extends State<ComposeScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 4),
             child: Row(children: [
               tool(Symbols.image, s('addMedia'), _files.length >= _limits.media || _editing ? null : _pick),
+              if (!_editing && context.select((AppState a) => a.caps.voice)) tool(Symbols.audio_file, s('addAudio'), _files.length >= _limits.media ? null : _pickAudio),
               if (!_editing) tool(Symbols.bar_chart, _poll == null ? s('addPoll') : s('removePoll'), _togglePoll, on: _poll != null),
               if (!_editing && _limits.schedule) tool(Symbols.schedule, s('schedulePost'), _pickSchedule, on: _scheduledAt != null),
               if (!_editing && _limits.expiry) tool(Symbols.auto_delete, s('selfDelete'), _pickExpiry, on: _expiresIn != null),
@@ -897,10 +935,19 @@ class _ComposeScreenState extends State<ComposeScreen> {
         child: ClipRRect(
           borderRadius: BorderRadius.circular(12),
           child: Stack(fit: StackFit.expand, children: [
-            a.isVideo
-                ? ColoredBox(color: cs.surfaceContainerHigh, child: Icon(Symbols.movie, color: cs.onSurfaceVariant, size: 36))
-                : a.image(),
-            if (a.uploading) const ColoredBox(color: Color(0x66000000), child: Center(child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))),
+            Semantics(
+              button: true,
+              label: s('previewFile'),
+              child: GestureDetector(onTap: () => showFilePreview(context, a.media), child: FileThumb(a.media)),
+            ),
+            if (a.uploading)
+              IgnorePointer(
+                  child: ColoredBox(
+                color: const Color(0x66000000),
+                child: Center(
+                  child: CircularProgressIndicator(strokeWidth: 3, color: Colors.white, backgroundColor: Colors.white24, value: a.step == null || a.step!.done >= a.step!.total ? null : a.step!.percent / 100),
+                ),
+              )),
             if (a.error != null)
               ColoredBox(
                 color: const Color(0x99000000),
@@ -909,9 +956,12 @@ class _ComposeScreenState extends State<ComposeScreen> {
             PositionedDirectional(
               top: 4,
               end: 4,
-              child: _round(Symbols.close, () => setState(() => _files.remove(a)), s('delete')),
+              child: _round(Symbols.close, () {
+                a.stop();
+                setState(() => _files.remove(a));
+              }, s('delete')),
             ),
-            if (!a.isVideo)
+            if (a.kind == 'image')
               PositionedDirectional(
                 bottom: 4,
                 start: 4,
