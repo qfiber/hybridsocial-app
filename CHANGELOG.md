@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.1.0-beta.10 — 2026-12-20 (test build, unstable)
+
+New:
+- Muting asks for how long: an hour, a day, 7 or 30 days, or until you unmute. A profile's menu can
+  hide that person's boosts and keep their own posts.
+- Profiles and posts show the website's badges: the account's role and its level of verification.
+- An open hashtag or group shows new posts by itself, a list those of the members you follow, and an
+  open post its author's edits.
+- History, in Settings: the posts you opened, reacted to or answered in the last 24 hours. Kept on
+  this device only, and can be cleared.
+- The server's about, terms and privacy pages open in the app, from Server information.
+- A posting language can be chosen in Appearance, as on the website.
+
+Fixed:
+- iPhone: the app opens at once, and asks to send notifications only after signing in.
+
 ## 0.1.0-beta.9 — 2026-12-19 (test build, unstable)
 
 New:

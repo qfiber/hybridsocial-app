@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/api.dart';
 import '../core/auth.dart';
+import '../core/device_notes.dart';
 import '../core/branding.dart';
 import '../core/feed_db.dart';
 import '../core/filters.dart';
@@ -369,6 +370,8 @@ class AppState extends ChangeNotifier {
     if (revoke) Outbox.clearAccount(s.key);
     await AppImageCache.clear();
     await _prefs.remove('caps:${s.key}');
+    await SeenPosts.clear(s);
+    await HiddenBoosts.clear(s);
     sessions = sessions.where((x) => x.key != s.key).toList();
     await SessionStore.save(sessions);
     if (active?.key == s.key) {

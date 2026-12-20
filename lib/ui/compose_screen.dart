@@ -10,6 +10,7 @@ import 'package:provider/provider.dart';
 
 import '../core/api.dart';
 import '../core/branding.dart';
+import '../core/device_notes.dart';
 import '../core/models.dart';
 import '../core/outbox.dart';
 import '../l10n/strings.dart';
@@ -257,6 +258,7 @@ class _ComposeScreenState extends State<ComposeScreen> {
         expiresIn: _expiresIn,
         markdown: _limits.markdown == 'none' ? null : _markdown,
         image: widget.image,
+        language: context.read<AppState>().caps.language,
       );
 
   String get _thread {
@@ -549,6 +551,7 @@ class _ComposeScreenState extends State<ComposeScreen> {
       if (_savedId != null) Outbox.markTried(_savedId!);
       await app.api.sendPost(body, mediaIds: ids, mediaTypes: [for (final a in _files) a.uploaded!.type], key: _key);
       _forget();
+      if (widget.replyTo != null) SeenPosts.mark(app.active, widget.replyTo!.id);
       // Published: the draft it came from is done. Failing to delete it must
       // not look like a failed post.
       if (_draftId != null) app.api.deleteDraft(_draftId!).catchError((_) {});

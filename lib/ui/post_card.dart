@@ -9,6 +9,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../core/api.dart';
 import '../core/branding.dart';
+import '../core/device_notes.dart';
 import '../core/filters.dart';
 import '../core/hashtags.dart';
 import '../core/image_cache.dart';
@@ -18,12 +19,14 @@ import '../core/social.dart';
 import '../core/open_external.dart';
 import '../l10n/strings.dart';
 import '../state/app_state.dart';
+import 'badges.dart';
 import 'compose_screen.dart';
 import 'forms.dart';
 import 'groups_screen.dart';
 import 'guest.dart';
 import 'media_viewer.dart';
 import 'messages_screen.dart';
+import 'mute.dart';
 import 'pages_screen.dart';
 import 'post_actions.dart';
 import 'post_screen.dart';
@@ -244,6 +247,7 @@ class _PostCardState extends State<PostCard> {
     if (needsAccount(context)) return;
     final before = p.myReaction;
     final next = (type == null || type == before) ? null : type;
+    if (next != null) SeenPosts.mark(context.read<AppState>().active, p.id);
     _act('react', value: next, was: before, call: (api) => next == null ? api.unreact(p.id) : api.react(p.id, next), optimistic: () {
       if (before == null && next != null) p.reactionCount++;
       if (before != null && next == null) p.reactionCount--;
@@ -477,7 +481,8 @@ class _PostCardState extends State<PostCard> {
       case 'mention':
         Navigator.of(context, rootNavigator: true).push(MaterialPageRoute(builder: (_) => ComposeScreen(initialText: '$acct '), fullscreenDialog: true));
       case 'muteUser':
-        if (await _confirm(s.f('muteConfirm', {'acct': acct}), s('muteUser').split(' ').first)) _run(() => api.muteAccount(p.account.id, true));
+        final how = await askMute(context, acct);
+        if (how != null) _run(() => api.muteAccount(p.account.id, true, lasting: how.$1));
       case 'blockUser':
         if (await _confirm(s.f('blockConfirm', {'acct': acct}), s('blockUser').split(' ').first)) _run(() => api.blockAccount(p.account.id, true));
       case 'blockDomain':
@@ -557,8 +562,7 @@ class _PostCardState extends State<PostCard> {
                 style: TextStyle(fontSize: compact ? 14 : 16, fontWeight: FontWeight.w700), overflow: TextOverflow.ellipsis, maxLines: 1),
           ),
         ),
-        if (p.account.isVerified)
-          Padding(padding: const EdgeInsetsDirectional.only(start: 4), child: Icon(Symbols.verified, size: 16, fill: 1, color: cs.primary)),
+        AccountBadges(p.account),
         if (meta.viewerFollowsAuthor == false) ...[
           const SizedBox(width: 8),
           _FollowChip(done: _followed == true, onTap: _followed == true ? null : _follow),

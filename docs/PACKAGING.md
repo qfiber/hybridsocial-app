@@ -69,6 +69,26 @@ By hand: `flutter build linux --release && packaging/linux/package.sh`, or on Wi
   unwinder of its own, and without this any C++ exception in a plugin ends the app.
 - Two of the plugins' desktop parts are replaced by empty ones in `third_party/`; each says why.
 
+## iOS
+
+The **iOS** workflow (`.github/workflows/ios.yml`) builds `HybridSocial-<version>-ios-unsigned.ipa` on
+GitHub's macOS machines, and starts the app once in a simulator:
+
+```bash
+gh run download <run id> -n ios-unsigned
+```
+
+**It has no signature, and an iPhone refuses to install it as it is.** Unlike Android, a key we make
+ourselves is worth nothing there: iOS accepts only certificates that Apple issued.
+
+- **To try it on one's own iPhone:** AltStore or Sideloadly sign the file with the person's own Apple
+  account. With a free account it stops after 7 days and has to be signed again.
+- **To publish it (TestFlight, App Store):** a paid Apple Developer account. It gives a distribution
+  certificate, whose private key (`.p12`) is kept with a backup like the Android one, and a
+  provisioning profile for `com.qfiber.hybridsocial`.
+
+Push notifications don't arrive with the app closed until the relay in [PUSH.md](PUSH.md) exists.
+
 ## F-Droid
 
 Store texts and the icon are in `fastlane/metadata/android/`, where F-Droid finds them, and a draft

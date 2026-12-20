@@ -2,10 +2,12 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../core/device_notes.dart';
 import '../core/models.dart';
 import '../l10n/strings.dart';
 import '../state/app_state.dart';
 import 'forms.dart';
+import 'live_area.dart';
 import 'post_card.dart';
 import 'thread_view.dart';
 import 'timeline.dart' show FilterScope;
@@ -49,7 +51,7 @@ class _PostScreenState extends State<PostScreen> {
   }
 
   Future<void> _load() async {
-    final api = context.read<AppState>().api;
+    final app = context.read<AppState>(), api = app.api;
     setState(() {
       _loading = true;
       _error = null;
@@ -57,6 +59,7 @@ class _PostScreenState extends State<PostScreen> {
     try {
       final post = await api.getPost(widget.postId);
       if (mounted) setState(() => _post = post);
+      SeenPosts.mark(app.active, post.id);
       final thread = await api.thread(post);
       if (!mounted) return;
       setState(() {
@@ -70,6 +73,16 @@ class _PostScreenState extends State<PostScreen> {
     }
   }
 
+  /// The post alone, after its author edited it.
+  Future<void> _edited() async {
+    try {
+      final post = await context.read<AppState>().api.getPost(widget.postId);
+      if (mounted) setState(() => _post = post);
+    } catch (e) {
+      debugPrint('edited post: $e');
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = S.of(context);
@@ -78,7 +91,7 @@ class _PostScreenState extends State<PostScreen> {
     final rootId = post?.rootId ?? first?.id;
     return Scaffold(
       appBar: AppBar(title: Text(s('thread'))),
-      body: Column(children: [
+      body: LiveArea(path: context.read<AppState>().guest ? null : '/api/v1/streaming/post/${widget.postId}', onEvent: (e) => e.name == 'edit' ? _edited() : null, onReopen: _edited, child: Column(children: [
         if (rootId != null && rootId != widget.postId)
           _ThreadBar(onTap: () => PostScreen.openOriginal(context, rootId, initial: first?.id == rootId ? first : null)),
         Expanded(
@@ -107,7 +120,7 @@ class _PostScreenState extends State<PostScreen> {
             ),
           )),
         ),
-      ]),
+      ])),
     );
   }
 }

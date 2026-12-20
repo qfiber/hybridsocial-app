@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../core/api.dart';
 import '../core/branding.dart';
+import '../core/device_notes.dart';
 import '../core/models.dart';
 import '../core/outbox.dart';
 import '../core/social.dart';
@@ -12,10 +13,12 @@ import '../core/open_external.dart';
 import '../l10n/strings.dart';
 import '../state/app_state.dart';
 import 'account_settings.dart';
+import 'badges.dart';
 import 'forms.dart';
 import 'guest.dart';
 import 'media_viewer.dart';
 import 'messages_screen.dart';
+import 'mute.dart';
 import 'post_actions.dart';
 import 'post_card.dart';
 import 'timeline.dart';
@@ -110,6 +113,9 @@ class _ProfileViewState extends State<ProfileView> {
     final a = _acc!;
     final muting = _rel?.muting ?? false, blocking = _rel?.blocking ?? false;
     final remote = a.domain != null && a.domain != app.active?.domain;
+    final me = app.active;
+    final noBoosts = _rel?.mutingBoosts ?? (me != null && await HiddenBoosts.has(me, a.id));
+    if (!mounted) return;
     final choice = await showModalBottomSheet<String>(
       context: context,
       useRootNavigator: true,
@@ -119,6 +125,11 @@ class _ProfileViewState extends State<ProfileView> {
           if (remote && a.url != null)
             ListTile(leading: const Icon(Symbols.open_in_new), title: Text(s('viewRemote')), onTap: () => Navigator.pop(c, 'remote')),
           if (a.url != null) ListTile(leading: const Icon(Symbols.link), title: Text(s('copyLink')), onTap: () => Navigator.pop(c, 'copy')),
+          ListTile(
+            leading: const Icon(Symbols.repeat),
+            title: Text(s.f(noBoosts ? 'showBoosts' : 'hideBoosts', {'acct': a.acct})),
+            onTap: () => Navigator.pop(c, 'boosts'),
+          ),
           ListTile(
             leading: Icon(muting ? Symbols.volume_up : Symbols.volume_off, color: cs.error),
             title: Text(s.f(muting ? 'unmuteUser' : 'muteUser', {'acct': a.acct}), style: TextStyle(color: cs.error)),
@@ -160,7 +171,17 @@ class _ProfileViewState extends State<ProfileView> {
         await Clipboard.setData(ClipboardData(text: a.url!));
         if (mounted) toast(context, s('copied'));
       case 'mute':
-        if (muting || await _confirm(s.f('muteConfirm', {'acct': a.acct}))) run(() => api.muteAccount(a.id, !muting));
+        if (muting) {
+          run(() => api.muteAccount(a.id, false));
+        } else {
+          final how = await askMute(context, a.acct);
+          if (how != null) run(() => api.muteAccount(a.id, true, lasting: how.$1));
+        }
+      case 'boosts':
+        run(() async {
+          await api.muteBoosts(a.id, !noBoosts);
+          await HiddenBoosts.set(me!, a.id, !noBoosts);
+        });
       case 'block':
         if (blocking || await _confirm(s.f('blockConfirm', {'acct': a.acct}))) run(() => api.blockAccount(a.id, !blocking));
       case 'report':
@@ -345,9 +366,9 @@ class _ProfileViewState extends State<ProfileView> {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
               Flexible(child: Text(a.name, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800))),
-              if (a.isVerified) Padding(padding: const EdgeInsetsDirectional.only(start: 6), child: Icon(Symbols.verified, fill: 1, color: cs.primary, size: 20)),
+              AccountBadges(a, size: 20),
               if (a.isLocked) Padding(padding: const EdgeInsetsDirectional.only(start: 6), child: Icon(Symbols.lock, size: 18, color: cs.onSurfaceVariant)),
-              if (a.isBot) Padding(padding: const EdgeInsetsDirectional.only(start: 6), child: Icon(Symbols.smart_toy, size: 18, color: cs.onSurfaceVariant)),
+              if (a.isBot && !a.badges.any((b) => b.type == 'bot')) Padding(padding: const EdgeInsetsDirectional.only(start: 6), child: Icon(Symbols.smart_toy, size: 18, color: cs.onSurfaceVariant)),
             ]),
             const SizedBox(height: 2),
             Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 8, runSpacing: 4, children: [

@@ -11,6 +11,7 @@ import '../state/app_state.dart';
 import 'compose_screen.dart';
 import 'feed_tabs.dart';
 import 'forms.dart';
+import 'live_area.dart';
 import 'group_manage.dart';
 import 'timeline.dart';
 import 'widgets.dart';
@@ -118,6 +119,18 @@ class _GroupScreenState extends State<GroupScreen> {
   String _tab = 'posts';
   final _pins = PinnedTabs();
   int _version = 0;
+
+  /// The key of the list that shows now; another tab or version is another list.
+  GlobalKey<PagedListState<Post>> _keyOf(String name) {
+    if (name != _listName) {
+      _listName = name;
+      _list = GlobalKey();
+    }
+    return _list;
+  }
+
+  String? _listName;
+  var _list = GlobalKey<PagedListState<Post>>();
 
   @override
   void initState() {
@@ -285,8 +298,10 @@ class _GroupScreenState extends State<GroupScreen> {
     } else if (_fresh && !g.isMember && g.visibility == 'private') {
       body = ContentWidth(child: ListView(children: [_card(s, g), _tabBar(s), Notice(icon: Symbols.lock, text: s('groupMembersOnly'))]));
     } else {
-      body = PostList(
-        key: ValueKey('$_tab|$_version'),
+      final name = '$_tab|$_version', list = _keyOf(name);
+      final posts = PostList(
+        key: ValueKey(name),
+        listKey: list,
         place: 'public',
         header: _pins.card(_card(s, g)),
         pinned: _pins.bar(_tabBar(s)),
@@ -294,6 +309,7 @@ class _GroupScreenState extends State<GroupScreen> {
         load: _tab == 'media' ? _media : (m) => api.groupTimeline(g.id, maxId: m),
         empty: Notice(icon: Symbols.forum, text: s('noPostsYet')),
       );
+      body = LivePosts(path: _fresh && _tab == 'posts' ? '/api/v1/streaming/group/${g.id}' : null, list: list, child: posts);
     }
     return Scaffold(
       appBar: AppBar(title: Text(g?.name ?? '')),

@@ -401,6 +401,22 @@ class Api {
 
   Future<Post> getPost(String id) async => Post.fromJson((await get('/api/v1/statuses/$id') as Map).cast());
 
+  /// Up to 100 posts at once; those that are gone or hidden are left out.
+  Future<List<Post>> postsByIds(List<String> ids) async {
+    final j = await post('/api/v1/statuses/by_ids', {'ids': ids});
+    return [for (final p in (j is List ? j : const [])) if (p is Map) Post.fromJson(p.cast())];
+  }
+
+  /// The server's own page ([slug]: about, terms or privacy) as HTML; null when
+  /// it hasn't published one.
+  Future<String?> sitePage(String slug) async {
+    final j = await get('/api/v1/pages/site/$slug');
+    final d = j is Map ? j['data'] : null;
+    if (d is! Map || d['published'] != true) return null;
+    final html = '${d['body_html'] ?? ''}'.trim();
+    return html.isEmpty ? null : html;
+  }
+
   /// With [image], only the replies to that image of the post.
   Future<({List<Post> ancestors, List<Post> descendants})> context(String id, {String? image}) async {
     final j = (await get('/api/v1/statuses/$id/context', {'media_id': ?image}) as Map);
@@ -486,7 +502,9 @@ class Api {
     Duration? expiresIn,
     bool? markdown,
     String? image,
+    String? language,
   }) => {
+      'language': ?language,
       'content': content,
       'status': content, // Mastodon name, harmless if ignored
       'visibility': visibility,
@@ -695,7 +713,12 @@ class Api {
   // ---- Moderation (by the user) -----------------------------------------
 
   Future<void> blockAccount(String id, bool on) => post('/api/v1/accounts/$id/${on ? 'block' : 'unblock'}');
-  Future<void> muteAccount(String id, bool on) => post('/api/v1/accounts/$id/${on ? 'mute' : 'unmute'}');
+  /// Without [lasting], until it is unmuted.
+  Future<void> muteAccount(String id, bool on, {Duration? lasting}) => post('/api/v1/accounts/$id/${on ? 'mute' : 'unmute'}',
+      on && lasting != null ? {'expires_at': DateTime.now().add(lasting).toUtc().toIso8601String()} : null);
+
+  /// Hides what the account boosts, and keeps its own posts.
+  Future<void> muteBoosts(String id, bool on) => post('/api/v1/accounts/$id/${on ? 'mute_boosts' : 'unmute_boosts'}');
   Future<void> blockDomain(String domain) => post('/api/v1/accounts/domain_blocks', {'domain': domain});
 
   /// Report categories the server accepts.

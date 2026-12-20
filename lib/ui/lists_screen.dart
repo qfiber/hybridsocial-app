@@ -1,11 +1,15 @@
+import 'dart:async';
+
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../core/models.dart';
 import '../core/social.dart';
 import '../l10n/strings.dart';
 import '../state/app_state.dart';
 import 'forms.dart';
+import 'live_area.dart';
 import 'timeline.dart';
 import 'widgets.dart';
 
@@ -71,13 +75,52 @@ class ListScreen extends StatefulWidget {
 class _ListScreenState extends State<ListScreen> {
   late String _name = widget.list.name;
   int _version = 0;
+  var _posts = GlobalKey<PagedListState<Post>>();
+  final _subs = <StreamSubscription<Object?>>[];
+  Set<String> _members = const {};
+
+  /// The server sends nothing on a list's own stream. The account's stream has
+  /// the posts of those it follows: the list's members among them show at once.
+  @override
+  void initState() {
+    super.initState();
+    final live = context.read<AppState>().live;
+    _subs.add(live.events.listen((e) {
+      final p = newPostOf(e);
+      if (p != null && _members.contains(p.account.id)) _posts.currentState?.addLive(p);
+    }));
+    _subs.add(live.opened.listen((_) => _posts.currentState?.checkNew()));
+    _readMembers();
+  }
+
+  @override
+  void dispose() {
+    for (final x in _subs) {
+      x.cancel();
+    }
+    super.dispose();
+  }
+
+  Future<void> _readMembers() async {
+    try {
+      final l = await context.read<AppState>().api.listMembers(widget.list.id);
+      _members = {for (final a in l) a.id};
+    } catch (e) {
+      debugPrint('list members: $e');
+    }
+  }
 
   Future<void> _menu(String choice) async {
     final s = S.of(context);
     final api = context.read<AppState>().api;
     if (choice == 'members') {
       await Navigator.push(context, MaterialPageRoute(builder: (_) => ListMembersScreen(id: widget.list.id)));
-      if (mounted) setState(() => _version++);
+      if (!mounted) return;
+      _readMembers();
+      setState(() {
+        _version++;
+        _posts = GlobalKey();
+      });
     } else if (choice == 'rename') {
       final name = await askText(context, s('listRename'), initial: _name, max: 100);
       if (name == null || !mounted) return;
@@ -106,6 +149,7 @@ class _ListScreenState extends State<ListScreen> {
       body: KeyedSubtree(
         key: ValueKey(_version),
         child: PostList(
+          listKey: _posts,
           place: 'home',
           load: (m) => api.listTimeline(widget.list.id, maxId: m),
           empty: Notice(icon: Symbols.list_alt, text: s('listNoPosts')),

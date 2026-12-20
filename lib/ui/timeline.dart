@@ -11,6 +11,7 @@ import '../core/models.dart';
 import '../l10n/strings.dart';
 import '../state/app_state.dart';
 import 'forms.dart';
+import 'live_area.dart';
 import 'post_card.dart';
 import 'widgets.dart';
 
@@ -338,15 +339,15 @@ class PagedListState<T extends Object> extends State<PagedList<T>> with WidgetsB
   /// Fetches the newest page behind the stored rows. Rows already shown get
   /// their fresh counts; new ones wait for the reader (unless at the top).
   Future<void> _checkNew() async {
-    final st = _store!;
+    final idOf = _store?.idOf ?? widget.idOf!;
     try {
       final page = await widget.load(null);
       if (!mounted || page.items.isEmpty) return;
-      final index = {for (var i = 0; i < _items.length; i++) st.idOf(_items[i]): i};
+      final index = {for (var i = 0; i < _items.length; i++) idOf(_items[i]): i};
       final fresh = <T>[];
       var overlap = false;
       for (final it in page.items) {
-        final at = index[st.idOf(it)];
+        final at = index[idOf(it)];
         if (at != null) {
           overlap = true;
           _items[at] = it;
@@ -375,7 +376,7 @@ class PagedListState<T extends Object> extends State<PagedList<T>> with WidgetsB
 
   /// Looks for newer rows, as when the live stream comes back after a gap.
   void checkNew() {
-    if (_store != null && _items.isNotEmpty && !_loading) _checkNew();
+    if ((_store != null || widget.idOf != null) && _items.isNotEmpty && !_loading) _checkNew();
   }
 
   /// A row that has just been made: on top when the reader is there, else it
@@ -613,7 +614,8 @@ class PagedListState<T extends Object> extends State<PagedList<T>> with WidgetsB
     return Stack(children: [
       list,
       PositionedDirectional(
-        top: 8,
+        // Under the tabs, where they stay.
+        top: pinned == null ? 8 : 64,
         start: 0,
         end: 0,
         child: Center(
@@ -690,6 +692,7 @@ class _TagScreenState extends State<TagScreen> {
   /// opposite of what is.
   bool? _following, _muted;
   bool _busy = false;
+  final _list = GlobalKey<PagedListState<Post>>();
 
   @override
   void initState() {
@@ -722,7 +725,12 @@ class _TagScreenState extends State<TagScreen> {
     final following = _following, muted = _muted;
     return Scaffold(
       appBar: AppBar(title: Text('#${widget.tag}')),
-      body: PostList(
+      body: LivePosts(
+        // The server names them in small letters.
+        path: '/api/v1/streaming/hashtag/${widget.tag.toLowerCase()}',
+        list: _list,
+        child: PostList(
+        listKey: _list,
         place: 'public',
         load: (m) => api.hashtag(widget.tag, maxId: m),
         header: following == null || muted == null
@@ -745,6 +753,7 @@ class _TagScreenState extends State<TagScreen> {
                   ),
                 ]),
               ),
+        ),
       ),
     );
   }

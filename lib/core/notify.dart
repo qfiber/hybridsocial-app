@@ -72,10 +72,13 @@ class Notify {
 
   static Future<void> initLocal() async {
     if (_ready) return;
+    // Apple's systems would ask here, before the app has drawn anything:
+    // [requestPermission] does, after signing in.
+    const apple = DarwinInitializationSettings(requestAlertPermission: false, requestBadgePermission: false, requestSoundPermission: false);
     const settings = InitializationSettings(
       android: AndroidInitializationSettings('@mipmap/ic_launcher'),
-      iOS: DarwinInitializationSettings(),
-      macOS: DarwinInitializationSettings(),
+      iOS: apple,
+      macOS: apple,
       linux: LinuxInitializationSettings(defaultActionName: 'Open'),
       windows: WindowsInitializationSettings(
         appName: 'HybridSocial',
@@ -108,6 +111,10 @@ class Notify {
     if (!kIsWeb && Platform.isIOS) {
       final i = _local.resolvePlatformSpecificImplementation<IOSFlutterLocalNotificationsPlugin>();
       return await i?.requestPermissions(alert: true, badge: true, sound: true) ?? false;
+    }
+    if (!kIsWeb && Platform.isMacOS) {
+      final m = _local.resolvePlatformSpecificImplementation<MacOSFlutterLocalNotificationsPlugin>();
+      return await m?.requestPermissions(alert: true, badge: true, sound: true) ?? false;
     }
     return true;
   }
