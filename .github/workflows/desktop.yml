@@ -39,6 +39,7 @@ jobs:
           flutter-version: 3.50.3
           cache: true
       - run: flutter build linux --release
+      - run: flutter test test/desktop_sound_test.dart
       - run: packaging/linux/package.sh
         shell: bash
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -114,6 +115,11 @@ jobs:
           if ($p.HasExited) { throw "It ended by itself, with code $($p.ExitCode)" }
           Stop-Process $p
       - run: flutter test test/desktop_sign_in_test.dart
+      - name: The libmpv of the package measures sounds
+        shell: pwsh
+        run: |
+          $env:LIBMPV_LIBRARY_PATH = (Resolve-Path build/windows/x64/runner/Release/libmpv-2.dll).Path
+          flutter test test/desktop_sound_test.dart
       - name: A sign-in link reaches the app that waits for it
         shell: pwsh
         run: |

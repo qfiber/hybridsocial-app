@@ -11,6 +11,8 @@ import 'package:hybridsocial/ui/voice.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import 'sounds.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -21,6 +23,13 @@ void main() {
     expect(Sound.squeeze([100, 200, 400]), [.25, .5, 1]);
     expect(Sound.squeeze([1, 2, 3]), [0, 0, 0], reason: 'silence');
     expect(Sound.squeeze(List.filled(5000, 900)), hasLength(120));
+  });
+
+  test('a file gets its ending from how it starts', () {
+    expect([for (final s in sounds.values) Sound.ending(s)], ['.webm', '.mp4', '.mp4']);
+    String of(List<int> b) => Sound.ending(Uint8List.fromList(b));
+    expect([of([0xFF, 0xFB, 0x90]), of([0xFF, 0xF1, 0x50]), of('ID3'.codeUnits), of('OggS'.codeUnits)], ['.mp3', '.aac', '.mp3', '.ogg']);
+    expect([of([]), of([0xFF]), of('<html>'.codeUnits)], ['', '', '']);
   });
 
   group('a waveform', () {

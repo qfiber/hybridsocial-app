@@ -1,11 +1,12 @@
 # Builds the iOS app without a signature: only a certificate from Apple can give
-# it one (docs/PACKAGING.md). Also starts it once in a simulator.
+# it one (docs/PACKAGING.md). Also starts it once in a simulator, and runs its
+# native code there and on macOS.
 name: iOS
 
 on:
   push:
     branches: ['android/**', 'ios/**']
-    paths: ['lib/**', 'assets/**', 'ios/**', 'pubspec.*', '.github/workflows/ios.yml']
+    paths: ['lib/**', 'assets/**', 'ios/**', 'macos/**', 'test/native/**', 'test/sounds.dart', 'pubspec.*', '.github/workflows/ios.yml']
   workflow_dispatch:
 
 permissions:
@@ -66,6 +67,7 @@ jobs:
       - name: Still running after 30 seconds
         run: |
           device=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')
+          echo "device=$device" >> "$GITHUB_ENV"
           xcrun simctl boot "$device"
           xcrun simctl bootstatus "$device"
           xcrun simctl install "$device" build/ios/iphonesimulator/Runner.app
@@ -79,3 +81,23 @@ jobs:
           name: ios-simulator
           path: simulator.png
           if-no-files-found: warn
+      - run: bash test/native/run.sh "$device"
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      # This repository uses SHA-256 object IDs, which actions/checkout
+      # cannot fetch yet: check out with plain git instead.
+      - name: Checkout (SHA-256 repository)
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          git fetch -q --depth 1 origin "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
+        with:
+          channel: stable
+          flutter-version: 3.50.3
+          cache: true
+      - run: flutter pub get --enforce-lockfile
+      - run: bash test/native/run.sh macos
