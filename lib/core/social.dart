@@ -623,7 +623,7 @@ class Takedown {
       );
 
   /// Whole days left before it is deleted for good.
-  int? daysLeft(DateTime now) => purgeAfter == null ? null : purgeAfter!.difference(now).inDays.clamp(0, 1 << 31);
+  int? daysLeft(DateTime now) => purgeAfter?.difference(now).inDays.clamp(0, 1 << 31);
 }
 
 /// Where the account's request for a verified badge stands: none, pending,

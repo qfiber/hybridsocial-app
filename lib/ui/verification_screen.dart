@@ -36,7 +36,7 @@ class _VerificationPageState extends State<VerificationPage> {
 
   List<Widget> _form(S s, Verification v, Future<void> Function() reload) => [
         if (v.status == 'rejected') _state(Symbols.info, s('verifyDeclined'), null),
-        ChoiceTile(
+        ChoiceTile<bool>(
           title: s('settings.verify_type'),
           value: _byVouches,
           options: [(false, s('settings.verify_type_manual')), (true, s('settings.verify_type_vouch'))],
