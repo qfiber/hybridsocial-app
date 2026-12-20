@@ -92,6 +92,19 @@ Future<File?> _fitOnAndroid(File file, {required String kind, int? maxBytes, voi
   return ready;
 }
 
+/// A picture from near the start of a video on this device; null where the system
+/// gives none (only Android is asked).
+Future<Uint8List?> videoFrame(String path) async {
+  if (kIsWeb || !Platform.isAndroid) return null;
+  try {
+    return await _channel.invokeMethod<Uint8List>('frame', {'path': path});
+  } on MissingPluginException {
+    return null;
+  } on PlatformException {
+    return null;
+  }
+}
+
 /// A form with a file that tells how much of it has been handed over, and can be
 /// stopped.
 class UploadRequest extends http.MultipartRequest with http.Abortable {

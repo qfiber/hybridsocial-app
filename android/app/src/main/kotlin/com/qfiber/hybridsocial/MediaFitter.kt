@@ -26,6 +26,7 @@ import androidx.media3.transformer.Transformer
 import androidx.media3.transformer.VideoEncoderSettings
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.concurrent.Executors
 
@@ -51,8 +52,15 @@ class MediaFitter(private val context: Context, messenger: BinaryMessenger) {
 
     init {
         channel.setMethodCallHandler { call, result ->
-            val id = call.argument<Number>("id")!!.toLong()
+            val id = call.argument<Number>("id")?.toLong() ?: 0
             when (call.method) {
+                "frame" -> {
+                    val path = call.argument<String>("path")!!
+                    worker.execute {
+                        val picture = attempt { frame(path) }
+                        main.post { result.success(picture) }
+                    }
+                }
                 "fit" -> {
                     val job = Job(id, call.argument("path")!!, call.argument("out")!!, call.argument<Number>("maxBytes")?.toLong() ?: Long.MAX_VALUE, result)
                     jobs[id] = job
@@ -212,6 +220,20 @@ class MediaFitter(private val context: Context, messenger: BinaryMessenger) {
             channel.invokeMethod("progress", mapOf("id" to job.id, "percent" to holder.progress))
         }
         main.postDelayed({ if (!job.ended && job.transformer === transformer) follow(job) }, 400)
+    }
+
+    /** A small JPEG from near the start of a video: the first frame is often black. */
+    private fun frame(path: String): ByteArray? {
+        val file = MediaMetadataRetriever()
+        try {
+            file.setDataSource(path)
+            val full = file.getFrameAtTime(1_000_000) ?: file.getFrameAtTime(0) ?: return null
+            val scale = minOf(1f, 400f / minOf(full.width, full.height))
+            val small = Bitmap.createScaledBitmap(full, maxOf(1, (full.width * scale).toInt()), maxOf(1, (full.height * scale).toInt()), true)
+            return ByteArrayOutputStream().also { small.compress(Bitmap.CompressFormat.JPEG, 80, it) }.toByteArray()
+        } finally {
+            file.release()
+        }
     }
 
     // ---- Pictures -----------------------------------------------------------

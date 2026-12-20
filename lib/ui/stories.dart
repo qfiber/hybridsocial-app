@@ -21,6 +21,7 @@ import '../l10n/strings.dart';
 import '../state/app_state.dart';
 import 'desktop.dart';
 import 'feed_tabs.dart';
+import 'file_preview.dart';
 import 'forms.dart';
 import 'media_viewer.dart';
 import 'streams_screen.dart' show directionOf;
@@ -957,7 +958,7 @@ class _StoryComposerState extends State<StoryComposer> {
         color: Colors.black,
         child: Stack(fit: StackFit.expand, children: [
           if (_isVideo)
-            _FilePreview(key: ValueKey(path), path: path)
+            FilePlayer(key: ValueKey(path), LocalMedia(path, kind: 'video'))
           else
             Image.file(File(path), fit: BoxFit.contain, cacheWidth: 1080, errorBuilder: (_, _, _) => const Center(child: Icon(Symbols.image, size: 56, color: Colors.white54))),
           if (_caption.text.trim().isNotEmpty)
@@ -1046,52 +1047,6 @@ class _StoryComposerState extends State<StoryComposer> {
           ]),
         ),
       ),
-    );
-  }
-}
-
-/// The video just picked: a tap plays and pauses it.
-class _FilePreview extends StatefulWidget {
-  final String path;
-  const _FilePreview({super.key, required this.path});
-  @override
-  State<_FilePreview> createState() => _FilePreviewState();
-}
-
-class _FilePreviewState extends State<_FilePreview> {
-  VideoPlayerController? _c;
-
-  @override
-  void initState() {
-    super.initState();
-    if (!Player.supported) return;
-    final c = _c = VideoPlayerController.file(File(widget.path));
-    c.initialize().then((_) {
-      if (!mounted) return;
-      c.addListener(() {
-        if (mounted) setState(() {});
-      });
-      setState(() {});
-    }, onError: (_) {});
-  }
-
-  @override
-  void dispose() {
-    _c?.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final c = _c;
-    if (c == null || !c.value.isInitialized) return const Center(child: Icon(Symbols.movie, size: 56, color: Colors.white54));
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () => c.value.isPlaying ? c.pause() : c.play(),
-      child: Stack(alignment: Alignment.center, children: [
-        AspectRatio(aspectRatio: c.value.aspectRatio, child: VideoPlayer(c)),
-        if (!c.value.isPlaying) const Icon(Symbols.play_circle, size: 64, color: Colors.white70),
-      ]),
     );
   }
 }

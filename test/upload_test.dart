@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' show Locale;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -73,7 +74,7 @@ void main() {
       error = e;
     }
     expect(asked, ['/api/v1/auth/me']);
-    expect(errorText(const S('ar'), error!), contains('2 ميغابايت'));
+    expect(errorText(S(const Locale('ar')), error!), contains('2 ميغابايت'));
     await api(videoMb: 4).uploadMedia(big.path);
     expect(form, isNotNull);
   });
@@ -106,7 +107,7 @@ void main() {
   });
 
   test('each step reads well', () {
-    const s = S('en');
+    final s = S(const Locale('en'));
     expect(uploadText(s, const UploadStep(40, 100, preparing: true)), 'Preparing the file: 40%');
     expect(uploadText(s, const UploadStep(1 << 20, 4 << 20)), 'Uploading: 25% (1.0 of 4.0 MB)');
     expect(uploadText(s, const UploadStep(5, 5)), contains('working on it'));

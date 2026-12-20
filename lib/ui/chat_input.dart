@@ -15,6 +15,7 @@ import '../core/social.dart';
 import '../core/upload.dart';
 import '../l10n/strings.dart';
 import '../state/app_state.dart';
+import 'file_preview.dart';
 import 'forms.dart';
 import 'voice.dart';
 import 'widgets.dart';
@@ -43,6 +44,9 @@ class _ChatInputState extends State<ChatInput> {
   final _focus = FocusNode();
   Media? _media;
   String? _fileName;
+
+  /// The attached file on this device, to look at before it is sent.
+  String _path = '';
   bool _uploading = false;
   UploadStep? _step;
   Completer<void>? _cancel;
@@ -114,6 +118,7 @@ class _ChatInputState extends State<ChatInput> {
       _step = null;
       _failed = null;
       _fileName = name;
+      _path = path;
     });
     Media? m;
     var cancelled = false;
@@ -261,7 +266,13 @@ class _ChatInputState extends State<ChatInput> {
           if (_fileName != null)
             ListTile(
               dense: true,
-              leading: _uploading ? SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, value: _step == null || _step!.done >= _step!.total ? null : _step!.percent / 100)) : Icon(_failed == null ? Symbols.attach_file : Symbols.error, color: _failed == null ? null : cs.error),
+              leading: _uploading ? SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, value: _step == null || _step!.done >= _step!.total ? null : _step!.percent / 100)) : _failed != null
+                      ? Icon(Symbols.error, color: cs.error)
+                      : _media != null && _media!.type != 'audio'
+                          ? ClipRRect(borderRadius: BorderRadius.circular(6), child: SizedBox(width: 40, height: 40, child: FileThumb(LocalMedia(_path, kind: LocalMedia.kindOf(_path)))))
+                          : const Icon(Symbols.attach_file),
+              // A recording has its own player once uploaded, and its file is gone.
+              onTap: _voice != null || _media?.type == 'audio' || _path.isEmpty ? null : () => showFilePreview(context, LocalMedia(_path, kind: LocalMedia.kindOf(_path))),
               // A recording can be heard before it is sent.
               title: _media?.type == 'audio'
                   ? VoicePlayer(url: _media!.url, color: cs.primary, width: null)

@@ -16,6 +16,7 @@ import '../core/outbox.dart';
 import '../core/upload.dart';
 import '../l10n/strings.dart';
 import '../state/app_state.dart';
+import 'file_preview.dart';
 import 'forms.dart';
 import 'suggest.dart';
 import 'widgets.dart';
@@ -58,7 +59,13 @@ class _Attachment {
     if (f.mediaId != null) uploaded = Media(id: f.mediaId!, type: f.type ?? 'unknown', url: '');
   }
 
-  bool get isVideo => uploaded?.type == 'video' || RegExp(r'\.(mp4|mov|webm|mkv|m4v)$', caseSensitive: false).hasMatch(path);
+  String get kind => switch (uploaded?.type) {
+        null || 'unknown' => LocalMedia.kindOf(path),
+        'gifv' => 'image',
+        final type => type,
+      };
+
+  LocalMedia get media => LocalMedia(path, url: uploaded?.url ?? '', kind: kind);
 }
 
 /// The account tier's limits, fetched once per account.
@@ -378,6 +385,13 @@ class _ComposeScreenState extends State<ComposeScreen> {
     final s = S.of(context);
     if (_poll != null) return toast(context, s('pollsMediaExclusive'));
     final res = await FilePicker.pickFiles(type: FileType.media);
+    await _attach([for (final f in res) ?f.path]);
+  }
+
+  Future<void> _pickAudio() async {
+    final s = S.of(context);
+    if (_poll != null) return toast(context, s('pollsMediaExclusive'));
+    final res = await FilePicker.pickFiles(type: FileType.audio);
     await _attach([for (final f in res) ?f.path]);
   }
 
@@ -828,6 +842,7 @@ class _ComposeScreenState extends State<ComposeScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 4),
             child: Row(children: [
               tool(Symbols.image, s('addMedia'), _files.length >= _limits.media || _editing ? null : _pick),
+              if (!_editing && context.select((AppState a) => a.caps.voice)) tool(Symbols.audio_file, s('addAudio'), _files.length >= _limits.media ? null : _pickAudio),
               if (!_editing) tool(Symbols.bar_chart, _poll == null ? s('addPoll') : s('removePoll'), _togglePoll, on: _poll != null),
               if (!_editing && _limits.schedule) tool(Symbols.schedule, s('schedulePost'), _pickSchedule, on: _scheduledAt != null),
               if (!_editing && _limits.expiry) tool(Symbols.auto_delete, s('selfDelete'), _pickExpiry, on: _expiresIn != null),
@@ -920,16 +935,19 @@ class _ComposeScreenState extends State<ComposeScreen> {
         child: ClipRRect(
           borderRadius: BorderRadius.circular(12),
           child: Stack(fit: StackFit.expand, children: [
-            a.isVideo
-                ? ColoredBox(color: cs.surfaceContainerHigh, child: Icon(Symbols.movie, color: cs.onSurfaceVariant, size: 36))
-                : a.image(),
+            Semantics(
+              button: true,
+              label: s('previewFile'),
+              child: GestureDetector(onTap: () => showFilePreview(context, a.media), child: FileThumb(a.media)),
+            ),
             if (a.uploading)
-              ColoredBox(
+              IgnorePointer(
+                  child: ColoredBox(
                 color: const Color(0x66000000),
                 child: Center(
                   child: CircularProgressIndicator(strokeWidth: 3, color: Colors.white, backgroundColor: Colors.white24, value: a.step == null || a.step!.done >= a.step!.total ? null : a.step!.percent / 100),
                 ),
-              ),
+              )),
             if (a.error != null)
               ColoredBox(
                 color: const Color(0x99000000),
@@ -943,7 +961,7 @@ class _ComposeScreenState extends State<ComposeScreen> {
                 setState(() => _files.remove(a));
               }, s('delete')),
             ),
-            if (!a.isVideo)
+            if (a.kind == 'image')
               PositionedDirectional(
                 bottom: 4,
                 start: 4,

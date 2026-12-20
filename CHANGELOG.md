@@ -5,6 +5,8 @@
 New:
 - An upload shows how far it is, in percent and megabytes, and can be cancelled. The composer tells
   the largest picture and video your account may send.
+- Pictures, videos and sounds can be looked at or played before they are sent, also while they are
+  uploading. Posts can carry sound files, where the account allows it.
 - Android: pictures and videos above that limit are made smaller instead of being refused, and videos
   in other formats (HEVC, MKV, AVI…) are converted to MP4, which plays everywhere.
 
