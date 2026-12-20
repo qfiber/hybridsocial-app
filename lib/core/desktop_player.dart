@@ -9,6 +9,9 @@ import 'package:media_kit_video/media_kit_video.dart';
 // ignore: depend_on_referenced_packages
 import 'package:video_player_platform_interface/video_player_platform_interface.dart';
 
+import 'mpv_sound.dart';
+import 'sound.dart';
+
 /// video_player on Linux and Windows, where it has no player of its own:
 /// libmpv, through media_kit. The app's screens don't know the difference.
 ///
@@ -21,6 +24,7 @@ class DesktopPlayer extends VideoPlayerPlatform {
     if (kIsWeb || !(Platform.isLinux || Platform.isWindows)) return;
     MediaKit.ensureInitialized();
     VideoPlayerPlatform.instance = DesktopPlayer();
+    Sound.measure = mpvLevels;
   }
 
   final _open = <int, _Playing>{};

@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
-import 'dart:typed_data' show BytesBuilder;
+import 'dart:typed_data' show BytesBuilder, Uint8List;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -33,11 +33,12 @@ class Sound {
   static final _known = <String, Sound>{};
   static final _coming = <(String, int), Future<Sound?>>{};
 
-  /// shortcut: only Android measures; elsewhere the waveform stays a plain
-  /// line. Add a decoder there when those apps need it.
-  @visibleForTesting
+  /// The mean height of the samples, 0 to 32767, for each 20 ms of a file. Phones
+  /// and Macs use the system's decoder; Linux and Windows get theirs with the
+  /// player (lib/core/desktop_player.dart). Where there is none, or it can't read
+  /// the file, the waveform stays a plain line.
   static Future<List<int>?> Function(String path)? measure =
-      !kIsWeb && Platform.isAndroid ? (path) => _channel.invokeListMethod<int>('levels', {'path': path}) : null;
+      !kIsWeb && (Platform.isAndroid || Platform.isIOS || Platform.isMacOS) ? (path) => _channel.invokeListMethod<int>('levels', {'path': path}) : null;
 
   @visibleForTesting
   static http.Client Function() client = http.Client.new;
@@ -72,8 +73,9 @@ class Sound {
         bytes.add(part);
         if (bytes.length > limit) return null;
       }
-      file = File('${(await privateTempDir()).path}/sound-${_files++}');
-      await file.writeAsBytes(bytes.takeBytes());
+      final all = bytes.takeBytes();
+      file = File('${(await privateTempDir()).path}/sound-${_files++}${ending(all)}');
+      await file.writeAsBytes(all);
       final raw = await measure!(file.path);
       return raw == null || raw.isEmpty ? null : Sound(squeeze(raw), Duration(milliseconds: raw.length * 20));
     } catch (e) {
@@ -83,6 +85,21 @@ class Sound {
       c.close();
       file?.delete().ignore();
     }
+  }
+
+  /// The ending for a file's name, from how it starts: Apple's decoder goes by
+  /// the name.
+  @visibleForTesting
+  static String ending(Uint8List b) {
+    bool at(int i, List<int> mark) => b.length >= i + mark.length && [for (var k = 0; k < mark.length; k++) b[i + k] == mark[k]].every((same) => same);
+    if (at(4, 'ftyp'.codeUnits)) return '.mp4';
+    if (at(0, const [0x1A, 0x45, 0xDF, 0xA3])) return '.webm';
+    if (at(0, 'OggS'.codeUnits)) return '.ogg';
+    if (at(0, 'RIFF'.codeUnits)) return '.wav';
+    if (at(0, 'fLaC'.codeUnits)) return '.flac';
+    if (at(0, 'ID3'.codeUnits)) return '.mp3';
+    if (b.length < 2 || b[0] != 0xFF || b[1] & 0xE0 != 0xE0) return '';
+    return b[1] & 0x06 == 0 ? '.aac' : '.mp3';
   }
 
   /// [raw] as at most [_points] levels, against the loudest.

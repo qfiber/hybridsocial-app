@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.0-beta.12 — 2026-12-20 (test build, unstable)
 
 New:
 - An upload shows how far it is, in percent and megabytes, and can be cancelled. The composer tells
@@ -11,10 +11,13 @@ New:
   color), not only the last one.
 - Android: pictures and videos above that limit are made smaller instead of being refused, and videos
   in other formats (HEVC, MKV, AVI…) are converted to MP4, which plays everywhere.
+- Voice messages and other sounds show their waveform on GNU/Linux, Windows, iPhone and Mac too. An
+  iPhone or Mac can't read what most browsers record (WebM), and keeps the plain line for those.
 
 Fixed:
 - Videos were held to the limit for pictures, because the app didn't tell the server what they are.
 - A failed upload says why. A slow one is no longer given up on after five minutes.
+- Mac: the app asks to use the microphone, which it needs to record a voice message.
 
 ## 0.1.0-beta.11 — 2026-12-20 (test build, unstable)
 
