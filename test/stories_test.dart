@@ -101,7 +101,9 @@ void main() {
     expect(find.text('Create story'), findsOneWidget);
     await store.load();
     await t.pump();
-    expect(t.getTopLeft(find.text('amal')).dx, greaterThan(t.getTopLeft(find.text('Create story')).dx));
+    // With stories of its own, the own tile says so.
+    expect(find.text('Create story'), findsNothing);
+    expect(t.getTopLeft(find.text('amal')).dx, greaterThan(t.getTopLeft(find.text('Your story')).dx));
     expect(find.text('badr'), findsOneWidget);
     expect(t.takeException(), isNull);
     status = 500;
@@ -111,7 +113,7 @@ void main() {
     status = 404;
     await store.load();
     await t.pump();
-    expect(find.text('Create story'), findsNothing);
+    expect(find.text('Your story'), findsNothing);
     await close(t);
   });
 

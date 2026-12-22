@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.0-beta.13 — 2026-12-22
 
 New, with the server's version 2026.12:
 - Writing @الكل or @everyone notifies all your followers on the server, when it allows it: typing "@"
