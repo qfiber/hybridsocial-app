@@ -308,7 +308,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     }
     final nav = mounted ? await _sectionNav() : null;
     if (!mounted || nav == null) return;
-    n != null ? openNotification(nav.context, n) : openNotificationTarget(nav.context, targetType: t.targetType, targetId: t.targetId);
+    n != null ? openNotification(nav.context, n) : openNotificationTarget(nav.context, type: t.type, targetType: t.targetType, targetId: t.targetId);
   }
 
   Future<void> _refreshUnread() async {

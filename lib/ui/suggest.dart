@@ -1,11 +1,13 @@
 import 'dart:async';
 
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../core/api.dart';
 import '../core/models.dart';
 import '../core/social.dart';
+import '../l10n/strings.dart';
 import '../state/app_state.dart';
 import 'forms.dart';
 import 'widgets.dart';
@@ -44,6 +46,9 @@ class SuggestBar extends StatefulWidget {
 class _SuggestBarState extends State<SuggestBar> {
   String? _token;
   List<Account> _people = const [];
+
+  /// "@الكل" or "@everyone", when what is typed could become it.
+  String? _everyone;
   List<String> _tags = const [];
   Timer? _timer;
   Future<List<Account>>? _near;
@@ -73,10 +78,12 @@ class _SuggestBarState extends State<SuggestBar> {
   }
 
   void _show(String? t, {List<Account> people = const [], List<String> tags = const []}) {
-    if (!mounted || t != _token || (people.isEmpty && tags.isEmpty && _people.isEmpty && _tags.isEmpty)) return;
+    final everyone = t == null || !mounted ? null : _everyoneFor(t);
+    if (!mounted || t != _token || (people.isEmpty && tags.isEmpty && everyone == null && _people.isEmpty && _tags.isEmpty && _everyone == null)) return;
     setState(() {
       _people = people;
       _tags = tags;
+      _everyone = everyone;
     });
   }
 
@@ -110,16 +117,38 @@ class _SuggestBarState extends State<SuggestBar> {
     }
   }
 
+  /// The word that notifies all followers, in the language it is being typed
+  /// in, where the server has it.
+  String? _everyoneFor(String t) {
+    if (!t.startsWith('@') || !context.read<AppState>().caps.everyone) return null;
+    final q = t.substring(1).toLowerCase();
+    for (final w in ['الكل', 'everyone']) {
+      if (q.isNotEmpty && w.startsWith(q)) return '@$w';
+    }
+    if (q.isEmpty) return S.of(context).lang == 'ar' ? '@الكل' : '@everyone';
+    return null;
+  }
+
   void _pick(String value) => widget.controller.value = SuggestBar.complete(widget.controller.value, value);
 
   @override
   Widget build(BuildContext context) {
-    if (_people.isEmpty && _tags.isEmpty) return const SizedBox.shrink();
+    if (_people.isEmpty && _tags.isEmpty && _everyone == null) return const SizedBox.shrink();
     final cs = Theme.of(context).colorScheme;
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       child: Row(spacing: 6, children: [
+        if (_everyone case final w?)
+          ActionChip(
+            key: const ValueKey('everyone'),
+            avatar: Icon(Symbols.campaign, size: 18, color: cs.primary),
+            label: Row(mainAxisSize: MainAxisSize.min, spacing: 6, children: [
+              Text(w),
+              Text(S.of(context)('everyoneHint'), style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
+            ]),
+            onPressed: () => _pick(w),
+          ),
         for (final a in _people)
           ActionChip(
             key: ValueKey(a.id),

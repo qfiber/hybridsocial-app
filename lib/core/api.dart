@@ -640,13 +640,14 @@ class Api {
   /// The raw answers behind [Capabilities]; a part that fails is left out.
   Future<Map<String, dynamic>> capabilities() async {
     Future<dynamic> part(String path) => get(path).catchError((_) => null);
-    final r = await Future.wait([part('/api/v1/auth/me'), part('/api/v1/instance/info'), part('/api/v1/premium_reactions')]);
-    final me = r[0], info = r[1];
+    final r = await Future.wait([part('/api/v1/auth/me'), part('/api/v1/instance/info'), part('/api/v1/premium_reactions'), part('/api/v1/instance')]);
+    final me = r[0], info = r[1], instance = r[3];
     return {
       // Only what is used: this is cached, and /auth/me also has the email.
       if (me is Map) 'me': {'preferences': me['preferences'], 'limits': me['limits'], 'default_visibility': me['default_visibility']},
       if (info is Map) 'info': {'translation_enabled': info['translation_enabled']},
       if (r[2] is Map) 'reactions': r[2],
+      if (instance is Map && instance['configuration'] is Map) 'instance': {'everyone_mention': (instance['configuration'] as Map)['everyone_mention']},
     };
   }
 

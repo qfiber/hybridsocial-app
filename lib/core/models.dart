@@ -152,7 +152,13 @@ class Story {
   final String id;
   final String? caption;
   final String mediaUrl;
+
+  /// A picture of a video story; null for older stories and pictures.
+  final String? previewUrl;
   final bool isVideo;
+
+  /// The viewer has seen it.
+  final bool viewed;
   final int hours;
   final DateTime publishedAt, expiresAt;
   final int viewCount;
@@ -167,6 +173,8 @@ class Story {
     required this.publishedAt,
     required this.expiresAt,
     this.caption,
+    this.previewUrl,
+    this.viewed = false,
     this.isVideo = false,
     this.hours = 24,
     this.viewCount = 0,
@@ -183,6 +191,8 @@ class Story {
       id: '${j['id']}',
       caption: _s(j['caption']),
       mediaUrl: _s(m['url']) ?? '',
+      previewUrl: _s(m['preview_url']),
+      viewed: _b(j['viewed']),
       isVideo: '${m['content_type']}'.startsWith('video/'),
       hours: j['duration_hours'] == null ? 24 : _i(j['duration_hours']),
       publishedAt: _d(j['published_at']),
@@ -766,10 +776,13 @@ class Capabilities {
   final bool voice;
   final Duration voiceMax;
 
+  /// Writing @everyone or @الكل notifies the author's followers here.
+  final bool everyone;
+
   /// Has a role on the server, such as moderator. Only decides what to offer:
   /// the server checks each request.
   final bool staff;
-  const Capabilities({this.staff = false, this.language, this.compact = false, this.homeTab = 0, this.visibility = 'public', this.voice = false, this.voiceMax = const Duration(minutes: 2), this.flatReplies = false, this.autoplay = true, this.premiumAllowed = false, this.translation = false, this.premium = const []});
+  const Capabilities({this.everyone = false, this.staff = false, this.language, this.compact = false, this.homeTab = 0, this.visibility = 'public', this.voice = false, this.voiceMax = const Duration(minutes: 2), this.flatReplies = false, this.autoplay = true, this.premiumAllowed = false, this.translation = false, this.premium = const []});
 
   /// From the three raw answers; also how they are cached.
   factory Capabilities.fromJson(Map<String, dynamic> j) {
@@ -777,6 +790,7 @@ class Capabilities {
     final list = at(j, 'reactions')['premium'];
     final granted = at(j, 'me')['permissions'];
     return Capabilities(
+      everyone: at(at(j, 'instance'), 'everyone_mention')['enabled'] == true,
       staff: at(j, 'me')['is_admin'] == true || (granted is List && granted.isNotEmpty),
       language: _s(at(j['me'], 'preferences')['default_language']),
       compact: at(j['me'], 'preferences')['compact_mode'] == true,
