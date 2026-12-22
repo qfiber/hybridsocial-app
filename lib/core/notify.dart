@@ -17,7 +17,7 @@ import 'models.dart';
 import 'outbox.dart';
 
 /// Where a tapped notification leads; see [Notify.payload].
-typedef NotificationTap = ({String account, String? id, bool outbox, String? targetType, String? targetId});
+typedef NotificationTap = ({String account, String? id, bool outbox, String? type, String? targetType, String? targetId});
 
 /// Real notifications, three ways, so they arrive on every setup:
 ///
@@ -46,8 +46,8 @@ class Notify {
 
   /// What a notification leads to: [account] is a session's key; [id] a
   /// notification of the server, [outbox] the list of what waits.
-  static String payload(String account, {String? id, bool outbox = false, String? targetType, String? targetId}) =>
-      jsonEncode({'a': account, 'n': ?id, if (outbox) 'o': true, 't': ?targetType, 'i': ?targetId});
+  static String payload(String account, {String? id, bool outbox = false, String? type, String? targetType, String? targetId}) =>
+      jsonEncode({'a': account, 'n': ?id, if (outbox) 'o': true, 'y': ?type, 't': ?targetType, 'i': ?targetId});
 
   static NotificationTap? parseTap(String? payload) {
     if (payload == null || payload.isEmpty) return null;
@@ -55,7 +55,7 @@ class Notify {
       final j = jsonDecode(payload);
       if (j is! Map || j['a'] is! String) return null;
       String? str(Object? v) => v is String && v.isNotEmpty ? v : null;
-      return (account: j['a'] as String, id: str(j['n']), outbox: j['o'] == true, targetType: str(j['t']), targetId: str(j['i']));
+      return (account: j['a'] as String, id: str(j['n']), outbox: j['o'] == true, type: str(j['y']), targetType: str(j['t']), targetId: str(j['i']));
     } catch (_) {
       return null;
     }
@@ -322,7 +322,7 @@ class Notify {
     // who learned the endpoint's address.
     if (!message.decrypted) return;
     String title = 'HybridSocial', body = '';
-    String? tag, targetType, targetId;
+    String? tag, type, targetType, targetId;
     try {
       final j = jsonDecode(utf8.decode(message.content));
       if (j is Map) {
@@ -331,6 +331,15 @@ class Notify {
         tag = (j['tag'] ?? j['notification_id'])?.toString();
         final data = j['data'];
         if (data is Map) {
+          type = data['type']?.toString();
+          // The server words it in English; the app has the reader's language.
+          final name = data['actor_name']?.toString();
+          final s = S((await SharedPreferences.getInstance()).getString('lang') ?? _lang());
+          final key = 'n_$type';
+          if (type != null && s.t(key) != key) {
+            title = s.f(key, {'name': name ?? s('someone')});
+            body = type == 'direct_message' ? s('pushMessageBody') : '';
+          }
           targetType = data['target_type']?.toString();
           targetId = data['target_id']?.toString();
         }
@@ -345,7 +354,7 @@ class Notify {
     }
     // The server tags each push "notification-<id>".
     final id = tag?.startsWith('notification-') ?? false ? tag!.substring(13) : null;
-    await show(title, body, tag: tag == null ? null : '$instance:$tag', payload: payload(instance, id: id, targetType: targetType, targetId: targetId));
+    await show(title, body, tag: tag == null ? null : '$instance:$tag', payload: payload(instance, id: id, type: type, targetType: targetType, targetId: targetId));
   }
 
   static Future<List<String>> distributors() async {

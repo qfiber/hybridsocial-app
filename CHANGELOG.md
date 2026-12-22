@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+New, with the server's version 2026.12:
+- Writing @الكل or @everyone notifies all your followers on the server, when it allows it: typing "@"
+  offers it. Its notification has its own switch, and is listed under mentions.
+- A new message can be notified by push, without its text, with its own switch in the settings.
+  Tapping it opens the conversation; a notification about a page opens the page.
+- Push notifications are worded in the app's language, not the server's English.
+- Story tiles show a dash for each story, in the brand's colour until seen and grey after, and a
+  video story's still instead of its author's picture. One's own tile says "Your story".
+
 ## 0.1.0-beta.12 — 2026-12-20 (test build, unstable)
 
 New:

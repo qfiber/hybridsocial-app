@@ -228,8 +228,9 @@ class StoriesStrip extends StatelessWidget {
         child: child,
       );
 
-  /// A story's picture. A video has no picture on the server, and starting a
-  /// player for each tile would weigh on scrolling: its author's stands in.
+  /// A story's picture: for a video the server's still of it, and where there
+  /// is none its author's, as starting a player for each tile would weigh on
+  /// scrolling.
   static Widget _cover(BuildContext context, Story? story, String? avatar, String name) {
     final cs = Theme.of(context).colorScheme;
     final letter = DecoratedBox(
@@ -238,7 +239,7 @@ class StoriesStrip extends StatelessWidget {
         child: Text(name.isEmpty ? '?' : name.characters.first.toUpperCase(), style: TextStyle(color: cs.onPrimary, fontSize: 32, fontWeight: FontWeight.w700)),
       ),
     );
-    final url = story != null && !story.isVideo ? story.mediaUrl : avatar;
+    final url = story == null ? avatar : !story.isVideo ? story.mediaUrl : story.previewUrl ?? avatar;
     return Stack(fit: StackFit.expand, children: [
       if (url == null || url.isEmpty)
         letter
@@ -269,6 +270,7 @@ class StoriesStrip extends StatelessWidget {
           height: seam,
           child: _cover(context, own?.stories.first, own?.author.avatarUrl ?? me?.avatarUrl, own?.author.name ?? me?.displayName ?? me?.handle ?? ''),
         ),
+        if (own != null) Positioned(left: 6, right: 6, top: 6, child: _dashes(context, own.stories)),
         Positioned(
           left: 0,
           right: 0,
@@ -278,7 +280,7 @@ class StoriesStrip extends StatelessWidget {
             color: cs.surfaceContainerLowest,
             alignment: Alignment.bottomCenter,
             padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
-            child: Text(s('storyCreate'), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+            child: Text(s(own == null ? 'storyCreate' : 'storyYours'), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
           ),
         ),
         Positioned(
@@ -316,23 +318,43 @@ class StoriesStrip extends StatelessWidget {
     );
   }
 
+  /// One dash per story: the brand's colour until seen, then grey. One's own
+  /// are grey.
+  static Widget _dashes(BuildContext context, List<Story> stories) {
+    final cs = Theme.of(context).colorScheme;
+    return Row(spacing: 3, children: [
+      for (final st in stories.take(12))
+        Expanded(
+          child: Container(
+            height: 3,
+            decoration: BoxDecoration(
+              color: st.viewed || st.isOwn ? const Color(0xFF9CA3AF) : cs.primary,
+              borderRadius: BorderRadius.circular(2),
+              boxShadow: const [BoxShadow(color: Color(0x40000000), blurRadius: 2)],
+            ),
+          ),
+        ),
+    ]);
+  }
+
   Widget _other(BuildContext context, StoryGroup g) {
     final cs = Theme.of(context).colorScheme;
     return _tile(
       context,
       child: Stack(fit: StackFit.expand, children: [
         _cover(context, g.stories.first, g.author.avatarUrl, g.author.name),
+        Positioned(left: 6, right: 6, top: 4, child: _dashes(context, g.stories)),
         const DecoratedBox(
           decoration: BoxDecoration(
             gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, stops: [.5, 1], colors: [Color(0x00000000), Color(0x8C000000)]),
           ),
         ),
         PositionedDirectional(
-          top: 6,
+          top: 12,
           start: 6,
           child: Container(
             padding: const EdgeInsets.all(2),
-            decoration: BoxDecoration(shape: BoxShape.circle, color: g.allViewed ? const Color(0x33000000) : cs.primary),
+            decoration: BoxDecoration(shape: BoxShape.circle, color: g.allViewed ? const Color(0xFF9CA3AF) : cs.primary),
             child: Container(
               padding: const EdgeInsets.all(2),
               decoration: BoxDecoration(shape: BoxShape.circle, color: cs.surface),

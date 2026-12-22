@@ -91,6 +91,8 @@ void main() {
     expect((o.outbox, o.id), (true, null));
     final p = Notify.parseTap(Notify.payload('x', targetType: 'post', targetId: 'p1'))!;
     expect((p.targetType, p.targetId), ('post', 'p1'));
+    final m = Notify.parseTap(Notify.payload('x', type: 'direct_message', targetType: 'conversation', targetId: 'c1'))!;
+    expect((m.type, m.targetType, m.targetId), ('direct_message', 'conversation', 'c1'));
     expect(Notify.parseTap('not json'), isNull);
     expect(Notify.parseTap('{"n":"1"}'), isNull);
   });

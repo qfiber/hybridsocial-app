@@ -29,7 +29,7 @@ import 'widgets.dart';
 /// (frontend/src/routes/(app)/notifications/+page.svelte).
 const _tabs = <(String, List<String>?)>[
   ('all', null),
-  ('tabMentions', ['mention']),
+  ('tabMentions', ['mention', 'mention_everyone']),
   ('tabReplies', ['reply', 'quote']),
   ('tabFollows', ['follow', 'follow_request']),
   ('tabReactions', ['favourite', 'reaction', 'boost']),
@@ -97,6 +97,7 @@ class _NotificationRowState extends State<NotificationRow> {
         'reaction' => (Symbols.thumb_up, ex.warning),
         'boost' || 'reblog' => (Symbols.cached, ex.success),
         'mention' => (Symbols.alternate_email, cs.primary),
+        'mention_everyone' => (Symbols.campaign, cs.primary),
         'reply' => (Symbols.chat_bubble, cs.primary),
         'quote' => (Symbols.format_quote, cs.primary),
         'poll' || 'poll_ended' => (Symbols.bar_chart, cs.onSurfaceVariant),
@@ -246,6 +247,7 @@ void openNotificationTarget(BuildContext context, {String? type, String? targetT
     'verification_approved' || 'verification_rejected' => const VerificationPage(),
     _ when target != null && targetType == 'group' => GroupScreen(id: target),
     _ when target != null && targetType == 'conversation' => ChatScreen(id: target),
+    _ when target != null && targetType == 'page' => SocialPageScreen(id: target),
     _ => null,
   };
   final post = postId ?? (target != null && (targetType == 'post' || targetType == 'status') ? target : null);

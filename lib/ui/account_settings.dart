@@ -314,10 +314,15 @@ class NotificationPrefsPage extends StatelessWidget {
   const NotificationPrefsPage({super.key});
 
   static const _groups = [
-    ('people', ['follow', 'follow_request', 'mention', 'reply', 'quote']),
+    ('people', ['follow', 'follow_request', 'mention', 'mention_everyone', 'reply', 'quote', 'direct_message']),
     ('engagement', ['reaction', 'boost', 'poll_ended']),
     ('communities', ['group_invite', 'group_application', 'page_invite']),
   ];
+  /// Sent only by push: the app has its own list of conversations.
+  static const _new = {'mention_everyone', 'direct_message'};
+
+  static const _pushOnly = {'direct_message'};
+
   static const _staff = ['admin_new_report', 'admin_new_appeal', 'admin_pending_account', 'moderation_queue', 'admin_backup_failed'];
 
   @override
@@ -343,7 +348,9 @@ class NotificationPrefsPage extends StatelessWidget {
           Padding(padding: const EdgeInsets.fromLTRB(20, 12, 20, 4), child: Text(s('settings.notif_intro'))),
           for (final (name, types) in _groups)
             FormSection(title: s('settings.notif_group_$name'), children: [
-              for (final t in types) _NotificationPref(type: t, initial: v.prefs[t] ?? const {'in_app': true, 'push': true, 'email': false}),
+              for (final t in types)
+                // A server that doesn't know the event yet has nothing to switch.
+                if (v.prefs[t] != null || !_new.contains(t)) _NotificationPref(type: t, initial: v.prefs[t] ?? const {'in_app': true, 'push': true, 'email': false}, pushOnly: _pushOnly.contains(t)),
             ]),
           if (_staff.any(v.prefs.containsKey))
             FormSection(title: s('settings.notif_staff_title'), hint: s('settings.notif_staff_desc'), children: [
@@ -359,8 +366,8 @@ class NotificationPrefsPage extends StatelessWidget {
 class _NotificationPref extends StatefulWidget {
   final String type;
   final Map<String, bool> initial;
-  final bool emailOnly;
-  const _NotificationPref({required this.type, required this.initial, this.emailOnly = false});
+  final bool emailOnly, pushOnly;
+  const _NotificationPref({required this.type, required this.initial, this.emailOnly = false, this.pushOnly = false});
   @override
   State<_NotificationPref> createState() => _NotificationPrefState();
 }
@@ -387,7 +394,7 @@ class _NotificationPrefState extends State<_NotificationPref> {
         Text(s('settings.notif_${widget.type}_desc'), style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant)),
         const SizedBox(height: 6),
         Wrap(spacing: 8, children: [
-          for (final c in widget.emailOnly ? const ['email'] : const ['in_app', 'push', 'email'])
+          for (final c in widget.emailOnly ? const ['email'] : widget.pushOnly ? const ['push'] : const ['in_app', 'push', 'email'])
             Semantics(
               label: s.f('settings.notif_toggle_label', {'channel': s('settings.notif_channel_$c'), 'event': event}),
               child: FilterChip(label: Text(s('settings.notif_channel_$c')), selected: _on[c] ?? false, onSelected: (v) => _set(c, v)),
