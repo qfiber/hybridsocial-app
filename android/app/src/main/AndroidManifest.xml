@@ -4,6 +4,9 @@
     <!-- Voice messages; asked for at the first recording. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
     <uses-feature android:name="android.hardware.microphone" android:required="false"/>
+    <!-- Updates from the project's releases (lib/core/updates.dart); Android asks before each one.
+         To go when the app is in Google's store. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
     <application
         android:label="HybridSocial"
         android:name="${applicationName}"
@@ -50,6 +53,12 @@
                 <data android:mimeType="video/*"/>
             </intent-filter>
         </activity>
+        <!-- Android's answer to an update's install session (AppUpdater.kt). -->
+        <receiver android:name=".InstallReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="com.qfiber.hybridsocial.INSTALL_RESULT"/>
+            </intent-filter>
+        </receiver>
         <!-- OAuth sign-in comes back here: com.qfiber.hybridsocial://oauth -->
         <activity
             android:name="com.linusu.flutter_web_auth_2.CallbackActivity"

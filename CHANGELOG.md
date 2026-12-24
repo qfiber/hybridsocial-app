@@ -5,6 +5,12 @@
 - Pages: who runs a page can pin, edit and delete the page's posts from the post menu, as on the website. The
   pin row says where it pins: "Pin on <page>", "Pin in <group>".
 - A profile's Posts tab shows its boosts too, as the website does since server 2026.12.
+- **Updates from inside the app** (About page), for the copies not from a store: stable and test versions, each
+  with its own switch, both on until the first stable version, when the app offers to keep only stable ones.
+  A download that breaks off goes on from where it stopped. A file is installed only if its SHA-256 matches the
+  release's SHA256SUMS.txt; on Android also only the same app, signed with the same key, and newer, after
+  Android asks. GNU/Linux: the AppImage replaces itself, a .deb goes through the package manager after the
+  password. Windows: the installer runs quietly and starts the app again; the portable copy gets the file.
 - On a computer: resting the mouse on the like button opens a row of reactions to click, as on the website;
   a long press still opens the dial. Pictures and files can be dragged onto the composer or the message
   box, or pasted into them with Ctrl+V (⌘V), such as a screenshot.
