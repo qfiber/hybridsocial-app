@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Pages: who runs a page can pin, edit and delete the page's posts from the post menu, as on the website. The
+  pin row says where it pins: "Pin on <page>", "Pin in <group>".
+- A profile's Posts tab shows its boosts too, as the website does since server 2026.12.
+
 ## 0.1.0-beta.13 — 2026-12-22
 
 New, with the server's version 2026.12:

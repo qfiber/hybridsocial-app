@@ -27,6 +27,23 @@ void main() {
     expect(page.items.single.account.id, 'ann');
   });
 
+  test('the Posts tab has boosts too, as on the website', () async {
+    final asked = <Uri>[];
+    final api = Api('example.social', token: 't', client: MockClient((r) async {
+      asked.add(r.url);
+      return http.Response(
+          jsonEncode([
+            _post('p2', 'me'),
+            {'id': 'b1', 'type': 'boost', 'created_at': '2026-12-02T00:00:00Z', 'account': _account('me'), 'post': _post('p1', 'ann')},
+          ]),
+          200);
+    }));
+    final page = await api.accountPosts('me', filter: 'posts');
+    expect(asked.single.queryParameters, containsPair('include_boosts', 'true'));
+    expect(asked.single.queryParameters, containsPair('exclude_replies', 'true'));
+    expect(page.items.map((p) => (p.id, p.boostedBy?.id)), [('p2', null), ('p1', 'me')]);
+  });
+
   test('the Replies tab asks the server for only_replies', () async {
     late Uri asked;
     final api = Api('example.social', token: 't', client: MockClient((r) async {

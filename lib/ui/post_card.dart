@@ -372,13 +372,22 @@ class _PostCardState extends State<PostCard> {
   /// What the menu does without an account.
   static const _forAnyone = {'origin', 'share', 'copy', 'download', 'history', 'hide'};
 
+  /// "Pin to profile", "Pin on <page>", "Unpin from <group>" … as on the web.
+  String _pinLabel(S s) {
+    final name = switch (p.pinScope) { 'group' => p.groupName, 'page' => p.pageName, _ => null };
+    if (p.pinScope == 'profile') return s(p.isPinned ? 'unpinPost' : 'pinPost');
+    if (name != null && name.isNotEmpty) return s.f(p.isPinned ? 'unpinFromNamed' : (p.pinScope == 'group' ? 'pinInNamed' : 'pinOnNamed'), {'name': name});
+    return s(p.isPinned ? 'unpinFrom_${p.pinScope}' : 'pinOn_${p.pinScope}');
+  }
+
   /// The ⋯ menu, with the web's rows in its order (PostActions.svelte).
   Future<void> _more() async {
     final s = S.of(context);
     final app = context.read<AppState>();
     final api = app.api;
     final cs = Theme.of(context).colorScheme;
-    final mine = p.account.id == app.active?.accountId;
+    // A page's post has the page as its author: its managers may run it too.
+    final mine = p.account.id == app.active?.accountId || p.pageCanEdit;
     final domain = p.account.domain;
     final remote = domain != null && domain != app.active?.domain;
     final acct = p.account.acct;
@@ -394,7 +403,7 @@ class _PostCardState extends State<PostCard> {
       (p.isBookmarked ? Symbols.bookmark_remove : Symbols.bookmark, p.isBookmarked ? s('unbookmark') : s('bookmark'), 'bookmark', false),
       (p.isMuted ? Symbols.notifications_active : Symbols.notifications_off, p.isMuted ? s('unmuteThread') : s('muteThread'), 'muteThread', false),
       if (app.caps.translation && p.contentHtml.trim().isNotEmpty) (Symbols.translate, _translated != null ? s('showOriginal') : s('translate'), 'translate', false),
-      if (mine) (p.isPinned ? Symbols.keep_off : Symbols.push_pin, p.isPinned ? s('unpinPost') : s('pinPost'), 'pin', false),
+      if (mine) (p.isPinned ? Symbols.keep_off : Symbols.push_pin, _pinLabel(s), 'pin', false),
       if (mine && p.canEdit) (Symbols.edit, s('editPost'), 'edit', false),
       if (p.editedAt != null) (Symbols.history, s('editHistory'), 'history', false),
       if (mine) (Symbols.delete, s('delete'), 'delete', true),

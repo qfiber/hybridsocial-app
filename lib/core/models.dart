@@ -506,6 +506,13 @@ class PostMeta {
   final DateTime? lastActivityAt, expiresAt;
   final bool isPinned, repliesLocked;
 
+  /// The viewer may edit, delete and pin it for the page that posted it
+  /// (`page.can_edit`): a page's post has the page as its author.
+  final bool pageCanEdit;
+
+  /// Where pinning puts it: profile, group or page.
+  final String pinScope;
+
   /// Who this replies to, from `mentions` (acct without the @).
   final String? replyToAcct;
 
@@ -526,6 +533,8 @@ class PostMeta {
     this.viewerFollowsAuthor,
     this.groupName,
     this.pageName,
+    this.pageCanEdit = false,
+    this.pinScope = 'profile',
     this.lastActivityAt,
     this.expiresAt,
     this.isPinned = false,
@@ -563,6 +572,8 @@ class PostMeta {
       viewerFollowsAuthor: j['viewer_follows_author'] is bool ? j['viewer_follows_author'] as bool : null,
       groupName: j['group'] is Map ? _s(j['group']['name']) : null,
       pageName: j['page'] is Map ? _s(j['page']['name']) : null,
+      pageCanEdit: j['page'] is Map && j['page']['can_edit'] == true,
+      pinScope: switch (j['pin_scope']) { 'group' => 'group', 'page' => 'page', 'profile' => 'profile', _ => j['group'] is Map ? 'group' : j['page'] is Map ? 'page' : 'profile' },
       lastActivityAt: j['last_activity_at'] == null ? null : DateTime.tryParse('${j['last_activity_at']}')?.toLocal(),
       expiresAt: j['expires_at'] == null ? null : DateTime.tryParse('${j['expires_at']}')?.toLocal(),
       isPinned: _b(j['is_pinned']),

@@ -349,8 +349,6 @@ class Api {
   Future<Relationship> follow(String id, bool on) async =>
       Relationship.fromJson((await post('/api/v1/accounts/$id/${on ? 'follow' : 'unfollow'}') as Map).cast());
 
-  /// An account's posts; [filter] is one of the web profile's tabs:
-  /// posts (no replies), replies (everything), media, direct, pinned.
   /// An account's posts. [filter]: all, posts (no replies), replies (only
   /// replies), boosts (what it boosted), media, direct or pinned. Servers
   /// from before 2026-12 ignore `only_replies`/`only_boosts` and send all.
@@ -358,7 +356,8 @@ class Api {
       list('/api/v1/accounts/$id/statuses', Post.fromJson,
           maxId: maxId,
           query: switch (filter) {
-            'posts' => {'exclude_replies': 'true'},
+            // Boosts as well, as on the website since server 2026.12.
+            'posts' => {'exclude_replies': 'true', 'include_boosts': 'true'},
             'replies' => {'only_replies': 'true'},
             'boosts' => {'only_boosts': 'true'},
             'media' => {'only_media': 'true'},
