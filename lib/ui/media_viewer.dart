@@ -134,6 +134,7 @@ class _ImageBarState extends State<ImageBar> {
   static final _given = <String, String>{};
 
   final _dial = ReactionDial();
+  final _tray = ReactionTray();
   bool _busy = false;
 
   late final _key = '${context.read<AppState>().active?.key}:${widget.image.id}';
@@ -142,6 +143,7 @@ class _ImageBarState extends State<ImageBar> {
   @override
   void dispose() {
     _dial.close();
+    _tray.close();
     super.dispose();
   }
 
@@ -191,15 +193,28 @@ class _ImageBarState extends State<ImageBar> {
       color: Colors.black,
       child: Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
         // Held, it opens the same dial as a post's like button.
-        GestureDetector(
-          onLongPressStart: (d) => _dial.open(context, d.globalPosition, mine, _react),
-          onLongPressMoveUpdate: (d) => _dial.move(d.globalPosition),
-          onLongPressEnd: (_) => _dial.release(),
-          child: button(
-            mine == null ? const Icon(Icons.thumb_up_outlined, color: Colors.white) : ReactionGlyph(mine, size: 22),
-            _counts[widget.image.id] ?? 0,
-            s('reactToImage'),
-            () => _react(mine ?? 'like'),
+        CompositedTransformTarget(
+          link: _tray.link,
+          child: MouseRegion(
+            onEnter: (e) => _tray.hoverIn(context, e, mine, _react),
+            onExit: (_) => _tray.hoverOut(),
+            child: GestureDetector(
+              onLongPressStart: (d) {
+                _tray.close();
+                _dial.open(context, d.globalPosition, mine, _react);
+              },
+              onLongPressMoveUpdate: (d) => _dial.move(d.globalPosition),
+              onLongPressEnd: (_) => _dial.release(),
+              child: button(
+                mine == null ? const Icon(Icons.thumb_up_outlined, color: Colors.white) : ReactionGlyph(mine, size: 22),
+                _counts[widget.image.id] ?? 0,
+                s('reactToImage'),
+                () {
+                  _tray.close();
+                  _react(mine ?? 'like');
+                },
+              ),
+            ),
           ),
         ),
         button(

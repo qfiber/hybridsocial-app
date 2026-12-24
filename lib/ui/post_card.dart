@@ -174,6 +174,7 @@ class _PostCardState extends State<PostCard> {
   String? _translated;
   bool _translating = false;
   final _dial = ReactionDial();
+  final _tray = ReactionTray();
 
   Post? _fresh; // the post after the author edited it here
   Post get p => _fresh ?? widget.post;
@@ -181,6 +182,7 @@ class _PostCardState extends State<PostCard> {
   @override
   void dispose() {
     _dial.close();
+    _tray.close();
     super.dispose();
   }
 
@@ -805,8 +807,17 @@ class _PostCardState extends State<PostCard> {
     return Row(children: [
       // Start group: like/react, comment, boost.
       // Long-press opens the reaction dial; slide to an emoji and lift.
-      GestureDetector(
-        onLongPressStart: (d) => _dial.open(context, d.globalPosition, r, _react),
+      // With a mouse, resting on it opens a row of reactions, as on the web.
+      CompositedTransformTarget(
+        link: _tray.link,
+        child: MouseRegion(
+        onEnter: (e) => _tray.hoverIn(context, e, r, _react),
+        onExit: (_) => _tray.hoverOut(),
+        child: GestureDetector(
+        onLongPressStart: (d) {
+          _tray.close();
+          _dial.open(context, d.globalPosition, r, _react);
+        },
         onLongPressMoveUpdate: (d) => _dial.move(d.globalPosition),
         onLongPressEnd: (_) => _dial.release(),
         // No tooltip here: its own long-press would win over the dial's.
@@ -816,8 +827,13 @@ class _PostCardState extends State<PostCard> {
             icon: r == null ? const Icon(Symbols.thumb_up) : ReactionGlyph(r, size: 18),
             n: p.reactionCount,
             color: r == null ? null : cs.error,
-            onTap: () => r == null ? _react('like') : _react(null),
+            onTap: () {
+              _tray.close();
+              r == null ? _react('like') : _react(null);
+            },
           ),
+        ),
+      ),
         ),
       ),
       if (p.meta.repliesLocked)

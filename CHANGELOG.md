@@ -5,6 +5,9 @@
 - Pages: who runs a page can pin, edit and delete the page's posts from the post menu, as on the website. The
   pin row says where it pins: "Pin on <page>", "Pin in <group>".
 - A profile's Posts tab shows its boosts too, as the website does since server 2026.12.
+- On a computer: resting the mouse on the like button opens a row of reactions to click, as on the website;
+  a long press still opens the dial. Pictures and files can be dragged onto the composer or the message
+  box, or pasted into them with Ctrl+V (⌘V), such as a screenshot.
 
 ## 0.1.0-beta.13 — 2026-12-22
 

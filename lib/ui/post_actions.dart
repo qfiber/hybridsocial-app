@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/services.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
@@ -126,6 +127,103 @@ class ReactionDial {
   void close() {
     _entry?.remove();
     _entry = null;
+  }
+}
+
+/// With a mouse, resting on the like button opens a row of the reactions
+/// above it, as on the website (PostActions.svelte, 200 ms); leaving both
+/// closes it. Touch keeps the dial. Put [link] in a CompositedTransformTarget
+/// around the button.
+class ReactionTray {
+  final link = LayerLink();
+  OverlayEntry? _entry;
+  Timer? _opening, _closing;
+
+  bool get isOpen => _entry != null;
+
+  void hoverIn(BuildContext context, PointerEnterEvent e, String? current, void Function(String type) onPick) {
+    if (e.kind != PointerDeviceKind.mouse) return;
+    _closing?.cancel();
+    if (_entry != null) return;
+    _opening?.cancel();
+    _opening = Timer(const Duration(milliseconds: 200), () {
+      if (context.mounted) _show(context, current, onPick);
+    });
+  }
+
+  void hoverOut() {
+    _opening?.cancel();
+    _closing?.cancel();
+    _closing = Timer(const Duration(milliseconds: 250), close);
+  }
+
+  void close() {
+    _opening?.cancel();
+    _closing?.cancel();
+    _entry?.remove();
+    _entry = null;
+  }
+
+  void _show(BuildContext context, String? current, void Function(String type) onPick) {
+    close();
+    final caps = context.read<AppState>().caps;
+    final types = [...reactions.keys, if (caps.premiumAllowed) for (final p in caps.premium.take(ReactionDial._maxPremium)) p.shortcode];
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    final s = S.of(context);
+    final cs = Theme.of(context).colorScheme;
+    _entry = OverlayEntry(
+      builder: (c) => Positioned(
+        left: 0,
+        top: 0,
+        child: CompositedTransformFollower(
+          link: link,
+          showWhenUnlinked: false,
+          targetAnchor: rtl ? Alignment.topRight : Alignment.topLeft,
+          followerAnchor: rtl ? Alignment.bottomRight : Alignment.bottomLeft,
+          offset: const Offset(0, -4),
+          child: MouseRegion(
+            onEnter: (_) => _closing?.cancel(),
+            onExit: (_) => hoverOut(),
+            child: Directionality(
+              textDirection: rtl ? TextDirection.rtl : TextDirection.ltr,
+              child: Material(
+                color: cs.surfaceContainerLowest,
+                elevation: 6,
+                shadowColor: const Color(0x55000000),
+                shape: StadiumBorder(side: BorderSide(color: cs.outlineVariant)),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 360),
+                    child: Wrap(children: [
+                      for (final t in types)
+                        Tooltip(
+                          message: reactions.containsKey(t) ? s('react_$t') : t,
+                          child: InkResponse(
+                            radius: 24,
+                            onTap: () {
+                              close();
+                              onPick(t);
+                            },
+                            child: Container(
+                              width: 44,
+                              height: 44,
+                              alignment: Alignment.center,
+                              decoration: t == current ? BoxDecoration(shape: BoxShape.circle, border: Border.all(color: cs.primary, width: 2)) : null,
+                              child: ReactionGlyph(t, size: 26),
+                            ),
+                          ),
+                        ),
+                    ]),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    Overlay.of(context, rootOverlay: true).insert(_entry!);
   }
 }
 

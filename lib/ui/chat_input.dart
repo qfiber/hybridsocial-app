@@ -15,6 +15,7 @@ import '../core/social.dart';
 import '../core/upload.dart';
 import '../l10n/strings.dart';
 import '../state/app_state.dart';
+import 'file_drop.dart';
 import 'file_preview.dart';
 import 'forms.dart';
 import 'voice.dart';
@@ -249,7 +250,11 @@ class _ChatInputState extends State<ChatInput> {
     final reply = widget.replyTo;
     final since = _recordingSince;
     final canSend = (_text.text.trim().isNotEmpty || _media != null || _failed != null) && !_uploading && (_failed == null || _offline);
-    return Material(
+    // On a computer, a file can be dropped here or pasted with Ctrl+V.
+    return FileDrop(
+      enabled: !_uploading && _fileName == null && since == null,
+      onFiles: (paths) => _upload(paths.first, paths.first.split(RegExp(r'[/\\]')).last),
+      child: Material(
       color: cs.surfaceContainerLowest,
       child: SafeArea(
         top: false,
@@ -353,6 +358,7 @@ class _ChatInputState extends State<ChatInput> {
                   ]),
           ),
         ]),
+      ),
       ),
     );
   }

@@ -16,6 +16,7 @@ import '../core/outbox.dart';
 import '../core/upload.dart';
 import '../l10n/strings.dart';
 import '../state/app_state.dart';
+import 'file_drop.dart';
 import 'file_preview.dart';
 import 'forms.dart';
 import 'suggest.dart';
@@ -924,7 +925,12 @@ class _ComposeScreenState extends State<ComposeScreen> {
                       ? s('compose')
                       : s.f('replyTo', {'name': r.account.name})),
         ),
-        body: Column(children: [Expanded(child: ContentWidth(child: body)), toolbar]),
+        // On a computer, files can be dropped here or pasted with Ctrl+V.
+        body: FileDrop(
+          enabled: !_editing && _poll == null && _files.length < _limits.media,
+          onFiles: _attach,
+          child: Column(children: [Expanded(child: ContentWidth(child: body)), toolbar]),
+        ),
       ),
     );
   }
