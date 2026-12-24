@@ -176,6 +176,47 @@ void main() {
     });
   }
 
+  // Accessibility (roadmap phase 6): what a screen reader needs, fingers'
+  // room, contrast, and the largest text sizes.
+  final reachable = <String, Widget>{
+    for (final e in pages.entries) e.key: e.value.$1,
+    'compose': const ComposeScreen(),
+    'notifications page': const NotificationsScreen(),
+    'about': const AboutPage(),
+  };
+  for (final e in reachable.entries) {
+    testWidgets('${e.key}: every button has a name a screen reader can say', (t) async {
+      final semantics = t.ensureSemantics();
+      await open(t, e.value);
+      await expectLater(t, meetsGuideline(labeledTapTargetGuideline));
+      semantics.dispose();
+      await close(t);
+    });
+    testWidgets('${e.key}: buttons are big enough for a finger', (t) async {
+      final semantics = t.ensureSemantics();
+      await open(t, e.value);
+      await expectLater(t, meetsGuideline(androidTapTargetGuideline));
+      semantics.dispose();
+      await close(t);
+    });
+    testWidgets('${e.key}: text stands out from its background', (t) async {
+      final semantics = t.ensureSemantics();
+      await open(t, e.value);
+      await expectLater(t, meetsGuideline(textContrastGuideline));
+      semantics.dispose();
+      await close(t);
+    });
+    for (final lang in ['en', 'ar']) {
+      testWidgets('${e.key}: fits with the largest text ($lang)', (t) async {
+        t.platformDispatcher.textScaleFactorTestValue = 2;
+        addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+        await open(t, e.value, lang: lang);
+        expect(t.takeException(), isNull);
+        await close(t);
+      });
+    }
+  }
+
   testWidgets('a chat: sending, live messages, typing, reactions', (t) async {
     await open(t, const ChatScreen(id: 'c1'));
     expect(app.did('POST'), contains('conversations/c1/read'));
