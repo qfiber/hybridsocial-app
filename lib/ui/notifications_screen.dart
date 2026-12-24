@@ -184,7 +184,10 @@ class _NotificationRowState extends State<NotificationRow> {
                 width: 44,
                 height: 44,
                 child: Stack(clipBehavior: Clip.none, children: [
+                  // The row opens the notification, and the account from there:
+                  // a screen reader gets one target, not a second small one.
                   GestureDetector(
+                    excludeFromSemantics: true,
                     onTap: n.account == null
                         ? null
                         : () => Navigator.push(
@@ -286,6 +289,13 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   /// Opening the page is "I saw them", as on the website: the counts go to
   /// zero, while the rows keep their dot until opened. [quiet] leaves out the
   /// message when the server can't be told.
+  Future<void> _markAllNow() async {
+    await _markAll(quiet: false);
+    for (final k in _lists) {
+      k.currentState?.refresh();
+    }
+  }
+
   Future<void> _markAll({bool quiet = true}) async {
     try {
       await _app.api.markAllRead();
@@ -327,16 +337,12 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         appBar: AppBar(
           title: Text(s('notifications')),
           actions: [
-            TextButton.icon(
-              icon: const Icon(Symbols.done_all, size: 18),
-              label: Text(s('markAllRead')),
-              onPressed: () async {
-                await _markAll(quiet: false);
-                for (final k in _lists) {
-                  k.currentState?.refresh();
-                }
-              },
-            ),
+            // With large text the words leave the title no room: the icon
+            // stays, and says them to a long press or a screen reader.
+            if (MediaQuery.textScalerOf(context).scale(14) > 18)
+              IconButton(tooltip: s('markAllRead'), icon: const Icon(Symbols.done_all), onPressed: _markAllNow)
+            else
+              TextButton.icon(icon: const Icon(Symbols.done_all, size: 18), label: Text(s('markAllRead')), onPressed: _markAllNow),
             const SizedBox(width: 4),
           ],
           bottom: TabBar(

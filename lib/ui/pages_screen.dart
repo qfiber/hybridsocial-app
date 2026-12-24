@@ -93,7 +93,7 @@ class _PagesScreenState extends State<PagesScreen> {
               ListTile(
                 key: ValueKey(i.id),
                 title: Text(s.f('pageInviteFrom', {'name': i.inviter?.name ?? ''})),
-                subtitle: Row(children: [
+                subtitle: Wrap(children: [
                   for (final yes in const [true, false])
                     TextButton(
                       onPressed: () async {

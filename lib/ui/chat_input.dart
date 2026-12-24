@@ -353,7 +353,7 @@ class _ChatInputState extends State<ChatInput> {
                       Tooltip(
                         message: s('dm.record_voice'),
                         triggerMode: TooltipTriggerMode.manual,
-                        child: IconButton(icon: const Icon(Symbols.mic), onPressed: _record, onLongPress: CleanVoiceSwitch.offered ? _voiceOptions : null),
+                        child: IconButton(icon: Icon(Symbols.mic, semanticLabel: s('dm.record_voice')), onPressed: _record, onLongPress: CleanVoiceSwitch.offered ? _voiceOptions : null),
                       ),
                   ]),
           ),

@@ -61,8 +61,8 @@ class UpdatesSection extends StatelessWidget {
               }),
               subtitle: r != null && u.file != null && u.step != UpdateStep.upToDate ? Text(s.f('updates.size', {'mb': mb(u.file!.size)})) : null,
               trailing: switch (u.step) {
-                UpdateStep.idle || UpdateStep.upToDate => TextButton(onPressed: u.check, child: Text(s('updates.check_now'))),
-                UpdateStep.failed when r == null => TextButton(onPressed: u.check, child: Text(s('retry'))),
+                UpdateStep.idle || UpdateStep.upToDate => TileButton(onPressed: u.check, label: s('updates.check_now')),
+                UpdateStep.failed when r == null => TileButton(onPressed: u.check, label: s('retry')),
                 _ => null,
               },
             ),

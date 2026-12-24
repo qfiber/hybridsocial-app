@@ -592,7 +592,7 @@ class TagsPage extends StatelessWidget {
               for (final t in tags)
                 ListTile(
                   title: Text(isolated('#$t')),
-                  trailing: TextButton(onPressed: () => set(t, false), child: Text(s(follow ? 'settings.tags_unfollow' : 'settings.tags_unmute'))),
+                  trailing: TileButton(onPressed: () => set(t, false), label: s(follow ? 'settings.tags_unfollow' : 'settings.tags_unmute')),
                   onTap: () => Navigator.push(c, MaterialPageRoute(builder: (_) => TagScreen(tag: t))),
                 ),
               if (tags.isEmpty) ListTile(title: Text(s('settings.tags_${kind}_empty'), style: TextStyle(color: Theme.of(c).colorScheme.onSurfaceVariant))),

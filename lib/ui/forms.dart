@@ -485,7 +485,7 @@ class _PictureEditorState extends State<PictureEditor> {
               decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: cs.surfaceContainerLowest, width: 4)),
               child: Avatar(widget.avatarUrl, size: 88, fallback: widget.name),
             ),
-            PositionedDirectional(end: 0, bottom: 0, child: SizedBox(width: 36, height: 36, child: FittedBox(child: button(false)))),
+            PositionedDirectional(end: 0, bottom: 0, child: button(false)),
           ]),
         ),
       ]),
@@ -560,4 +560,18 @@ class ContentWidthBox extends StatelessWidget {
   @override
   Widget build(BuildContext context) =>
       Align(alignment: Alignment.topCenter, heightFactor: 1, child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 680), child: child));
+}
+
+/// A text button at the end of a [ListTile]. With large text it takes at most
+/// half the row and its name wraps, rather than push the title out.
+class TileButton extends StatelessWidget {
+  final String label;
+  final VoidCallback? onPressed;
+  const TileButton({super.key, required this.label, this.onPressed});
+
+  @override
+  Widget build(BuildContext context) => ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width / 2.5),
+        child: TextButton(onPressed: onPressed, child: Text(label, textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis)),
+      );
 }

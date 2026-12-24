@@ -31,7 +31,9 @@ class FeedPills extends StatelessWidget {
         constraints: BoxConstraints(maxWidth: tabs.length > 3 ? 500 : 420),
         child: Container(
           margin: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-          padding: const EdgeInsets.all(3),
+          // Only the sides: above and below, the space belongs to the pills so
+          // each one is 48 points tall for a finger.
+          padding: const EdgeInsets.symmetric(horizontal: 3),
           decoration: BoxDecoration(
             color: cs.surfaceContainerLowest,
             border: Border.all(color: cs.outlineVariant),
@@ -42,10 +44,15 @@ class FeedPills extends StatelessWidget {
             for (var i = 0; i < tabs.length; i++)
               Expanded(
                 child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
                   onTap: () => onSelect(i),
-                  child: AnimatedContainer(
+                  child: Padding(
+                   padding: const EdgeInsets.symmetric(vertical: 3),
+                   child: AnimatedContainer(
                     duration: const Duration(milliseconds: 220),
                     curve: Curves.easeOut,
+                    constraints: const BoxConstraints(minHeight: 42),
+                    alignment: Alignment.center,
                     padding: EdgeInsets.symmetric(horizontal: tabs.length > 3 ? 6 : 12, vertical: 8),
                     decoration: BoxDecoration(
                       gradient: i == index ? grad : null,
@@ -70,6 +77,7 @@ class FeedPills extends StatelessWidget {
                         ),
                       ),
                     ]),
+                   ),
                   ),
                 ),
               ),
