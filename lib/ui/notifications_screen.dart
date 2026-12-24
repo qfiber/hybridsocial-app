@@ -184,7 +184,10 @@ class _NotificationRowState extends State<NotificationRow> {
                 width: 44,
                 height: 44,
                 child: Stack(clipBehavior: Clip.none, children: [
+                  // The row opens the notification, and the account from there:
+                  // a screen reader gets one target, not a second small one.
                   GestureDetector(
+                    excludeFromSemantics: true,
                     onTap: n.account == null
                         ? null
                         : () => Navigator.push(

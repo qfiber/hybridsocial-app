@@ -211,7 +211,8 @@ void main() {
         t.platformDispatcher.textScaleFactorTestValue = 2;
         addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
         await open(t, e.value, lang: lang);
-        expect(t.takeException(), isNull);
+        final error = t.takeException();
+        expect(error, isNull, reason: error is FlutterError ? error.toStringDeep() : null);
         await close(t);
       });
     }

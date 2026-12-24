@@ -536,6 +536,8 @@ class _PostCardState extends State<PostCard> {
     final remoteMedia = context.select((AppState a) => a.remoteMedia);
     final compact = widget.compact || (place != null && place != 'thread' && !widget.expanded && context.select((AppState a) => a.caps.compact));
     final avatar = compact ? 28.0 : 44.0;
+    // Room around the picture so a finger has 48 points to press.
+    final hit = (48 - avatar) / 2;
     final replyTo = widget.replyToAcct ?? (p.meta.replyToAcct == null ? '' : '@${p.meta.replyToAcct}');
     final s = S.of(context);
     final cs = Theme.of(context).colorScheme;
@@ -567,7 +569,10 @@ class _PostCardState extends State<PostCard> {
         _IconLine(icon: Symbols.trending_up, text: s('reasonAccount'), style: tertiary),
       Row(children: [
         Flexible(
+          // The picture beside it says the same to a screen reader, in a
+          // finger-sized target.
           child: GestureDetector(
+            excludeFromSemantics: true,
             onTap: () => _openProfile(p.account),
             child: Text(p.account.name,
                 style: TextStyle(fontSize: compact ? 14 : 16, fontWeight: FontWeight.w700), overflow: TextOverflow.ellipsis, maxLines: 1),
@@ -728,7 +733,7 @@ class _PostCardState extends State<PostCard> {
           child: Padding(
             padding: compact ? const EdgeInsets.fromLTRB(12, 10, 12, 0) : const EdgeInsets.fromLTRB(12, 18, 12, 4),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Stack(children: [
+              Stack(clipBehavior: Clip.none, children: [
                 Padding(
                   padding: EdgeInsetsDirectional.only(start: avatar + 8),
                   child: ConstrainedBox(
@@ -737,11 +742,19 @@ class _PostCardState extends State<PostCard> {
                   ),
                 ),
                 PositionedDirectional(
-                  start: 0,
-                  top: 0,
-                  child: GestureDetector(
+                  start: -hit,
+                  top: -hit,
+                  child: Semantics(
+                    button: true,
+                    label: p.account.name,
+                    excludeSemantics: true,
                     onTap: () => _openProfile(p.account),
-                    child: Avatar(p.account.avatarUrl, size: avatar, fallback: p.account.name),
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      excludeFromSemantics: true,
+                      onTap: () => _openProfile(p.account),
+                      child: Padding(padding: EdgeInsets.all(hit), child: Avatar(p.account.avatarUrl, size: avatar, fallback: p.account.name)),
+                    ),
                   ),
                 ),
               ]),
@@ -787,7 +800,7 @@ class _PostCardState extends State<PostCard> {
         borderRadius: BorderRadius.circular(99),
         onTap: onTap,
         child: ConstrainedBox(
-          constraints: bar ? const BoxConstraints(minHeight: 34, minWidth: 36) : const BoxConstraints(minHeight: 44, minWidth: 44),
+          constraints: bar ? const BoxConstraints(minHeight: 34, minWidth: 36) : const BoxConstraints(minHeight: 48, minWidth: 48),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 8),
             child: IconTheme.merge(

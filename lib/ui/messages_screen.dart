@@ -782,6 +782,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         ),
         actions: [
           PopupMenuButton<String>(
+            tooltip: s('more'),
             onSelected: _menu,
             itemBuilder: (_) => [
               PopupMenuItem(value: 'notify', child: Text(s(_notify ?? true ? 'chatNotifyOff' : 'chatNotifyOn'))),

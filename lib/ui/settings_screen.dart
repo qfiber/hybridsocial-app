@@ -184,12 +184,17 @@ class _StyleBar extends StatelessWidget {
                 child: InkWell(
                   borderRadius: BorderRadius.circular(99),
                   onTap: () => onPick(v),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 9),
-                    // A long name shrinks rather than break in the middle.
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(s('setStyle_$v'), maxLines: 1, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: v == style ? cs.primary : cs.onSurfaceVariant)),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 48),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      // A long name shrinks rather than break in the middle.
+                      child: Center(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(s('setStyle_$v'), maxLines: 1, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: v == style ? cs.primary : cs.onSurfaceVariant)),
+                        ),
+                      ),
                     ),
                   ),
                 ),
