@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.0-beta.15 — 2026-12-24
+
+Accessibility, checked on every main screen in both languages:
+- Buttons are at least 48 points for a finger: the reaction, comment, boost and share buttons under a post, the
+  feed tabs, the settings style chooser and the button that changes the profile picture.
+- A screen reader names every button: the voice message button, and a post's author picture, which now says the
+  author's name instead of an initial and stands in for the name beside it.
+- At the largest text size nothing spills out: a button at the end of a row wraps its words, the inbox shrinks
+  the time and unread count, page invitations put their buttons under each other, and "Mark all as read" becomes
+  its icon, which says the words to a long press.
+
 ## 0.1.0-beta.14 — 2026-12-24
 
 - Pages: who runs a page can pin, edit and delete the page's posts from the post menu, as on the website. The
