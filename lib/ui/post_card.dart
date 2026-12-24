@@ -808,10 +808,9 @@ class _PostCardState extends State<PostCard> {
       // Start group: like/react, comment, boost.
       // Long-press opens the reaction dial; slide to an emoji and lift.
       // With a mouse, resting on it opens a row of reactions, as on the web.
-      CompositedTransformTarget(
-        link: _tray.link,
-        child: MouseRegion(
-        onEnter: (e) => _tray.hoverIn(context, e, r, _react),
+      Builder(
+        builder: (button) => MouseRegion(
+        onEnter: (e) => _tray.hoverIn(button, e, r, _react),
         onExit: (_) => _tray.hoverOut(),
         child: GestureDetector(
         onLongPressStart: (d) {

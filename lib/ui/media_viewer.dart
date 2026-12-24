@@ -193,10 +193,9 @@ class _ImageBarState extends State<ImageBar> {
       color: Colors.black,
       child: Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
         // Held, it opens the same dial as a post's like button.
-        CompositedTransformTarget(
-          link: _tray.link,
-          child: MouseRegion(
-            onEnter: (e) => _tray.hoverIn(context, e, mine, _react),
+        Builder(
+          builder: (button) => MouseRegion(
+            onEnter: (e) => _tray.hoverIn(button, e, mine, _react),
             onExit: (_) => _tray.hoverOut(),
             child: GestureDetector(
               onLongPressStart: (d) {

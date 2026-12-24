@@ -132,10 +132,9 @@ class ReactionDial {
 
 /// With a mouse, resting on the like button opens a row of the reactions
 /// above it, as on the website (PostActions.svelte, 200 ms); leaving both
-/// closes it. Touch keeps the dial. Put [link] in a CompositedTransformTarget
-/// around the button.
+/// closes it. Touch keeps the dial. [hoverIn] takes the button's own context:
+/// the row is placed over it.
 class ReactionTray {
-  final link = LayerLink();
   OverlayEntry? _entry;
   Timer? _opening, _closing;
 
@@ -171,17 +170,19 @@ class ReactionTray {
     final rtl = Directionality.of(context) == TextDirection.rtl;
     final s = S.of(context);
     final cs = Theme.of(context).colorScheme;
+    final overlay = Overlay.of(context, rootOverlay: true);
+    final box = context.findRenderObject(), space = overlay.context.findRenderObject();
+    if (box is! RenderBox || space is! RenderBox || !box.attached) return;
+    // Over the button, from its start side; under it when there is no room above.
+    final at = box.localToGlobal(Offset.zero, ancestor: space);
+    final above = at.dy > 60;
     _entry = OverlayEntry(
       builder: (c) => Positioned(
-        left: 0,
-        top: 0,
-        child: CompositedTransformFollower(
-          link: link,
-          showWhenUnlinked: false,
-          targetAnchor: rtl ? Alignment.topRight : Alignment.topLeft,
-          followerAnchor: rtl ? Alignment.bottomRight : Alignment.bottomLeft,
-          offset: const Offset(0, -4),
-          child: MouseRegion(
+        left: rtl ? null : at.dx,
+        right: rtl ? space.size.width - at.dx - box.size.width : null,
+        bottom: above ? space.size.height - at.dy + 4 : null,
+        top: above ? null : at.dy + box.size.height + 4,
+        child: MouseRegion(
             onEnter: (_) => _closing?.cancel(),
             onExit: (_) => hoverOut(),
             child: Directionality(
@@ -220,10 +221,9 @@ class ReactionTray {
               ),
             ),
           ),
-        ),
       ),
     );
-    Overlay.of(context, rootOverlay: true).insert(_entry!);
+    overlay.insert(_entry!);
   }
 }
 
