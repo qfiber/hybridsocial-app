@@ -210,9 +210,13 @@ void main() {
       testWidgets('${e.key}: fits with the largest text ($lang)', (t) async {
         t.platformDispatcher.textScaleFactorTestValue = 2;
         addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+        // The whole report, with the widget at fault, not only the first line.
+        final errors = <FlutterErrorDetails>[];
+        final report = FlutterError.onError;
+        FlutterError.onError = errors.add;
         await open(t, e.value, lang: lang);
-        final error = t.takeException();
-        expect(error, isNull, reason: error is FlutterError ? error.toStringDeep() : null);
+        FlutterError.onError = report;
+        expect(errors.map((x) => '${x.exception}\n${x.informationCollector?.call().join('\n')}'), isEmpty);
         await close(t);
       });
     }
