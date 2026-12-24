@@ -4,6 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../core/auth.dart';
 import '../core/notify.dart';
+import '../core/updates.dart';
 import '../l10n/strings.dart';
 import '../state/app_state.dart';
 import 'account_settings.dart';
@@ -13,11 +14,12 @@ import 'post_card.dart' show openLink;
 import 'takedowns_screen.dart';
 import 'timeline.dart';
 import 'verification_screen.dart';
+import 'updates_section.dart';
 import 'welcome_screen.dart';
 import 'waiting_screen.dart';
 import 'widgets.dart';
 
-const appVersion = '0.1.0-beta.13';
+const appVersion = '0.1.0-beta.14';
 const repoUrl = 'https://github.com/qfiber/hybridsocial-app';
 
 typedef _Section = ({IconData icon, String title, String hint, Widget page});
@@ -524,6 +526,7 @@ class AboutPage extends StatelessWidget {
           const SizedBox(height: 8),
           Text(s('aboutText'), textAlign: TextAlign.center),
           const SizedBox(height: 16),
+          UpdatesSection(updates: Updates.instance),
           ListTile(
             leading: const Icon(Icons.code),
             title: Text(s('sourceCode')),

@@ -20,6 +20,7 @@ class MainActivity : FlutterActivity() {
     private val worker = Executors.newSingleThreadExecutor()
     private var shareChannel: MethodChannel? = null
     private var fitter: MediaFitter? = null
+    private var updater: AppUpdater? = null
 
     /** What another app shared or opened here, until Dart asks for it. */
     private var pending: Map<String, Any?>? = null
@@ -40,6 +41,7 @@ class MainActivity : FlutterActivity() {
         }
         received(intent)
         fitter = MediaFitter(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
+        updater = AppUpdater(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "hybridsocial/sound").setMethodCallHandler { call, result ->
             if (call.method == "canReduceNoise") return@setMethodCallHandler result.success(NoiseSuppressor.isAvailable())
             val path = call.argument<String>("path")
@@ -106,6 +108,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onDestroy() {
         fitter?.close()
+        updater?.close()
         worker.shutdown()
         super.onDestroy()
     }

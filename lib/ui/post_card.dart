@@ -174,6 +174,7 @@ class _PostCardState extends State<PostCard> {
   String? _translated;
   bool _translating = false;
   final _dial = ReactionDial();
+  final _tray = ReactionTray();
 
   Post? _fresh; // the post after the author edited it here
   Post get p => _fresh ?? widget.post;
@@ -181,6 +182,7 @@ class _PostCardState extends State<PostCard> {
   @override
   void dispose() {
     _dial.close();
+    _tray.close();
     super.dispose();
   }
 
@@ -372,13 +374,22 @@ class _PostCardState extends State<PostCard> {
   /// What the menu does without an account.
   static const _forAnyone = {'origin', 'share', 'copy', 'download', 'history', 'hide'};
 
+  /// "Pin to profile", "Pin on Kadaya", "Unpin from a group" … as on the web.
+  String _pinLabel(S s) {
+    final name = switch (p.meta.pinScope) { 'group' => p.meta.groupName, 'page' => p.meta.pageName, _ => null };
+    if (p.meta.pinScope == 'profile') return s(p.isPinned ? 'unpinPost' : 'pinPost');
+    if (name != null && name.isNotEmpty) return s.f(p.isPinned ? 'unpinFromNamed' : (p.meta.pinScope == 'group' ? 'pinInNamed' : 'pinOnNamed'), {'name': name});
+    return s(p.isPinned ? 'unpinFrom_${p.meta.pinScope}' : 'pinOn_${p.meta.pinScope}');
+  }
+
   /// The ⋯ menu, with the web's rows in its order (PostActions.svelte).
   Future<void> _more() async {
     final s = S.of(context);
     final app = context.read<AppState>();
     final api = app.api;
     final cs = Theme.of(context).colorScheme;
-    final mine = p.account.id == app.active?.accountId;
+    // A page's post has the page as its author: its managers may run it too.
+    final mine = p.account.id == app.active?.accountId || p.meta.pageCanEdit;
     final domain = p.account.domain;
     final remote = domain != null && domain != app.active?.domain;
     final acct = p.account.acct;
@@ -394,7 +405,7 @@ class _PostCardState extends State<PostCard> {
       (p.isBookmarked ? Symbols.bookmark_remove : Symbols.bookmark, p.isBookmarked ? s('unbookmark') : s('bookmark'), 'bookmark', false),
       (p.isMuted ? Symbols.notifications_active : Symbols.notifications_off, p.isMuted ? s('unmuteThread') : s('muteThread'), 'muteThread', false),
       if (app.caps.translation && p.contentHtml.trim().isNotEmpty) (Symbols.translate, _translated != null ? s('showOriginal') : s('translate'), 'translate', false),
-      if (mine) (p.isPinned ? Symbols.keep_off : Symbols.push_pin, p.isPinned ? s('unpinPost') : s('pinPost'), 'pin', false),
+      if (mine) (p.isPinned ? Symbols.keep_off : Symbols.push_pin, _pinLabel(s), 'pin', false),
       if (mine && p.canEdit) (Symbols.edit, s('editPost'), 'edit', false),
       if (p.editedAt != null) (Symbols.history, s('editHistory'), 'history', false),
       if (mine) (Symbols.delete, s('delete'), 'delete', true),
@@ -796,8 +807,16 @@ class _PostCardState extends State<PostCard> {
     return Row(children: [
       // Start group: like/react, comment, boost.
       // Long-press opens the reaction dial; slide to an emoji and lift.
-      GestureDetector(
-        onLongPressStart: (d) => _dial.open(context, d.globalPosition, r, _react),
+      // With a mouse, resting on it opens a row of reactions, as on the web.
+      Builder(
+        builder: (button) => MouseRegion(
+        onEnter: (e) => _tray.hoverIn(button, e, r, _react),
+        onExit: (_) => _tray.hoverOut(),
+        child: GestureDetector(
+        onLongPressStart: (d) {
+          _tray.close();
+          _dial.open(context, d.globalPosition, r, _react);
+        },
         onLongPressMoveUpdate: (d) => _dial.move(d.globalPosition),
         onLongPressEnd: (_) => _dial.release(),
         // No tooltip here: its own long-press would win over the dial's.
@@ -807,8 +826,13 @@ class _PostCardState extends State<PostCard> {
             icon: r == null ? const Icon(Symbols.thumb_up) : ReactionGlyph(r, size: 18),
             n: p.reactionCount,
             color: r == null ? null : cs.error,
-            onTap: () => r == null ? _react('like') : _react(null),
+            onTap: () {
+              _tray.close();
+              r == null ? _react('like') : _react(null);
+            },
           ),
+        ),
+      ),
         ),
       ),
       if (p.meta.repliesLocked)

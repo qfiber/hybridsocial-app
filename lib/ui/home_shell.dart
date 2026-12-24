@@ -34,6 +34,7 @@ import 'stories.dart';
 import 'streams_screen.dart';
 import 'timeline.dart';
 import 'web_icons.dart';
+import 'updates_section.dart';
 import 'welcome_screen.dart';
 import 'waiting_screen.dart';
 import 'widgets.dart';
@@ -132,6 +133,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     _followAccount();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _offerUnfinished();
+      // A newer version, once a day, for copies not from a store.
+      UpdatesSection.atStart(context, () => _push(const AboutPage()));
       final launched = Notify.takeLaunchTap();
       if (launched != null) _openTap(launched);
       Incoming.take().then((s) {

@@ -51,3 +51,5 @@ Root: HKCU; Subkey: "Software\Classes\com.qfiber.hybridsocial"; Flags: dontcreat
 
 [Run]
 Filename: "{app}\hybridsocial.exe"; Description: "{cm:LaunchProgram,HybridSocial}"; Flags: nowait postinstall skipifsilent
+; After an update from inside the app (lib/core/updates.dart), which installs quietly.
+Filename: "{app}\hybridsocial.exe"; Flags: nowait skipifnotsilent

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/services.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
@@ -126,6 +127,103 @@ class ReactionDial {
   void close() {
     _entry?.remove();
     _entry = null;
+  }
+}
+
+/// With a mouse, resting on the like button opens a row of the reactions
+/// above it, as on the website (PostActions.svelte, 200 ms); leaving both
+/// closes it. Touch keeps the dial. [hoverIn] takes the button's own context:
+/// the row is placed over it.
+class ReactionTray {
+  OverlayEntry? _entry;
+  Timer? _opening, _closing;
+
+  bool get isOpen => _entry != null;
+
+  void hoverIn(BuildContext context, PointerEnterEvent e, String? current, void Function(String type) onPick) {
+    if (e.kind != PointerDeviceKind.mouse) return;
+    _closing?.cancel();
+    if (_entry != null) return;
+    _opening?.cancel();
+    _opening = Timer(const Duration(milliseconds: 200), () {
+      if (context.mounted) _show(context, current, onPick);
+    });
+  }
+
+  void hoverOut() {
+    _opening?.cancel();
+    _closing?.cancel();
+    _closing = Timer(const Duration(milliseconds: 250), close);
+  }
+
+  void close() {
+    _opening?.cancel();
+    _closing?.cancel();
+    _entry?.remove();
+    _entry = null;
+  }
+
+  void _show(BuildContext context, String? current, void Function(String type) onPick) {
+    close();
+    final caps = context.read<AppState>().caps;
+    final types = [...reactions.keys, if (caps.premiumAllowed) for (final p in caps.premium.take(ReactionDial._maxPremium)) p.shortcode];
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    final s = S.of(context);
+    final cs = Theme.of(context).colorScheme;
+    final overlay = Overlay.of(context, rootOverlay: true);
+    final box = context.findRenderObject(), space = overlay.context.findRenderObject();
+    if (box is! RenderBox || space is! RenderBox || !box.attached) return;
+    // Over the button, from its start side; under it when there is no room above.
+    final at = box.localToGlobal(Offset.zero, ancestor: space);
+    final above = at.dy > 60;
+    _entry = OverlayEntry(
+      builder: (c) => Positioned(
+        left: rtl ? null : at.dx,
+        right: rtl ? space.size.width - at.dx - box.size.width : null,
+        bottom: above ? space.size.height - at.dy + 4 : null,
+        top: above ? null : at.dy + box.size.height + 4,
+        child: MouseRegion(
+            onEnter: (_) => _closing?.cancel(),
+            onExit: (_) => hoverOut(),
+            child: Directionality(
+              textDirection: rtl ? TextDirection.rtl : TextDirection.ltr,
+              child: Material(
+                color: cs.surfaceContainerLowest,
+                elevation: 6,
+                shadowColor: const Color(0x55000000),
+                shape: StadiumBorder(side: BorderSide(color: cs.outlineVariant)),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 360),
+                    child: Wrap(children: [
+                      for (final t in types)
+                        Tooltip(
+                          message: reactions.containsKey(t) ? s('react_$t') : t,
+                          child: InkResponse(
+                            radius: 24,
+                            onTap: () {
+                              close();
+                              onPick(t);
+                            },
+                            child: Container(
+                              width: 44,
+                              height: 44,
+                              alignment: Alignment.center,
+                              decoration: t == current ? BoxDecoration(shape: BoxShape.circle, border: Border.all(color: cs.primary, width: 2)) : null,
+                              child: ReactionGlyph(t, size: 26),
+                            ),
+                          ),
+                        ),
+                    ]),
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ),
+    );
+    overlay.insert(_entry!);
   }
 }
 
