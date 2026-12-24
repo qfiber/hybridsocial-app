@@ -106,7 +106,7 @@ class UpdatesSection extends StatelessWidget {
     );
   }
 
-  static const _errors = {'network', 'checksum', 'cancelled', 'signature', 'not-newer', 'other-app', 'cancelled', 'install', 'permission'};
+  static const _errors = {'network', 'checksum', 'cancelled', 'signature', 'not-newer', 'other-app', 'install', 'permission'};
   static String _known(String? e) => _errors.contains(e) ? e! : 'network';
 
   Future<void> _install(BuildContext context) async {
