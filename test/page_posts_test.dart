@@ -32,12 +32,12 @@ void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   test('a page post says whether the viewer may run it, and where it pins', () {
-    expect((pagePost(canEdit: true).pageCanEdit, pagePost(canEdit: true).pinScope), (true, 'page'));
-    expect(pagePost(canEdit: false).pageCanEdit, isFalse);
+    expect((pagePost(canEdit: true).meta.pageCanEdit, pagePost(canEdit: true).meta.pinScope), (true, 'page'));
+    expect(pagePost(canEdit: false).meta.pageCanEdit, isFalse);
     final plain = Post.fromJson({'id': 'p2', 'content': '', 'created_at': '2026-12-24T00:00:00Z', 'account': {'id': 'u', 'handle': 'u'}});
-    expect((plain.pageCanEdit, plain.pinScope), (false, 'profile'));
+    expect((plain.meta.pageCanEdit, plain.meta.pinScope), (false, 'profile'));
     final inGroup = Post.fromJson({'id': 'p3', 'content': '', 'created_at': '2026-12-24T00:00:00Z', 'account': {'id': 'u', 'handle': 'u'}, 'group': {'id': 'g', 'name': 'G'}});
-    expect(inGroup.pinScope, 'group', reason: 'an older server without pin_scope');
+    expect(inGroup.meta.pinScope, 'group', reason: 'an older server without pin_scope');
   });
 
   for (final lang in ['en', 'ar']) {

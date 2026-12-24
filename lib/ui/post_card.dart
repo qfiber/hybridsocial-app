@@ -372,12 +372,12 @@ class _PostCardState extends State<PostCard> {
   /// What the menu does without an account.
   static const _forAnyone = {'origin', 'share', 'copy', 'download', 'history', 'hide'};
 
-  /// "Pin to profile", "Pin on <page>", "Unpin from <group>" … as on the web.
+  /// "Pin to profile", "Pin on Kadaya", "Unpin from a group" … as on the web.
   String _pinLabel(S s) {
-    final name = switch (p.pinScope) { 'group' => p.groupName, 'page' => p.pageName, _ => null };
-    if (p.pinScope == 'profile') return s(p.isPinned ? 'unpinPost' : 'pinPost');
-    if (name != null && name.isNotEmpty) return s.f(p.isPinned ? 'unpinFromNamed' : (p.pinScope == 'group' ? 'pinInNamed' : 'pinOnNamed'), {'name': name});
-    return s(p.isPinned ? 'unpinFrom_${p.pinScope}' : 'pinOn_${p.pinScope}');
+    final name = switch (p.meta.pinScope) { 'group' => p.meta.groupName, 'page' => p.meta.pageName, _ => null };
+    if (p.meta.pinScope == 'profile') return s(p.isPinned ? 'unpinPost' : 'pinPost');
+    if (name != null && name.isNotEmpty) return s.f(p.isPinned ? 'unpinFromNamed' : (p.meta.pinScope == 'group' ? 'pinInNamed' : 'pinOnNamed'), {'name': name});
+    return s(p.isPinned ? 'unpinFrom_${p.meta.pinScope}' : 'pinOn_${p.meta.pinScope}');
   }
 
   /// The ⋯ menu, with the web's rows in its order (PostActions.svelte).
@@ -387,7 +387,7 @@ class _PostCardState extends State<PostCard> {
     final api = app.api;
     final cs = Theme.of(context).colorScheme;
     // A page's post has the page as its author: its managers may run it too.
-    final mine = p.account.id == app.active?.accountId || p.pageCanEdit;
+    final mine = p.account.id == app.active?.accountId || p.meta.pageCanEdit;
     final domain = p.account.domain;
     final remote = domain != null && domain != app.active?.domain;
     final acct = p.account.acct;
