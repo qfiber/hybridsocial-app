@@ -305,7 +305,8 @@ class Updates extends ChangeNotifier {
       found = best;
       file = bestFile;
       step = best == null ? UpdateStep.upToDate : UpdateStep.available;
-      if (best != null) await _findReady();
+      // What an earlier run downloaded, all of it or part; not knowing is no failure.
+      if (best != null) await _findReady().catchError((_) {});
       return best;
     } catch (e) {
       step = UpdateStep.failed;
