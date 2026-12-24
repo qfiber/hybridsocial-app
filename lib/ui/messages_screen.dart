@@ -210,10 +210,14 @@ class _MessagesScreenState extends State<MessagesScreen> {
               overflow: TextOverflow.ellipsis,
               style: TextStyle(fontWeight: bold, color: request ? cs.primary : cs.onSurfaceVariant),
             ),
-            trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
-              Text(ago(s, x.updatedAt), style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
-              if (x.unread > 0) Padding(padding: const EdgeInsets.only(top: 4), child: Badge(label: Text(x.unread > 99 ? '99+' : '${x.unread}'), backgroundColor: cs.primary)),
-            ]),
+            // Shrinks with large text rather than spill out of the row.
+            trailing: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [
+                Text(ago(s, x.updatedAt), style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
+                if (x.unread > 0) Padding(padding: const EdgeInsets.only(top: 4), child: Badge(label: Text(x.unread > 99 ? '99+' : '${x.unread}'), backgroundColor: cs.primary)),
+              ]),
+            ),
             onTap: () async {
               await Navigator.push(context, MaterialPageRoute(builder: (_) => ChatScreen(id: x.id, initial: x)));
               _load();
