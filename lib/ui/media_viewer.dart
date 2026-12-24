@@ -194,8 +194,8 @@ class _ImageBarState extends State<ImageBar> {
       child: Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
         // Held, it opens the same dial as a post's like button.
         Builder(
-          builder: (button) => MouseRegion(
-            onEnter: (e) => _tray.hoverIn(button, e, mine, _react),
+          builder: (likeButton) => MouseRegion(
+            onEnter: (e) => _tray.hoverIn(likeButton, e, mine, _react),
             onExit: (_) => _tray.hoverOut(),
             child: GestureDetector(
               onLongPressStart: (d) {
