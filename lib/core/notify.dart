@@ -137,7 +137,7 @@ class Notify {
 
   static String _lang() {
     final l = WidgetsBinding.instance.platformDispatcher.locale.languageCode;
-    return l == 'ar' ? 'ar' : 'en';
+    return S.pick(l);
   }
 
   static String titleFor(S s, AppNotification n) {

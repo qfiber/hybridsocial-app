@@ -18,6 +18,7 @@ import 'desktop.dart';
 import 'forms.dart';
 import 'guest.dart';
 import 'post_actions.dart';
+import 'save_media.dart';
 import 'voice.dart';
 import 'volume.dart';
 import 'widgets.dart';
@@ -69,6 +70,11 @@ class _MediaViewerState extends State<MediaViewer> {
         foregroundColor: Colors.white,
         title: widget.media.length > 1 ? Text('${_i + 1} / ${widget.media.length}', textDirection: TextDirection.ltr) : null,
         actions: [
+          IconButton(
+            tooltip: s('download'),
+            icon: const Icon(Icons.download),
+            onPressed: () => saveMedia(context, cur),
+          ),
           IconButton(
             tooltip: s('openInBrowser'),
             icon: const Icon(Icons.open_in_new),

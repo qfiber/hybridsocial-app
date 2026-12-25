@@ -107,11 +107,12 @@ class _Playing {
   /// Keeps its events until video_player listens.
   final events = StreamController<VideoEvent>();
   final _subs = <StreamSubscription<Object?>>[];
-  Timer? _late;
+  Timer? _late, _settle;
   bool _ready = false, _closed = false;
 
   Future<void> start(String uri, Map<String, String> headers) async {
     final s = player.stream;
+    video.rect.addListener(_check);
     _subs.addAll([
       s.duration.listen((_) => _check()),
       s.videoParams.listen((_) => _check()),
@@ -146,13 +147,21 @@ class _Playing {
     // Every file has the tracks "auto" and "no"; sound alone has no others.
     final soundOnly = st.tracks.video.length <= 2 && st.tracks.audio.length > 2;
     if (st.duration <= Duration.zero || !(soundOnly || (w > 0 && h > 0))) return;
+    if (soundOnly) return _done(Size.zero);
+    // The size of the picture as the view draws it. mpv's first numbers can
+    // be another shape (a 9:16 clip told as nearly square), and the clip then
+    // shows small inside a frame cut to the wrong shape.
+    final r = video.rect.value;
+    if (r != null && r.width > 0 && r.height > 0) return _done(r.size);
+    _settle ??= Timer(const Duration(milliseconds: 1500), () => _done(Size(w.toDouble(), h.toDouble())));
+  }
+
+  void _done(Size size) {
+    if (_ready || _closed) return;
     _late?.cancel();
+    _settle?.cancel();
     _ready = true;
-    events.add(VideoEvent(
-      eventType: VideoEventType.initialized,
-      duration: st.duration,
-      size: soundOnly ? Size.zero : Size(w.toDouble(), h.toDouble()),
-    ));
+    events.add(VideoEvent(eventType: VideoEventType.initialized, duration: player.state.duration, size: size));
   }
 
   void _tell(VideoEvent e) {
@@ -169,6 +178,8 @@ class _Playing {
     if (_closed) return;
     _closed = true;
     _late?.cancel();
+    _settle?.cancel();
+    video.rect.removeListener(_check);
     for (final s in _subs) {
       await s.cancel();
     }

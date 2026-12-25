@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../core/api.dart';
+import '../core/branding.dart';
 import '../core/device_notes.dart';
 import '../core/models.dart';
 import '../core/outbox.dart';
@@ -135,6 +136,7 @@ class ReactionDial {
 /// closes it. Touch keeps the dial. [hoverIn] takes the button's own context:
 /// the row is placed over it.
 class ReactionTray {
+  static const _perRow = 7;
   OverlayEntry? _entry;
   Timer? _opening, _closing;
 
@@ -191,11 +193,14 @@ class ReactionTray {
                 color: cs.surfaceContainerLowest,
                 elevation: 6,
                 shadowColor: const Color(0x55000000),
-                shape: StadiumBorder(side: BorderSide(color: cs.outlineVariant)),
+                shape: types.length > _perRow
+                    ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(26), side: BorderSide(color: cs.outlineVariant))
+                    : StadiumBorder(side: BorderSide(color: cs.outlineVariant)),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                  // Seven a row: the seven reactions alone on the first, premium ones under them.
                   child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 360),
+                    constraints: const BoxConstraints(maxWidth: _perRow * 44.0),
                     child: Wrap(children: [
                       for (final t in types)
                         Tooltip(
@@ -306,7 +311,9 @@ class ReactionGlyph extends StatelessWidget {
     final known = reactions[type];
     final p = known != null ? null : context.select<AppState, PremiumReaction?>((a) => a.caps.premium.where((r) => r.shortcode == type).firstOrNull);
     final text = known ?? p?.character;
-    if (text != null) return Text(text, style: TextStyle(fontSize: size));
+    // The colour emoji font by name: a plain system font with some of them
+    // (DejaVu Sans has ❤ 😡 😢 😂) would otherwise draw those in black and white.
+    if (text != null) return Text(text, style: TextStyle(fontSize: size, fontFamily: emojiFonts.first, fontFamilyFallback: emojiFonts));
     final name = SizedBox(width: size * 1.2, height: size * 1.2, child: FittedBox(child: Text(type)));
     return p?.imageUrl == null ? name : NetImage(p!.imageUrl!, width: size * 1.2, height: size * 1.2, fallback: name);
   }

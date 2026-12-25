@@ -781,7 +781,10 @@ class _StreamClipState extends State<StreamClip> {
                   ? FittedBox(
                       fit: fit,
                       clipBehavior: Clip.hardEdge,
-                      child: SizedBox(width: math.max(1, v.size.width), height: math.max(1, v.size.height), child: VideoPlayer(_c!)),
+                      // The server's numbers first: a player can tell another shape at the start.
+                      child: video.aspect != null
+                          ? SizedBox(width: 1000 * video.aspect!, height: 1000, child: VideoPlayer(_c!))
+                          : SizedBox(width: math.max(1, v.size.width), height: math.max(1, v.size.height), child: VideoPlayer(_c!)),
                     )
                   : poster != null && poster != video.url
                       ? NetImage(poster, fit: fit, fallback: const SizedBox.expand())
