@@ -4,6 +4,10 @@ import 'package:material_ui/material_ui.dart';
 
 import 'models.dart';
 
+/// Colour emoji fonts of GNU/Linux, Windows and Apple systems. Android uses
+/// its own whatever the list says.
+const emojiFonts = ['Noto Color Emoji', 'Segoe UI Emoji', 'Apple Color Emoji'];
+
 /// HybridSocial's own colours, used before sign-in and for any token the
 /// server's operator has not set.
 const defaultPrimary = Color(0xFF6C3EDD);
@@ -200,7 +204,9 @@ class Branding {
       useMaterial3: true,
       brightness: b,
       fontFamily: fam ?? webFonts.first,
-      fontFamilyFallback: fam == null ? webFonts.sublist(1) : webFonts,
+      // The system's colour emoji first: otherwise a computer may draw some
+      // of them (❤ 😂 😢) from a plain font, in black and white.
+      fontFamilyFallback: [...emojiFonts, ...(fam == null ? webFonts.sublist(1) : webFonts)],
     );
     return base.copyWith(
       colorScheme: scheme,
