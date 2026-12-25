@@ -46,7 +46,7 @@ class ReactionDial {
   List<String> get _types => [...reactions.keys, for (final p in _premium) p.shortcode];
   double get _reach => _premium.isEmpty ? _radius : _outer;
 
-  /// Premium reactions sit on a second, wider arc; the web stops at 14 too.
+  /// Premium reactions sit on a second, wider arc; the web stops at 12 too.
   static const _outer = 162.0, _maxPremium = 7;
   static const _radius = 104.0;
   static const _hit = 34.0;
@@ -136,7 +136,7 @@ class ReactionDial {
 /// closes it. Touch keeps the dial. [hoverIn] takes the button's own context:
 /// the row is placed over it.
 class ReactionTray {
-  static const _perRow = 7;
+  static const _perRow = 5;
   OverlayEntry? _entry;
   Timer? _opening, _closing;
 
@@ -198,7 +198,7 @@ class ReactionTray {
                     : StadiumBorder(side: BorderSide(color: cs.outlineVariant)),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                  // Seven a row: the seven reactions alone on the first, premium ones under them.
+                  // Five a row: the five reactions alone on the first, premium ones under them.
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: _perRow * 44.0),
                     child: Wrap(children: [
@@ -299,7 +299,7 @@ class _DialView extends StatelessWidget {
   }
 }
 
-/// A reaction as drawn everywhere: one of the seven, or a premium one by its
+/// A reaction as drawn everywhere: one of the five, or a premium one by its
 /// emoji or image. One that isn't in the catalog shows its name.
 class ReactionGlyph extends StatelessWidget {
   final String type;

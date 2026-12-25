@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Five reactions, as on the website: 👍 ❤️ 😡 😢 😂. 🤯 and 🥰 are gone, and the server shows those already left as 👍.
+  The premium ones still come from the server. The reaction tray on a computer now puts five to a row.
+
 ## 0.1.0-beta.17 — 2026-12-25
 
 - On a computer, an icon in the tray by the clock: a click shows or hides the window, and its menu has "Show or

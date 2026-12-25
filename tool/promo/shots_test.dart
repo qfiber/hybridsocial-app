@@ -41,9 +41,9 @@ class _Words {
 const _ar = _Words(
   {'salma': 'سلمى العلوي', 'youssef': 'يوسف بنعلي', 'linux': 'مجتمع لينكس العربي', 'nour': 'نور الهدى', 'me': 'صالح'},
   [
-    ('salma', '<p>صباح الخير من الرباط ☀️ أول يوم في العطلة… من يقترح عليّ كتابًا جميلًا؟ 📚</p><p><a href="#">#قراءة</a> <a href="#">#كتب</a></p>', 4, [('love', 31), ('like', 18), ('care', 6)], 12, 4),
-    ('linux', '<p>صدر الإصدار الجديد من توزيعتنا المفضلة 🐧 أسرع، وأخفّ، ويدعم العربية من أول تشغيل.</p><p>ما الميزة التي كنتم تنتظرونها؟</p><p><a href="#">#لينكس</a> <a href="#">#برمجيات_حرة</a></p>', 26, [('wow', 42), ('like', 27), ('love', 9)], 23, 17),
-    ('youssef', '<p>رحلة الأمس إلى جبال الأطلس 🏔️ الطريق طويل لكن المنظر يستحق كل خطوة.</p>', 58, [('love', 64), ('wow', 12)], 9, 6),
+    ('salma', '<p>صباح الخير من الرباط ☀️ أول يوم في العطلة… من يقترح عليّ كتابًا جميلًا؟ 📚</p><p><a href="#">#قراءة</a> <a href="#">#كتب</a></p>', 4, [('love', 31), ('like', 18), ('lol', 6)], 12, 4),
+    ('linux', '<p>صدر الإصدار الجديد من توزيعتنا المفضلة 🐧 أسرع، وأخفّ، ويدعم العربية من أول تشغيل.</p><p>ما الميزة التي كنتم تنتظرونها؟</p><p><a href="#">#لينكس</a> <a href="#">#برمجيات_حرة</a></p>', 26, [('love', 42), ('like', 27), ('lol', 9)], 23, 17),
+    ('youssef', '<p>رحلة الأمس إلى جبال الأطلس 🏔️ الطريق طويل لكن المنظر يستحق كل خطوة.</p>', 58, [('love', 64), ('like', 12)], 9, 6),
     ('nour', '<p>تجربة التطبيق الجديد على الحاسوب وعلى الهاتف معًا 💜 كل شيء متزامن.</p>', 95, [('like', 15), ('lol', 3)], 4, 1),
   ],
   [('nour', 'مرحبًا! هل وصلتك صور الرحلة؟ 😊'), ('me', 'نعم، رائعة جدًا! أرسل لك رسالة صوتية الآن 🎙️'), ('nour', 'بانتظارها 💜'), ('me', 'سنلتقي يوم السبت إن شاء الله')],
@@ -54,9 +54,9 @@ const _ar = _Words(
 const _en = _Words(
   {'salma': 'Salma Alaoui', 'youssef': 'Youssef Benali', 'linux': 'Linux Community', 'nour': 'Nour', 'me': 'Saleh'},
   [
-    ('salma', '<p>Good morning from Rabat ☀️ First day of the holidays… any good book to recommend? 📚</p><p><a href="#">#reading</a> <a href="#">#books</a></p>', 4, [('love', 31), ('like', 18), ('care', 6)], 12, 4),
-    ('linux', '<p>The new release of our favourite distribution is out 🐧 Faster, lighter, and right-to-left ready from the first boot.</p><p>Which feature were you waiting for?</p><p><a href="#">#linux</a> <a href="#">#FreeSoftware</a></p>', 26, [('wow', 42), ('like', 27), ('love', 9)], 23, 17),
-    ('youssef', '<p>Yesterday\'s trip to the Atlas mountains 🏔️ A long road, but the view was worth every step.</p>', 58, [('love', 64), ('wow', 12)], 9, 6),
+    ('salma', '<p>Good morning from Rabat ☀️ First day of the holidays… any good book to recommend? 📚</p><p><a href="#">#reading</a> <a href="#">#books</a></p>', 4, [('love', 31), ('like', 18), ('lol', 6)], 12, 4),
+    ('linux', '<p>The new release of our favourite distribution is out 🐧 Faster, lighter, and right-to-left ready from the first boot.</p><p>Which feature were you waiting for?</p><p><a href="#">#linux</a> <a href="#">#FreeSoftware</a></p>', 26, [('love', 42), ('like', 27), ('lol', 9)], 23, 17),
+    ('youssef', '<p>Yesterday\'s trip to the Atlas mountains 🏔️ A long road, but the view was worth every step.</p>', 58, [('love', 64), ('like', 12)], 9, 6),
     ('nour', '<p>Trying the new app on my computer and my phone at once 💜 Everything stays in sync.</p>', 95, [('like', 15), ('lol', 3)], 4, 1),
   ],
   [('nour', 'Hi! Did you get the trip photos? 😊'), ('me', 'Yes, they\'re great! Sending you a voice message now 🎙️'), ('nour', 'Can\'t wait 💜'), ('me', 'See you on Saturday')],

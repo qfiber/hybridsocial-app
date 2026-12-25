@@ -66,9 +66,9 @@ void main() {
           final box = t.getRect(find.byWidget(e.widget).first);
           expect(box.left >= 0 && box.right <= 360 && box.top >= 0, isTrue);
         }
-        // No two of the 14 buttons cover each other.
+        // No two of the 12 buttons cover each other.
         final at = [for (final e in find.byType(AnimatedScale).evaluate()) t.getCenter(find.byElementPredicate((x) => x == e))];
-        expect(at.length, 14);
+        expect(at.length, 12);
         for (var i = 0; i < at.length; i++) {
           for (var j = 0; j < i; j++) {
             expect((at[i] - at[j]).distance, greaterThan(52), reason: '$j and $i');
