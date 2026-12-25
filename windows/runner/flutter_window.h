@@ -6,6 +6,7 @@
 #include <flutter/method_channel.h>
 
 #include <memory>
+#include <string>
 
 #include "win32_window.h"
 
@@ -30,10 +31,28 @@ class FlutterWindow : public Win32Window {
   // The Flutter instance hosted by this window.
   std::unique_ptr<flutter::FlutterViewController> flutter_controller_;
 
-  // Closing minimizes to the taskbar unless the user chose that it quits
-  // (hybridsocial/window, setMinimizeOnClose).
-  bool minimize_on_close_ = true;
+  // What closing does, as chosen in the settings (hybridsocial/window,
+  // setCloseAction): hide in the tray by the clock, minimize, or quit.
+  enum class CloseAction { kTray, kMinimize, kQuit };
+  CloseAction close_action_ = CloseAction::kTray;
+  bool tray_added_ = false;
+  bool quitting_ = false;
+  bool rtl_ = false;
+  HICON tray_icon_ = nullptr;
+  UINT taskbar_created_ = 0;
+  // Clicking the tray icon takes the focus first: a window that had it a
+  // moment ago counts as in front.
+  ULONGLONG deactivated_at_ = 0;
+  std::wstring tray_title_ = L"HybridSocial";
+  std::wstring show_label_ = L"HybridSocial";
+  std::wstring quit_label_ = L"Quit";
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> window_channel_;
+
+  void AddTray();
+  void RemoveTray();
+  void ShowFromTray();
+  void ToggleFromTray();
+  void TrayMenu();
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

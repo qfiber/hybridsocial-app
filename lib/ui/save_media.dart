@@ -43,7 +43,7 @@ Future<void> saveMedia(BuildContext context, Media m, {String? id}) async {
   final client = http.Client();
   try {
     say(s('downloading'));
-    String? saved;
+    Object? saved; // where it went, or null when the person cancelled
     if (m.type == 'image') {
       final file = await AppImageCache.instance.getSingleFile(m.url).timeout(const Duration(seconds: 60));
       saved = await FilePicker.saveFile(fileName: name, mimeType: mime, bytes: await file.readAsBytes());

@@ -13,6 +13,7 @@ import 'package:workmanager/workmanager.dart';
 import '../l10n/strings.dart';
 import 'api.dart';
 import 'auth.dart';
+import 'desktop_window.dart';
 import 'models.dart';
 import 'outbox.dart';
 
@@ -92,6 +93,8 @@ class Notify {
         onDidReceiveNotificationResponse: (r) {
           final t = parseTap(r.payload);
           if (t != null) taps.add(t);
+          // Hidden in the tray or minimized: the window comes forward.
+          unawaited(DesktopWindow.show());
         },
       );
       _ready = true;

@@ -5,31 +5,102 @@
 #include <cstring>
 
 #include "flutter/generated_plugin_registrant.h"
+#include "tray.h"
 
 struct _MyApplication {
   GtkApplication parent_instance;
   char** dart_entrypoint_arguments;
   FlMethodChannel* window_channel;
+  GtkWindow* window;
 };
 
-// Closing the window minimizes it to the taskbar unless the user chose that
-// it quits (hybridsocial/window, setMinimizeOnClose).
-static gboolean minimize_on_close = TRUE;
+// What closing the window does, as chosen in the settings
+// (hybridsocial/window, setCloseAction): hide it in the tray, minimize it to
+// the taskbar, or quit. The tray only once a panel has taken the icon;
+// minimizing until then.
+typedef enum { CLOSE_TRAY, CLOSE_MINIMIZE, CLOSE_QUIT } CloseAction;
+static CloseAction close_action = CLOSE_TRAY;
+static gboolean quitting = FALSE;
+
+// Clicking the tray icon takes the focus from the window first: one that had
+// it a moment ago counts as in front.
+static gint64 focus_lost_at = 0;
+
+static void show_window(GtkWindow* window) {
+  gtk_widget_show(GTK_WIDGET(window));
+  gtk_window_deiconify(window);
+  gtk_window_present_with_time(window, GDK_CURRENT_TIME);
+}
+
+static gboolean window_focus_out_cb(GtkWidget*, GdkEvent*, gpointer) {
+  focus_lost_at = g_get_monotonic_time();
+  return FALSE;
+}
+
+static void tray_activate(gpointer user_data) {
+  GtkWindow* window = GTK_WINDOW(user_data);
+  const gboolean in_front =
+      gtk_widget_get_visible(GTK_WIDGET(window)) &&
+      (gtk_window_is_active(window) ||
+       g_get_monotonic_time() - focus_lost_at < 400 * G_TIME_SPAN_MILLISECOND);
+  if (in_front) {
+    gtk_widget_hide(GTK_WIDGET(window));
+  } else {
+    show_window(window);
+  }
+}
+
+static void tray_quit(gpointer user_data) {
+  quitting = TRUE;
+  g_application_quit(
+      G_APPLICATION(gtk_window_get_application(GTK_WINDOW(user_data))));
+}
 
 static gboolean window_delete_cb(GtkWidget* widget, GdkEvent* event,
                                  gpointer user_data) {
-  if (!minimize_on_close) return FALSE;
-  gtk_window_iconify(GTK_WINDOW(widget));
+  if (quitting || close_action == CLOSE_QUIT) return FALSE;
+  if (close_action == CLOSE_TRAY && tray_shown()) {
+    gtk_widget_hide(widget);
+  } else {
+    gtk_window_iconify(GTK_WINDOW(widget));
+  }
   return TRUE;
+}
+
+static const gchar* string_arg(FlValue* args, const char* key,
+                               const gchar* fallback) {
+  FlValue* v = fl_value_lookup_string(args, key);
+  return v != nullptr && fl_value_get_type(v) == FL_VALUE_TYPE_STRING
+             ? fl_value_get_string(v)
+             : fallback;
 }
 
 static void window_method_cb(FlMethodChannel* channel, FlMethodCall* call,
                              gpointer user_data) {
+  MyApplication* self = MY_APPLICATION(user_data);
   g_autoptr(FlMethodResponse) response = nullptr;
+  const gchar* name = fl_method_call_get_name(call);
   FlValue* args = fl_method_call_get_args(call);
-  if (strcmp(fl_method_call_get_name(call), "setMinimizeOnClose") == 0 &&
-      args != nullptr && fl_value_get_type(args) == FL_VALUE_TYPE_BOOL) {
-    minimize_on_close = fl_value_get_bool(args);
+  if (strcmp(name, "setCloseAction") == 0 && args != nullptr &&
+      fl_value_get_type(args) == FL_VALUE_TYPE_MAP) {
+    const gchar* action = string_arg(args, "action", "tray");
+    close_action = strcmp(action, "quit") == 0       ? CLOSE_QUIT
+                   : strcmp(action, "minimize") == 0 ? CLOSE_MINIMIZE
+                                                     : CLOSE_TRAY;
+    FlValue* rtl = fl_value_lookup_string(args, "rtl");
+    if (close_action == CLOSE_TRAY && self->window != nullptr) {
+      tray_start(string_arg(args, "title", "HybridSocial"),
+                 string_arg(args, "show", "HybridSocial"),
+                 string_arg(args, "quit", "Quit"),
+                 rtl != nullptr && fl_value_get_type(rtl) == FL_VALUE_TYPE_BOOL &&
+                     fl_value_get_bool(rtl),
+                 tray_activate, tray_quit, self->window);
+    } else {
+      tray_stop();
+    }
+    response = FL_METHOD_RESPONSE(fl_method_success_response_new(nullptr));
+  } else if (strcmp(name, "show") == 0) {
+    if (self->window != nullptr) show_window(self->window);
     response = FL_METHOD_RESPONSE(fl_method_success_response_new(nullptr));
   } else {
     response = FL_METHOD_RESPONSE(fl_method_not_implemented_response_new());
@@ -48,6 +119,12 @@ static void first_frame_cb(MyApplication* self, FlView* view) {
 static void my_application_activate(GApplication* application) {
   MyApplication* self = MY_APPLICATION(application);
 
+  // Started again from the menu: one window, brought back from wherever it is.
+  if (self->window != nullptr) {
+    show_window(self->window);
+    return;
+  }
+
   GtkWindow* window =
       GTK_WINDOW(gtk_application_window_new(GTK_APPLICATION(application)));
   gtk_window_set_default_size(window, 1280, 720);
@@ -64,6 +141,9 @@ static void my_application_activate(GApplication* application) {
   gtk_window_set_title(window, "HybridSocial");
   g_signal_connect(window, "delete-event", G_CALLBACK(window_delete_cb),
                    nullptr);
+  g_signal_connect(window, "focus-out-event", G_CALLBACK(window_focus_out_cb),
+                   nullptr);
+  self->window = window;
 
   g_autoptr(FlDartProject) project = fl_dart_project_new();
   fl_dart_project_set_dart_entrypoint_arguments(
@@ -91,7 +171,7 @@ static void my_application_activate(GApplication* application) {
       fl_engine_get_binary_messenger(fl_view_get_engine(view)),
       "hybridsocial/window", FL_METHOD_CODEC(codec));
   fl_method_channel_set_method_call_handler(self->window_channel,
-                                            window_method_cb, nullptr, nullptr);
+                                            window_method_cb, self, nullptr);
 
   gtk_widget_grab_focus(GTK_WIDGET(view));
 }
@@ -140,6 +220,7 @@ static void my_application_dispose(GObject* object) {
   MyApplication* self = MY_APPLICATION(object);
   g_clear_pointer(&self->dart_entrypoint_arguments, g_strfreev);
   g_clear_object(&self->window_channel);
+  tray_stop();
   G_OBJECT_CLASS(my_application_parent_class)->dispose(object);
 }
 
@@ -163,5 +244,5 @@ MyApplication* my_application_new() {
 
   return MY_APPLICATION(g_object_new(my_application_get_type(),
                                      "application-id", APPLICATION_ID, "flags",
-                                     G_APPLICATION_NON_UNIQUE, nullptr));
+                                     G_APPLICATION_DEFAULT_FLAGS, nullptr));
 }

@@ -307,13 +307,16 @@ class FeedPreferences extends StatelessWidget {
       ),
       if (CleanVoiceSwitch.offered) const CleanVoiceSwitch(),
       const SendVoiceSwitch(),
-      if (DesktopWindow.offered)
-        SwitchListTile(
-          title: Text(s('closeMinimizes')),
-          subtitle: Text(s(app.closeMinimizes ? 'closeMinimizesOn' : 'closeMinimizesOff')),
-          value: app.closeMinimizes,
-          onChanged: app.setCloseMinimizes,
+      if (DesktopWindow.offered) ...[
+        ListTile(title: Text(s('closeAction')), subtitle: Text(s('closeActionHint'))),
+        RadioGroup<String>(
+          groupValue: app.closeAction,
+          onChanged: (v) => app.setCloseAction(v!),
+          child: Column(children: [
+            for (final a in DesktopWindow.actions) RadioListTile<String>(value: a, title: Text(s('close_$a'))),
+          ]),
         ),
+      ],
     ]);
   }
 }
