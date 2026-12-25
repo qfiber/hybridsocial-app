@@ -34,13 +34,11 @@ import 'timeline.dart';
 import 'voice.dart';
 import 'widgets.dart';
 
-/// The platform's seven reactions, in the web's order and with its glyphs
+/// The platform's five reactions, in the web's order and with its glyphs
 /// (frontend/src/lib/components/post/PostActions.svelte reactionEmojis).
 const reactions = {
   'like': '👍',
   'love': '❤️',
-  'wow': '🤯',
-  'care': '🥰',
   'angry': '😡',
   'sad': '😢',
   'lol': '😂',

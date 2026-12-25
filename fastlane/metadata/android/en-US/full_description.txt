@@ -1,7 +1,7 @@
 The official app of HybridSocial, a decentralized social platform federated over ActivityPub. Your account lives on the server you choose and talks to all the others.
 
 * The app takes on your server's colours, logo and dark mode
-* Posts, threads, seven reactions, polls, quotes, scheduled posts and drafts
+* Posts, threads, five reactions, polls, quotes, scheduled posts and drafts
 * Streams (vertical video feed) and stories
 * Direct and group messages, with voice messages
 * Groups, pages, lists and content filters

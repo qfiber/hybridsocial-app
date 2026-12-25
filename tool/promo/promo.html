@@ -98,7 +98,7 @@ const shot = n => 'shots/' + lang + '-' + n + '.png';
 const T = ar ? {
   tagline: 'التطبيق الرسمي لمنصة HybridSocial', platforms: 'لأندرويد وGNU/Linux وWindows',
   feedTitle: 'كل ما يهمّك<br>في <span class="grad">خلاصة واحدة</span>', feed: [['fa-newspaper', 'الأحدث، ولك، والأبرز'], ['fa-palette', 'بشكل خادمك وألوانه'], ['fa-bolt', 'تحديث حيّ دون سحب الشاشة']],
-  reactTitle: 'سبعة تفاعلات…<br><span class="grad">بلمسة واحدة</span>', reactLead: 'اضغط مطوّلًا على الإعجاب، أو ضع الفأرة عليه في الحاسوب.',
+  reactTitle: 'خمسة تفاعلات…<br><span class="grad">بلمسة واحدة</span>', reactLead: 'اضغط مطوّلًا على الإعجاب، أو ضع الفأرة عليه في الحاسوب.',
   chatTitle: 'رسائل تصل<br><span class="grad">لحظة إرسالها</span>', chat: [['fa-microphone', 'رسائل صوتية بصوت نقي'], ['fa-check-double', 'تعرف متى وصلت ومتى قُرئت'], ['fa-image', 'صور وملفات وتفاعلات']],
   commTitle: 'مجموعات وصفحات <span class="grad">ومجتمعك كله</span>', commLead: 'انضم، وانشر، وأدر مجتمعك من جيبك.',
   deskTitle: 'وعلى <span class="grad">الحاسوب</span> أيضًا', deskLead: 'اختصارات لوحة المفاتيح، وسحب الصور ولصقها، وتحديثات من داخل التطبيق.',
@@ -108,7 +108,7 @@ const T = ar ? {
 } : {
   tagline: 'The official HybridSocial app', platforms: 'For Android, GNU/Linux and Windows',
   feedTitle: 'Everything you follow,<br><span class="grad">in one feed</span>', feed: [['fa-newspaper', 'Latest, For you, Trending'], ['fa-palette', "Your server's look and colours"], ['fa-bolt', 'Live updates, no pull to refresh']],
-  reactTitle: 'Seven reactions,<br><span class="grad">one touch</span>', reactLead: 'Long-press the like button, or rest the mouse on it on a computer.',
+  reactTitle: 'Five reactions,<br><span class="grad">one touch</span>', reactLead: 'Long-press the like button, or rest the mouse on it on a computer.',
   chatTitle: 'Messages that<br><span class="grad">arrive instantly</span>', chat: [['fa-microphone', 'Voice messages, crystal clear'], ['fa-check-double', 'See when they arrive and are read'], ['fa-image', 'Photos, files and reactions']],
   commTitle: 'Groups, pages <span class="grad">and your community</span>', commLead: 'Join, post and run your community from your pocket.',
   deskTitle: 'On your <span class="grad">computer</span> too', deskLead: 'Keyboard shortcuts, drag and paste pictures, and updates from inside the app.',
@@ -124,7 +124,7 @@ const phone = (n, cls = '') => '<div class="phone a ' + cls + '"><img src="' + s
 const scenes = [
   [0, 4.6, '<div class="scene center"><img class="logo a" src="../../assets/app-icon.png"><div class="wordmark a">HybridSocial</div><div class="lead a" style="margin-top:20px">' + T.tagline + '</div><div class="small a">' + T.platforms + '</div></div>'],
   [4.6, 11, '<div class="scene split">' + phone('home') + '<div class="copy"><h2 class="a">' + T.feedTitle + '</h2>' + list(T.feed) + '</div></div>'],
-  [11, 16.6, '<div class="scene split">' + phone('reactions') + '<div class="copy"><h2 class="a">' + T.reactTitle + '</h2><p class="lead a">' + T.reactLead + '</p><div class="emojis">' + ['👍', '❤️', '🤯', '🥰', '😡', '😢', '😂'].map(e => '<span class="emoji a">' + e + '</span>').join('') + '</div></div></div>'],
+  [11, 16.6, '<div class="scene split">' + phone('reactions') + '<div class="copy"><h2 class="a">' + T.reactTitle + '</h2><p class="lead a">' + T.reactLead + '</p><div class="emojis">' + ['👍', '❤️', '😡', '😢', '😂'].map(e => '<span class="emoji a">' + e + '</span>').join('') + '</div></div></div>'],
   [16.6, 23, '<div class="scene split"><div class="phones">' + phone('inbox', 'back') + phone('chat') + '</div><div class="copy tight"><h2 class="a">' + T.chatTitle + '</h2>' + list(T.chat) + '</div></div>'],
   [23, 29, '<div class="scene center"><h2 class="a" style="margin-bottom:16px">' + T.commTitle + '</h2><p class="lead a" style="margin-bottom:40px">' + T.commLead + '</p><div class="phones fan">' + phone('group', 'side') + phone('profile') + phone('notifications', 'side') + '</div></div>'],
   [29, 35, '<div class="scene center"><h2 class="a" style="margin-bottom:12px">' + T.deskTitle + '</h2><p class="lead a" style="margin-bottom:34px">' + T.deskLead + '</p><div class="a"><div class="monitor"><img src="' + shot('desktop') + '"></div><div class="stand"></div></div></div>'],

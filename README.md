@@ -40,7 +40,7 @@ federated over ActivityPub. Anyone can run a server. This app works like Mastodo
 | Accounts | Several accounts on several servers, quick switch, tokens in the system keychain, automatic token refresh |
 | Timelines | Home, Local, Federated, hashtags, bookmarks, infinite scroll, pull to refresh |
 | Posts | Rich text, images/video, content warnings, sensitive media, quotes, threads |
-| Actions | Reply, boost, the platform's 7 reactions (👍 ❤️ 🤗 😂 😮 😢 😠), bookmark, delete, copy link |
+| Actions | Reply, boost, the platform's 5 reactions (👍 ❤️ 😡 😢 😂), bookmark, delete, copy link |
 | Compose | Text, up to 4 media with descriptions, content warning, visibility, character limit from the server |
 | Streams | Vertical video feed: autoplay, sort, search, clips from the fediverse |
 | Stories | Strip over Home, viewer with reactions and viewers, new stories for 8, 16 or 24 hours |
