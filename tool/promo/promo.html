@@ -1,0 +1,154 @@
+<!doctype html>
+<!-- The promotional video, as frames: render.mjs opens promo.html?lang=ar|en
+     and calls seek(t) for each frame. Everything is drawn from t alone. -->
+<html>
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="../../site/assets/fontawesome/css/fontawesome.min.css">
+<link rel="stylesheet" href="../../site/assets/fontawesome/css/solid.min.css">
+<link rel="stylesheet" href="../../site/assets/fontawesome/css/brands.min.css">
+<style>
+@font-face { font-family: Rubik; src: url(../../assets/fonts/Rubik.ttf); font-weight: 300 900; }
+@font-face { font-family: Manrope; src: url(../../assets/fonts/Manrope.ttf); font-weight: 200 800; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 1920px; height: 1080px; overflow: hidden; background: #0b0a14; }
+body { font-family: Manrope, Rubik, 'Noto Color Emoji', sans-serif; color: #fff; }
+body[dir=rtl] { font-family: Rubik, 'Noto Color Emoji', sans-serif; }
+#bg { position: absolute; inset: 0; overflow: hidden; background: radial-gradient(120% 90% at 50% 0%, #1d1640 0%, #0b0a14 60%); }
+.blob { position: absolute; width: 900px; height: 900px; border-radius: 50%; filter: blur(140px); opacity: .55; }
+#b1 { background: #7c5cff; } #b2 { background: #3fb5ff; } #b3 { background: #ff5ca8; opacity: .3; }
+#grain { position: absolute; inset: 0; background-image: radial-gradient(rgba(255,255,255,.04) 1px, transparent 1px); background-size: 4px 4px; }
+.scene { position: absolute; inset: 0; opacity: 0; }
+.center { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+.split { display: flex; align-items: center; justify-content: center; gap: 120px; padding: 0 160px; }
+.copy { max-width: 760px; }
+h1 { font-size: 92px; font-weight: 800; line-height: 1.08; letter-spacing: -1px; }
+body[dir=rtl] h1 { letter-spacing: 0; line-height: 1.25; }
+h2 { font-size: 76px; font-weight: 800; line-height: 1.12; margin-bottom: 40px; }
+body[dir=rtl] h2 { line-height: 1.35; }
+.grad { background: linear-gradient(90deg, #b39cff, #6ad1ff); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.lead { font-size: 40px; color: #c9c4e6; font-weight: 500; line-height: 1.45; }
+ul { list-style: none; }
+li { font-size: 40px; font-weight: 600; margin: 22px 0; display: flex; align-items: center; gap: 24px; color: #ece9ff; }
+li i { width: 64px; height: 64px; border-radius: 20px; display: grid; place-items: center; font-size: 28px; background: rgba(124,92,255,.22); color: #c4b5ff; flex: none; }
+.phone { width: 452px; height: 960px; border-radius: 64px; padding: 16px; background: linear-gradient(145deg, #3a3550, #121019); box-shadow: 0 60px 120px rgba(0,0,0,.6), 0 0 0 2px rgba(255,255,255,.08) inset; position: relative; flex: none; }
+.phone img { width: 100%; height: 100%; border-radius: 50px; object-fit: cover; object-position: top; display: block; background: #111; }
+.phone::after { content: ''; position: absolute; top: 30px; left: 50%; width: 110px; height: 30px; margin-left: -55px; border-radius: 20px; background: #000; }
+.phones { display: flex; gap: 60px; align-items: center; }
+.monitor { width: 1240px; padding: 18px; border-radius: 28px; background: linear-gradient(145deg, #3a3550, #121019); box-shadow: 0 60px 140px rgba(0,0,0,.6); }
+.monitor img { width: 100%; display: block; border-radius: 12px; }
+.stand { width: 260px; height: 70px; margin: 0 auto; background: linear-gradient(#2a2638, #15131d); clip-path: polygon(30% 0, 70% 0, 100% 100%, 0 100%); }
+.chips { display: flex; gap: 28px; justify-content: center; margin-top: 40px; direction: ltr; }
+.chip { font-size: 34px; font-weight: 700; padding: 18px 34px; border-radius: 999px; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.14); display: flex; gap: 16px; align-items: center; }
+.emojis { display: flex; gap: 34px; margin-top: 30px; direction: ltr; }
+.emoji { font-size: 96px; font-family: 'Noto Color Emoji'; filter: drop-shadow(0 12px 24px rgba(0,0,0,.45)); }
+.cards { display: grid; grid-template-columns: repeat(2, 620px); gap: 36px; margin-top: 30px; }
+.card { padding: 40px 44px; border-radius: 36px; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.12); display: flex; gap: 32px; align-items: center; text-align: start; }
+.card i { font-size: 52px; color: #b39cff; width: 72px; text-align: center; }
+.card b { font-size: 38px; display: block; }
+.card span { font-size: 28px; color: #bdb7dd; }
+.logo { width: 260px; height: 260px; border-radius: 64px; box-shadow: 0 40px 100px rgba(124,92,255,.5); }
+.wordmark { font-size: 120px; font-weight: 800; letter-spacing: -2px; margin-top: 50px; direction: ltr; font-family: Manrope; }
+.url { font-size: 44px; font-weight: 700; margin-top: 36px; direction: ltr; padding: 22px 46px; border-radius: 999px; background: linear-gradient(90deg, #7c5cff, #3fb5ff); box-shadow: 0 20px 60px rgba(124,92,255,.45); }
+.small { font-size: 28px; color: #a7a1c9; margin-top: 30px; }
+</style>
+</head>
+<body>
+<div id="bg"><div class="blob" id="b1"></div><div class="blob" id="b2"></div><div class="blob" id="b3"></div><div id="grain"></div></div>
+<div id="stage"></div>
+<script>
+const lang = new URLSearchParams(location.search).get('lang') || 'en';
+const ar = lang === 'ar';
+document.body.dir = ar ? 'rtl' : 'ltr';
+const shot = n => 'shots/' + lang + '-' + n + '.png';
+const T = ar ? {
+  tagline: 'التطبيق الرسمي لمنصة HybridSocial', platforms: 'لأندرويد وGNU/Linux وWindows',
+  feedTitle: 'كل ما يهمّك<br>في <span class="grad">خلاصة واحدة</span>', feed: [['fa-newspaper', 'الأحدث، ولك، والأبرز'], ['fa-palette', 'بشكل خادمك وألوانه'], ['fa-bolt', 'تحديث حيّ دون سحب الشاشة']],
+  reactTitle: 'سبعة تفاعلات…<br><span class="grad">بلمسة واحدة</span>', reactLead: 'اضغط مطوّلًا على الإعجاب، أو ضع الفأرة عليه في الحاسوب.',
+  chatTitle: 'رسائل تصل<br><span class="grad">لحظة إرسالها</span>', chat: [['fa-microphone', 'رسائل صوتية بصوت نقي'], ['fa-check-double', 'تعرف متى وصلت ومتى قُرئت'], ['fa-image', 'صور وملفات وتفاعلات']],
+  commTitle: 'مجموعات وصفحات<br><span class="grad">ومجتمعك كله</span>', commLead: 'انضم، وانشر، وأدر مجتمعك من جيبك.',
+  deskTitle: 'وعلى <span class="grad">الحاسوب</span> أيضًا', deskLead: 'اختصارات لوحة المفاتيح، وسحب الصور ولصقها، وتحديثات من داخل التطبيق.',
+  valuesTitle: 'حرّ، وخاص، <span class="grad">ولك</span>',
+  values: [['fa-user-shield', 'لا متتبعات', 'لا إعلانات ولا تتبّع'], ['fa-bell', 'تنبيهات حقيقية', 'عبر UnifiedPush دون Google'], ['fa-users', 'عدة حسابات', 'على خوادم مختلفة، وتبديل بلمسة'], ['fa-code', 'مفتوح المصدر', 'برخصة AGPL-3.0']],
+  outro: 'حمّله مجانًا', note: 'نسخة تجريبية · العربية والإنجليزية',
+} : {
+  tagline: 'The official HybridSocial app', platforms: 'For Android, GNU/Linux and Windows',
+  feedTitle: 'Everything you follow,<br><span class="grad">in one feed</span>', feed: [['fa-newspaper', 'Latest, For you, Trending'], ['fa-palette', "Your server's look and colours"], ['fa-bolt', 'Live updates, no pull to refresh']],
+  reactTitle: 'Seven reactions,<br><span class="grad">one touch</span>', reactLead: 'Long-press the like button, or rest the mouse on it on a computer.',
+  chatTitle: 'Messages that<br><span class="grad">arrive instantly</span>', chat: [['fa-microphone', 'Voice messages, crystal clear'], ['fa-check-double', 'See when they arrive and are read'], ['fa-image', 'Photos, files and reactions']],
+  commTitle: 'Groups, pages<br><span class="grad">and your community</span>', commLead: 'Join, post and run your community from your pocket.',
+  deskTitle: 'On your <span class="grad">computer</span> too', deskLead: 'Keyboard shortcuts, drag and paste pictures, and updates from inside the app.',
+  valuesTitle: 'Free, private, <span class="grad">yours</span>',
+  values: [['fa-user-shield', 'No trackers', 'No ads, no tracking'], ['fa-bell', 'Real notifications', 'Through UnifiedPush, no Google'], ['fa-users', 'Many accounts', 'On different servers, one tap apart'], ['fa-code', 'Open source', 'Licensed AGPL-3.0']],
+  outro: 'Download it free', note: 'Test version · Arabic and English',
+};
+const chips = '<div class="chips"><div class="chip"><i class="fa-brands fa-android"></i>Android</div><div class="chip"><i class="fa-brands fa-linux"></i>GNU/Linux</div><div class="chip"><i class="fa-brands fa-windows"></i>Windows</div></div>';
+const list = items => '<ul>' + items.map(([i, t]) => '<li class="a"><i class="fa-solid ' + i + '"></i>' + t + '</li>').join('') + '</ul>';
+const phone = (n, cls = '') => '<div class="phone a ' + cls + '"><img src="' + shot(n) + '"></div>';
+
+// [start, end, html]
+const scenes = [
+  [0, 4.6, '<div class="scene center"><img class="logo a" src="../../assets/app-icon.png"><div class="wordmark a">HybridSocial</div><div class="lead a" style="margin-top:20px">' + T.tagline + '</div><div class="small a">' + T.platforms + '</div></div>'],
+  [4.6, 11, '<div class="scene split">' + phone('home') + '<div class="copy"><h2 class="a">' + T.feedTitle + '</h2>' + list(T.feed) + '</div></div>'],
+  [11, 16.6, '<div class="scene split">' + phone('reactions') + '<div class="copy"><h2 class="a">' + T.reactTitle + '</h2><p class="lead a">' + T.reactLead + '</p><div class="emojis">' + ['👍', '❤️', '🤯', '🥰', '😡', '😢', '😂'].map(e => '<span class="emoji a">' + e + '</span>').join('') + '</div></div></div>'],
+  [16.6, 23, '<div class="scene split"><div class="phones">' + phone('inbox', 'back') + phone('chat') + '</div><div class="copy"><h2 class="a">' + T.chatTitle + '</h2>' + list(T.chat) + '</div></div>'],
+  [23, 29, '<div class="scene center"><h2 class="a" style="margin-bottom:16px">' + T.commTitle + '</h2><p class="lead a" style="margin-bottom:40px">' + T.commLead + '</p><div class="phones fan">' + phone('group', 'side') + phone('profile') + phone('notifications', 'side') + '</div></div>'],
+  [29, 35, '<div class="scene center"><h2 class="a" style="margin-bottom:12px">' + T.deskTitle + '</h2><p class="lead a" style="margin-bottom:34px">' + T.deskLead + '</p><div class="a"><div class="monitor"><img src="' + shot('desktop') + '"></div><div class="stand"></div></div></div>'],
+  [35, 40.4, '<div class="scene center"><h2 class="a">' + T.valuesTitle + '</h2><div class="cards">' + T.values.map(([i, b, s]) => '<div class="card a"><i class="fa-solid ' + i + '"></i><div><b>' + b + '</b><span>' + s + '</span></div></div>').join('') + '</div></div>'],
+  [40.4, 46, '<div class="scene center"><img class="logo a" src="../../assets/app-icon.png" style="width:200px;height:200px"><h1 class="a" style="margin-top:46px">' + T.outro + '</h1><div class="url a">qfiber.github.io/hybridsocial-app</div><div class="a">' + chips + '</div><div class="small a">' + T.note + '</div></div>'],
+];
+const DURATION = 46;
+const stage = document.getElementById('stage');
+stage.innerHTML = scenes.map(s => s[2]).join('');
+const els = [...stage.querySelectorAll('.scene')];
+
+const clamp = x => Math.max(0, Math.min(1, x));
+const ease = x => 1 - Math.pow(1 - clamp(x), 3);
+const easeIn = x => Math.pow(clamp(x), 2);
+
+function seek(t) {
+  // Background: slow drifting light.
+  const b = (id, x, y, s) => { document.getElementById(id).style.transform = 'translate(' + x + 'px,' + y + 'px) scale(' + s + ')'; };
+  b('b1', -200 + 260 * Math.sin(t / 7), -300 + 120 * Math.cos(t / 9), 1 + .1 * Math.sin(t / 5));
+  b('b2', 1200 + 200 * Math.cos(t / 8), 300 + 160 * Math.sin(t / 6), 1);
+  b('b3', 500 + 300 * Math.sin(t / 11), 600 + 100 * Math.cos(t / 7), .8);
+  scenes.forEach(([start, end], i) => {
+    const el = els[i];
+    const local = t - start;
+    const fadeIn = i === 0 ? clamp(local / .6 + 1) : ease(local / .5);
+    const fadeOut = i === scenes.length - 1 ? 1 : 1 - easeIn((t - (end - .45)) / .45);
+    const o = t < start - .01 || t > end ? 0 : Math.min(fadeIn, fadeOut);
+    el.style.opacity = o;
+    el.style.visibility = o > 0 ? 'visible' : 'hidden';
+    if (o <= 0) return;
+    // A slow push in, and a lift on the way out.
+    el.style.transform = 'scale(' + (1.02 - .02 * ease(local / (end - start))) + ') translateY(' + (-30 * (1 - fadeOut)) + 'px)';
+    [...el.querySelectorAll('.a')].forEach((a, k) => {
+      const p = ease((local - .15 - k * .12) / .7);
+      const fan = a.classList.contains('side') ? (a === a.parentElement.firstElementChild ? -1 : 1) : 0;
+      const back = a.classList.contains('back');
+      if (a.classList.contains('emoji')) {
+        const q = ease((local - .9 - k * .08) / .45);
+        a.style.opacity = q;
+        a.style.transform = 'translateY(' + (40 * (1 - q)) + 'px) scale(' + (.4 + .6 * q + .08 * Math.sin(Math.max(0, local - 1.6 - k * .15) * 4) * Math.exp(-Math.max(0, local - 1.6) * 1.2)) + ')';
+        return;
+      }
+      a.style.opacity = p;
+      let tr = 'translateY(' + (60 * (1 - p)) + 'px)';
+      if (a.classList.contains('phone')) {
+        const float = 8 * Math.sin((t + k) * 1.3);
+        tr = 'translateY(' + (120 * (1 - p) + float) + 'px)';
+        if (fan) tr += ' rotate(' + (fan * 7 * p) + 'deg) translateY(' + (40 * p) + 'px) scale(.9)';
+        if (back) tr += ' scale(.86) translateY(30px)';
+      }
+      if (a.classList.contains('logo')) tr = 'scale(' + (.6 + .4 * p) + ') rotate(' + (-8 * (1 - p)) + 'deg)';
+      a.style.transform = tr;
+    });
+  });
+}
+window.seek = seek;
+window.DURATION = DURATION;
+seek(0);
+</script>
+</body>
+</html>
