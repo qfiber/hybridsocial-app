@@ -35,6 +35,10 @@ li i { width: 64px; height: 64px; border-radius: 20px; display: grid; place-item
 .phone img { width: 100%; height: 100%; border-radius: 50px; object-fit: cover; object-position: top; display: block; background: #111; }
 .phone::after { content: ''; position: absolute; top: 30px; left: 50%; width: 110px; height: 30px; margin-left: -55px; border-radius: 20px; background: #000; }
 .phones { display: flex; gap: 60px; align-items: center; }
+.fan .phone { width: 360px; height: 764px; border-radius: 54px; }
+.fan .phone img { border-radius: 42px; }
+.tight h2 { font-size: 64px; }
+.tight { max-width: 680px; }
 .monitor { width: 1240px; padding: 18px; border-radius: 28px; background: linear-gradient(145deg, #3a3550, #121019); box-shadow: 0 60px 140px rgba(0,0,0,.6); }
 .monitor img { width: 100%; display: block; border-radius: 12px; }
 .stand { width: 260px; height: 70px; margin: 0 auto; background: linear-gradient(#2a2638, #15131d); clip-path: polygon(30% 0, 70% 0, 100% 100%, 0 100%); }
@@ -66,7 +70,7 @@ const T = ar ? {
   feedTitle: 'كل ما يهمّك<br>في <span class="grad">خلاصة واحدة</span>', feed: [['fa-newspaper', 'الأحدث، ولك، والأبرز'], ['fa-palette', 'بشكل خادمك وألوانه'], ['fa-bolt', 'تحديث حيّ دون سحب الشاشة']],
   reactTitle: 'سبعة تفاعلات…<br><span class="grad">بلمسة واحدة</span>', reactLead: 'اضغط مطوّلًا على الإعجاب، أو ضع الفأرة عليه في الحاسوب.',
   chatTitle: 'رسائل تصل<br><span class="grad">لحظة إرسالها</span>', chat: [['fa-microphone', 'رسائل صوتية بصوت نقي'], ['fa-check-double', 'تعرف متى وصلت ومتى قُرئت'], ['fa-image', 'صور وملفات وتفاعلات']],
-  commTitle: 'مجموعات وصفحات<br><span class="grad">ومجتمعك كله</span>', commLead: 'انضم، وانشر، وأدر مجتمعك من جيبك.',
+  commTitle: 'مجموعات وصفحات <span class="grad">ومجتمعك كله</span>', commLead: 'انضم، وانشر، وأدر مجتمعك من جيبك.',
   deskTitle: 'وعلى <span class="grad">الحاسوب</span> أيضًا', deskLead: 'اختصارات لوحة المفاتيح، وسحب الصور ولصقها، وتحديثات من داخل التطبيق.',
   valuesTitle: 'حرّ، وخاص، <span class="grad">ولك</span>',
   values: [['fa-user-shield', 'لا متتبعات', 'لا إعلانات ولا تتبّع'], ['fa-bell', 'تنبيهات حقيقية', 'عبر UnifiedPush دون Google'], ['fa-users', 'عدة حسابات', 'على خوادم مختلفة، وتبديل بلمسة'], ['fa-code', 'مفتوح المصدر', 'برخصة AGPL-3.0']],
@@ -76,7 +80,7 @@ const T = ar ? {
   feedTitle: 'Everything you follow,<br><span class="grad">in one feed</span>', feed: [['fa-newspaper', 'Latest, For you, Trending'], ['fa-palette', "Your server's look and colours"], ['fa-bolt', 'Live updates, no pull to refresh']],
   reactTitle: 'Seven reactions,<br><span class="grad">one touch</span>', reactLead: 'Long-press the like button, or rest the mouse on it on a computer.',
   chatTitle: 'Messages that<br><span class="grad">arrive instantly</span>', chat: [['fa-microphone', 'Voice messages, crystal clear'], ['fa-check-double', 'See when they arrive and are read'], ['fa-image', 'Photos, files and reactions']],
-  commTitle: 'Groups, pages<br><span class="grad">and your community</span>', commLead: 'Join, post and run your community from your pocket.',
+  commTitle: 'Groups, pages <span class="grad">and your community</span>', commLead: 'Join, post and run your community from your pocket.',
   deskTitle: 'On your <span class="grad">computer</span> too', deskLead: 'Keyboard shortcuts, drag and paste pictures, and updates from inside the app.',
   valuesTitle: 'Free, private, <span class="grad">yours</span>',
   values: [['fa-user-shield', 'No trackers', 'No ads, no tracking'], ['fa-bell', 'Real notifications', 'Through UnifiedPush, no Google'], ['fa-users', 'Many accounts', 'On different servers, one tap apart'], ['fa-code', 'Open source', 'Licensed AGPL-3.0']],
@@ -91,7 +95,7 @@ const scenes = [
   [0, 4.6, '<div class="scene center"><img class="logo a" src="../../assets/app-icon.png"><div class="wordmark a">HybridSocial</div><div class="lead a" style="margin-top:20px">' + T.tagline + '</div><div class="small a">' + T.platforms + '</div></div>'],
   [4.6, 11, '<div class="scene split">' + phone('home') + '<div class="copy"><h2 class="a">' + T.feedTitle + '</h2>' + list(T.feed) + '</div></div>'],
   [11, 16.6, '<div class="scene split">' + phone('reactions') + '<div class="copy"><h2 class="a">' + T.reactTitle + '</h2><p class="lead a">' + T.reactLead + '</p><div class="emojis">' + ['👍', '❤️', '🤯', '🥰', '😡', '😢', '😂'].map(e => '<span class="emoji a">' + e + '</span>').join('') + '</div></div></div>'],
-  [16.6, 23, '<div class="scene split"><div class="phones">' + phone('inbox', 'back') + phone('chat') + '</div><div class="copy"><h2 class="a">' + T.chatTitle + '</h2>' + list(T.chat) + '</div></div>'],
+  [16.6, 23, '<div class="scene split"><div class="phones">' + phone('inbox', 'back') + phone('chat') + '</div><div class="copy tight"><h2 class="a">' + T.chatTitle + '</h2>' + list(T.chat) + '</div></div>'],
   [23, 29, '<div class="scene center"><h2 class="a" style="margin-bottom:16px">' + T.commTitle + '</h2><p class="lead a" style="margin-bottom:40px">' + T.commLead + '</p><div class="phones fan">' + phone('group', 'side') + phone('profile') + phone('notifications', 'side') + '</div></div>'],
   [29, 35, '<div class="scene center"><h2 class="a" style="margin-bottom:12px">' + T.deskTitle + '</h2><p class="lead a" style="margin-bottom:34px">' + T.deskLead + '</p><div class="a"><div class="monitor"><img src="' + shot('desktop') + '"></div><div class="stand"></div></div></div>'],
   [35, 40.4, '<div class="scene center"><h2 class="a">' + T.valuesTitle + '</h2><div class="cards">' + T.values.map(([i, b, s]) => '<div class="card a"><i class="fa-solid ' + i + '"></i><div><b>' + b + '</b><span>' + s + '</span></div></div>').join('') + '</div></div>'],
