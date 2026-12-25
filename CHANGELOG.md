@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.0-beta.18 — 2026-12-25
 
 - Five reactions, as on the website: 👍 ❤️ 😡 😢 😂. 🤯 and 🥰 are gone, and the server shows those already left as 👍.
   The premium ones still come from the server. The reaction tray on a computer now puts five to a row.
