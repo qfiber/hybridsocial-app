@@ -48,7 +48,7 @@ class ReactionDial {
 
   /// Premium reactions sit on a second, wider arc; the web stops at 12 too.
   static const _outer = 162.0, _maxPremium = 7;
-  static const _radius = 104.0;
+  static const _radius = 96.0;
   static const _hit = 34.0;
 
   bool get isOpen => _entry != null;
