@@ -13,6 +13,7 @@ import 'package:workmanager/workmanager.dart';
 import '../l10n/strings.dart';
 import 'api.dart';
 import 'auth.dart';
+import 'desktop_window.dart';
 import 'models.dart';
 import 'outbox.dart';
 
@@ -92,6 +93,8 @@ class Notify {
         onDidReceiveNotificationResponse: (r) {
           final t = parseTap(r.payload);
           if (t != null) taps.add(t);
+          // Hidden in the tray or minimized: the window comes forward.
+          unawaited(DesktopWindow.show());
         },
       );
       _ready = true;
@@ -137,7 +140,7 @@ class Notify {
 
   static String _lang() {
     final l = WidgetsBinding.instance.platformDispatcher.locale.languageCode;
-    return l == 'ar' ? 'ar' : 'en';
+    return S.pick(l);
   }
 
   static String titleFor(S s, AppNotification n) {

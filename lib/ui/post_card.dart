@@ -1,7 +1,5 @@
 import 'package:cached_network_image/cached_network_image.dart';
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
-import 'package:http/http.dart' as http;
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -30,6 +28,7 @@ import 'mute.dart';
 import 'pages_screen.dart';
 import 'post_actions.dart';
 import 'post_screen.dart';
+import 'save_media.dart';
 import 'profile_screen.dart';
 import 'timeline.dart';
 import 'voice.dart';
@@ -345,31 +344,7 @@ class _PostCardState extends State<PostCard> {
   }
 
   /// Asks where to save the video, then writes it there as it downloads.
-  Future<void> _download(Media m) async {
-    final s = S.of(context);
-    final messenger = ScaffoldMessenger.of(context);
-    void say(String t) => messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(t)));
-    final url = Uri.parse(m.url);
-    final client = http.Client();
-    try {
-      final r = await client.send(http.Request('GET', url)).timeout(const Duration(seconds: 30));
-      if (r.statusCode != 200) throw http.ClientException('HTTP ${r.statusCode}', url);
-      final ext = RegExp(r'\.(mp4|webm|mov|m4v|ogv)$', caseSensitive: false).firstMatch(url.path)?.group(1)?.toLowerCase() ?? 'mp4';
-      final name = 'video-${p.id}.$ext';
-      say(s('downloading'));
-      final saved = FilePicker.supportsSaveFileFromStream
-          ? await FilePicker.saveFileFromStream(fileName: name, mimeType: 'video/$ext', data: r.stream.map(Uint8List.fromList))
-          : await FilePicker.saveFile(fileName: name, mimeType: 'video/$ext', bytes: await r.stream.toBytes());
-      saved == null ? messenger.hideCurrentSnackBar() : say(s('downloaded'));
-    } catch (_) {
-      say(s('downloadFallback'));
-      openExternal(url);
-    } finally {
-      client.close();
-    }
-  }
+  Future<void> _download(Media m) => saveMedia(context, m, id: p.id);
 
   /// What the menu does without an account.
   static const _forAnyone = {'origin', 'share', 'copy', 'download', 'history', 'hide'};

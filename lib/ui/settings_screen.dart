@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../core/auth.dart';
 import '../core/notify.dart';
 import '../core/updates.dart';
+import '../l10n/languages.dart';
 import '../l10n/strings.dart';
 import '../state/app_state.dart';
 import 'account_settings.dart';
@@ -19,7 +20,7 @@ import 'welcome_screen.dart';
 import 'waiting_screen.dart';
 import 'widgets.dart';
 
-const appVersion = '0.1.0-beta.16';
+const appVersion = '0.1.0-beta.17';
 const repoUrl = 'https://github.com/qfiber/hybridsocial-app';
 
 typedef _Section = ({IconData icon, String title, String hint, Widget page});
@@ -293,7 +294,7 @@ class _AppearancePageState extends State<AppearancePage> {
       ('light', Icons.light_mode),
       ('dark', Icons.dark_mode),
     ];
-    final languages = [(null, s('lang_system')), ('ar', 'العربية'), ('en', 'English')];
+    final languages = <(String?, String)>[(null, s('lang_system')), for (final l in appLanguages) (l.code, l.name)];
 
     Widget fold(int i, IconData icon, String title, String chosen, Widget options) => Card(
           margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
@@ -341,6 +342,10 @@ class _AppearancePageState extends State<AppearancePage> {
               onChanged: app.setLang,
               child: Column(children: [
                 for (final (value, name) in languages) RadioListTile<String?>(value: value, title: Text(name)),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                  child: Text(s('langMoreHint'), style: Theme.of(context).textTheme.bodySmall),
+                ),
               ]),
             ),
           ),

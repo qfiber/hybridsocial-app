@@ -105,6 +105,12 @@ html[lang=en] [data-en]{display:revert}
   .steps{grid-template-columns:1fr}
   header nav a{display:none}
 }
+/* The promotional video: wide on a computer, tall on a phone. */
+.promo{display:flex;justify-content:center;margin-top:24px}
+.promo video{width:100%;max-width:960px;aspect-ratio:16/9;border-radius:18px;background:#000;box-shadow:0 20px 60px rgba(0,0,0,.35)}
+.promo video[data-tall]{max-width:380px;aspect-ratio:9/16}
+@media (orientation:landscape) and (min-width:700px){.promo video[data-tall]{display:none!important}}
+@media (orientation:portrait),(max-width:699px){.promo video[data-wide]{display:none!important}}
 </style>
 </head>
 <body>
@@ -185,6 +191,19 @@ html[lang=en] [data-en]{display:revert}
   </div>
 </section>
 
+<section id="promo">
+  <div class="wrap">
+    <h2><span data-ar>شاهد التطبيق</span><span data-en>See it in action</span></h2>
+    <p class="sub"><span data-ar>دقيقة تقريبًا عمّا يفعله HybridSocial.</span><span data-en>Under a minute on what HybridSocial does.</span></p>
+    <div class="promo">
+      <video data-ar data-wide controls playsinline preload="none" poster="promo/promo-wide-ar.jpg" aria-label="مقطع تعريفي بالتطبيق"><source src="promo/promo-wide-ar.mp4" type="video/mp4"></video>
+      <video data-ar data-tall controls playsinline preload="none" poster="promo/promo-tall-ar.jpg" aria-label="مقطع تعريفي بالتطبيق"><source src="promo/promo-tall-ar.mp4" type="video/mp4"></video>
+      <video data-en data-wide controls playsinline preload="none" poster="promo/promo-wide-en.jpg" aria-label="A short video about the app"><source src="promo/promo-wide-en.mp4" type="video/mp4"></video>
+      <video data-en data-tall controls playsinline preload="none" poster="promo/promo-tall-en.jpg" aria-label="A short video about the app"><source src="promo/promo-tall-en.mp4" type="video/mp4"></video>
+    </div>
+  </div>
+</section>
+
 <section id="features">
   <div class="wrap">
     <h2><span data-ar>الميزات</span><span data-en>Features</span></h2>
@@ -211,8 +230,8 @@ html[lang=en] [data-en]{display:revert}
       <div class="card"><div class="ic"><i class="fa-solid fa-microphone" aria-hidden="true"></i></div><h3><span data-ar>صوت أنقى</span><span data-en>Clearer voice</span></h3><p data-ar>تنقية صوت الرسائل الصوتية من الضجيج المحيط (Android)، وخيار لإرسالها فور انتهاء التسجيل.</p><p data-en>Voice messages with less background noise (Android), and an option to send them the moment recording stops.</p></div>
       <div class="card"><div class="ic"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i></div><h3><span data-ar>التوثيق والتظلّم</span><span data-en>Verification and appeals</span></h3><p data-ar>اطلب شارة التوثيق بالمراجعة أو بتزكية من يعرفونك، واعرف لماذا أُزيل محتواك وتظلَّم من داخل التطبيق.</p><p data-en>Ask for a verified badge, by review or with vouches from people who know you; see why something of yours was removed, and appeal in the app.</p></div>
       <div class="card"><div class="ic"><i class="fa-solid fa-eye" aria-hidden="true"></i></div><h3><span data-ar>تصفّح قبل التسجيل</span><span data-en>Look around first</span></h3><p data-ar>اقرأ المنشورات العامة والبث والملفات الشخصية داخل التطبيق قبل إنشاء حساب.</p><p data-en>Read public posts, Streams and profiles inside the app before making an account.</p></div>
-      <div class="card"><div class="ic"><i class="fa-solid fa-language" aria-hidden="true"></i></div><h3><span data-ar>عربي وإنجليزي</span><span data-en>Arabic & English</span></h3><p data-ar>واجهة كاملة من اليمين لليسار، وتتبع لغة جهازك.</p><p data-en>Full right-to-left interface, following your device language.</p></div>
-      <div class="card"><div class="ic"><i class="fa-solid fa-desktop" aria-hidden="true"></i></div><h3><span data-ar>على الحاسوب أيضًا</span><span data-en>On your computer too</span></h3><p data-ar>GNU/Linux وWindows، مع اختصارات لوحة المفاتيح وتشغيل المقاطع داخل التطبيق، والتفاعل بوضع الفأرة، وسحب الصور ولصقها، والتصغير إلى شريط المهام عند الإغلاق.</p><p data-en>GNU/Linux and Windows, with keyboard shortcuts, videos playing inside the app, reactions on hover, pictures dragged or pasted in, and closing to the taskbar.</p></div>
+      <div class="card"><div class="ic"><i class="fa-solid fa-language" aria-hidden="true"></i></div><h3><span data-ar>13 لغة</span><span data-en>13 languages</span></h3><p data-ar>العربية والإنجليزية كاملتان بواجهة من اليمين لليسار، واختيار بين لغات الموقع الثلاث عشرة، تصل ترجماتها من Weblate.</p><p data-en>Arabic and English in full, with a right-to-left interface, and a choice of the website's thirteen languages as their translations arrive from Weblate.</p></div>
+      <div class="card"><div class="ic"><i class="fa-solid fa-desktop" aria-hidden="true"></i></div><h3><span data-ar>على الحاسوب أيضًا</span><span data-en>On your computer too</span></h3><p data-ar>GNU/Linux وWindows، مع اختصارات لوحة المفاتيح وتشغيل المقاطع داخل التطبيق، والتفاعل بوضع الفأرة، وسحب الصور ولصقها، وأيقونة بجانب الساعة يختفي فيها التطبيق عند إغلاق نافذته.</p><p data-en>GNU/Linux and Windows, with keyboard shortcuts, videos playing inside the app, reactions on hover, pictures dragged or pasted in, and an icon by the clock the app hides in when its window is closed.</p></div>
       <div class="card"><div class="ic"><i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i></div><h3><span data-ar>تحديثات من داخله</span><span data-en>Updates from inside</span></h3><p data-ar>نسخ مستقرة وتجريبية تختار ما تريد منها، وتنزيل يكمل من حيث توقف، ولا يُثبَّت ملف إلا بعد مطابقة بصمته. (Android وGNU/Linux وWindows)</p><p data-en>Stable and test versions, as you choose, a download that goes on where it stopped, and nothing installed unless its checksum matches. (Android, GNU/Linux, Windows)</p></div>
       <div class="card"><div class="ic"><i class="fa-solid fa-universal-access" aria-hidden="true"></i></div><h3><span data-ar>للجميع</span><span data-en>For everyone</span></h3><p data-ar>أزرار بحجم الإصبع، واسم لكل زر يقرؤه قارئ الشاشة، وشاشات تتسع لأكبر حجم للخط.</p><p data-en>Finger-sized buttons, a name for every button that a screen reader can say, and screens that fit the largest text.</p></div>
       <div class="card"><div class="ic"><i class="fa-solid fa-lock-open" aria-hidden="true"></i></div><h3><span data-ar>حر ومفتوح</span><span data-en>Free and open</span></h3><p data-ar>رخصة AGPL-3.0 مثل المنصة، ولا متتبعات.</p><p data-en>AGPL-3.0 like the platform, and no trackers.</p></div>
@@ -330,6 +349,7 @@ html[lang=en] [data-en]{display:revert}
 // Language: Arabic by default, English on request or from the browser; remembered.
 const html = document.documentElement, btn = document.getElementById('lang'), btnLabel = document.getElementById('langLabel');
 function setLang(l){
+  document.querySelectorAll('.promo video').forEach(v => v.pause());
   html.lang = l; html.dir = l === 'ar' ? 'rtl' : 'ltr';
   btnLabel.textContent = l === 'ar' ? 'English' : 'العربية';
   document.title = l === 'ar' ? 'HybridSocial — التطبيق الرسمي' : 'HybridSocial — the official app';

@@ -1,21 +1,32 @@
 import 'package:flutter/widgets.dart';
 
+import 'languages.dart';
+import 'strings_more.dart';
 import 'strings_social.dart';
 import 'strings_web.dart';
 
-/// App texts in Arabic and English. Short labels; details go in tooltips
-/// and subtitles. Add a language by adding a map with the same keys.
+/// App texts in Arabic and English, and the website's other languages as far
+/// as it has them (strings_more.dart); the rest shows in English. Short labels;
+/// details go in tooltips and subtitles.
 class S {
   final String lang;
   S(this.lang);
 
-  static const supported = [Locale('ar'), Locale('en')];
+  /// [appLanguages], English first: a device language the app doesn't offer
+  /// opens it in English.
+  static const supported = [
+    Locale('en'), Locale('ar'), Locale('he'), Locale('es'), Locale('fr'), Locale('de'), Locale('ja'), //
+    Locale('zh'), Locale('ko'), Locale('pt'), Locale('ru'), Locale('fa'), Locale('tr'),
+  ];
 
-  static S of(BuildContext c) => S(Localizations.localeOf(c).languageCode == 'ar' ? 'ar' : 'en');
+  static S of(BuildContext c) => S(pick(Localizations.localeOf(c).languageCode));
+
+  /// [code] when the app offers it, else English.
+  static String pick(String code) => appLanguages.any((l) => l.code == code) ? code : 'en';
 
   String t(String key) {
     for (final l in [lang, 'en']) {
-      final v = _m[l]?[key] ?? socialStrings[l]?[key] ?? webStrings[l]?[key];
+      final v = _m[l]?[key] ?? socialStrings[l]?[key] ?? webStrings[l]?[key] ?? moreStrings[l]?[key];
       if (v != null) return v;
     }
     return key;
@@ -51,9 +62,13 @@ class S {
       'cleanVoiceNone': 'هذا الهاتف لا يوفّر تنقية الصوت.',
       'voiceSendAtOnce': 'إرسال الرسالة الصوتية فور انتهاء التسجيل',
       'voiceSendAtOnceHint': 'دون الاستماع إليها قبل الإرسال. تُحفظ على هذا الجهاز.',
-      'closeMinimizes': 'إغلاق النافذة يصغّرها إلى شريط المهام',
-      'closeMinimizesOn': 'يبقى التطبيق يعمل وتصلك تنبيهاته، وزرّه في شريط المهام يعيده.',
-      'closeMinimizesOff': 'إغلاق النافذة يُنهي التطبيق.',
+      'closeAction': 'عند إغلاق النافذة',
+      'closeActionHint': 'يبقى التطبيق يعمل وتصلك تنبيهاته ما لم تختر إنهاءه. إن لم يكن في سطح المكتب مكان للأيقونات بجانب الساعة، تُصغَّر النافذة إلى شريط المهام.',
+      'close_tray': 'إخفاؤه في منطقة الأيقونات بجانب الساعة',
+      'close_minimize': 'تصغيره إلى شريط المهام',
+      'close_quit': 'إنهاء التطبيق',
+      'trayShow': 'إظهار HybridSocial أو إخفاؤه',
+      'trayQuit': 'إنهاء HybridSocial',
       'offline': 'لا يوجد اتصال بالخادم. ترى ما حُفظ على هذا الجهاز.',
       'signIn': 'تسجيل الدخول',
       'noKeyring': 'لا توجد حلقة مفاتيح على هذا الحاسوب، فسيُحفظ تسجيل دخولك في ملف لا يقرؤه إلا حسابك على الحاسوب.',
@@ -263,6 +278,7 @@ class S {
       'mode_dark': 'داكن',
       'language': 'اللغة',
       'lang_system': 'لغة النظام',
+      'langMoreHint': 'ما لم يُترجم بعد إلى لغتك يظهر بالإنجليزية. تُترجم نصوص الموقع على Weblate، ويأخذها التطبيق منه.',
       'push': 'التنبيهات الفورية',
       'pushOn': 'مفعّلة',
       'pushOff': 'متوقفة',
@@ -477,6 +493,10 @@ class S {
       'downloading': 'جارٍ التنزيل…',
       'downloaded': 'حُفظ المقطع',
       'downloadFallback': 'تعذّر التنزيل مباشرة. سيُفتح المقطع في المتصفح لتحفظه.',
+      'download': 'تنزيل',
+      'imageSaved': 'حُفظت الصورة',
+      'fileSaved': 'حُفظ الملف',
+      'downloadFallbackFile': 'تعذّر التنزيل مباشرة. سيُفتح الملف في المتصفح لتحفظه.',
       'chatWith': 'الدردشة مع {acct}',
       'shareToGroup': 'مشاركة إلى مجموعة',
       'noGroups': 'لم تنضمّ إلى أي مجموعة بعد',
@@ -521,9 +541,13 @@ class S {
       'cleanVoiceNone': 'This phone has no noise reduction.',
       'voiceSendAtOnce': 'Send voice messages as soon as recording stops',
       'voiceSendAtOnceHint': 'Without listening to them first. Saved on this device.',
-      'closeMinimizes': 'Closing the window minimizes it to the taskbar',
-      'closeMinimizesOn': 'The app keeps running and notifying; its taskbar button brings it back.',
-      'closeMinimizesOff': 'Closing the window quits the app.',
+      'closeAction': 'When the window is closed',
+      'closeActionHint': 'The app keeps running and notifying unless you choose to quit. Where the desktop has no tray by the clock, the window minimizes to the taskbar instead.',
+      'close_tray': 'Hide it in the tray, by the clock',
+      'close_minimize': 'Minimize it to the taskbar',
+      'close_quit': 'Quit the app',
+      'trayShow': 'Show or hide HybridSocial',
+      'trayQuit': 'Quit HybridSocial',
       'offline': 'Can\'t reach the server. You\'re seeing what was saved on this device.',
       'signIn': 'Sign in',
       'noKeyring': 'This computer has no keyring, so your sign-in will be kept in a file that only your user account can read.',
@@ -733,6 +757,7 @@ class S {
       'mode_dark': 'Dark',
       'language': 'Language',
       'lang_system': 'System language',
+      'langMoreHint': "What isn't translated into your language yet shows in English. The website's texts are translated on Weblate, and the app takes them from there.",
       'push': 'Push notifications',
       'pushOn': 'On',
       'pushOff': 'Off',
@@ -941,6 +966,10 @@ class S {
       'downloading': 'Downloading…',
       'downloaded': 'Video saved',
       'downloadFallback': "Couldn't download it directly. Opening it in the browser so you can save it.",
+      'download': 'Download',
+      'imageSaved': 'Picture saved',
+      'fileSaved': 'File saved',
+      'downloadFallbackFile': "Couldn't download it directly. Opening it in the browser so you can save it.",
       'chatWith': 'Chat with {acct}',
       'shareToGroup': 'Share to group',
       'noGroups': "You haven't joined any groups yet",

@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.1.0-beta.17 — 2026-12-25
+
+- On a computer, an icon in the tray by the clock: a click shows or hides the window, and its menu has "Show or
+  hide" and "Quit". On GNU/Linux it is a StatusNotifierItem (KDE Plasma, Xfce, Cinnamon, MATE, Budgie, LXQt, and
+  GNOME with the AppIndicator extension), or the older XEmbed tray where a panel has only that; on Windows it sits in
+  the notification area. A setting, "When the window is closed", chooses between hiding the app there (the
+  default), minimizing it to the taskbar and quitting; where the desktop has no tray, closing minimizes instead.
+- One window: starting the app again from the menu brings back the window already open, also from the tray,
+  instead of opening a second one (GNU/Linux and Windows). A clicked notification brings the window forward too.
+- Pictures can be saved: the full-screen viewer has a download button, for pictures, videos and sounds alike.
+- Thirteen languages to choose from in the settings, as on the website: Arabic and English in full, and Hebrew,
+  Spanish, French, German, Japanese, Chinese, Korean, Portuguese, Russian, Persian and Turkish showing English
+  until their translations come from the website (tool/l10n/import_web.dart brings them in). Hebrew and Persian run
+  right to left. A device language the app doesn't offer now opens it in English rather than Arabic.
+- Streams on a computer: some clips showed small in the middle of their frame, because the player told a 9:16 clip
+  as nearly square at the start. The frame now takes the picture's own size, and the server's when it knows it.
+- The reaction tray on a computer puts seven to a row: the seven reactions alone on the first, premium ones under
+  them. Reactions are drawn from the colour emoji font by name, so a plain system font can't draw them in black and
+  white.
+
 ## 0.1.0-beta.16 — 2026-12-25
 
 - Voice messages: a long press on the microphone button now also offers "Send voice messages as soon as recording

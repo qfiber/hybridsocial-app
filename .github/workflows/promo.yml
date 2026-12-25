@@ -1,7 +1,9 @@
 name: Promo video
 
-# The promotional video in Arabic and English: screenshots of the app drawn by
-# tool/promo/shots_test.dart, then tool/promo/promo.html filmed frame by frame.
+# The promotional video in Arabic and English, wide (1920×1080) and tall
+# (1080×1920): screenshots of the app drawn by tool/promo/shots_test.dart, then
+# tool/promo/promo.html filmed frame by frame. Each job also makes the lighter
+# copy and the cover picture the website shows (site/promo/).
 on:
   workflow_dispatch:
   pull_request:
@@ -14,6 +16,10 @@ jobs:
   video:
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    strategy:
+      matrix:
+        lang: [ar, en]
+        format: [wide, tall]
     steps:
       # This repository uses SHA-256 object IDs, which actions/checkout
       # cannot fetch yet: check out with plain git instead.
@@ -32,19 +38,25 @@ jobs:
       - run: flutter pub get
       - name: Screenshots
         run: flutter test tool/promo/shots_test.dart --dart-define=SHOTS=tool/promo/shots
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: promo-shots
-          path: tool/promo/shots
       # Node and Chrome come with the runner.
       - name: Film
         working-directory: tool/promo
         run: |
           npm init -y >/dev/null
           npm i --no-save puppeteer-core@23
-          node render.mjs ar HybridSocial-promo-ar.mp4
-          node render.mjs en HybridSocial-promo-en.mp4
+          node render.mjs ${{ matrix.lang }} HybridSocial-promo-${{ matrix.format }}-${{ matrix.lang }}.mp4 ${{ matrix.format }}
+      - name: Copy for the website
+        working-directory: tool/promo
+        run: |
+          f=${{ matrix.format }}; l=${{ matrix.lang }}
+          size=$([ "$f" = tall ] && echo 720:1280 || echo 1280:720)
+          mkdir -p web
+          ffmpeg -y -v error -i HybridSocial-promo-$f-$l.mp4 -vf scale=$size -c:v libx264 -preset slow -crf 27 -pix_fmt yuv420p -c:a aac -b:a 112k -movflags +faststart web/promo-$f-$l.mp4
+          ffmpeg -y -v error -ss 2.2 -i HybridSocial-promo-$f-$l.mp4 -frames:v 1 -vf scale=$size -q:v 4 web/promo-$f-$l.jpg
+          ls -la web
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: promo-video
-          path: tool/promo/HybridSocial-promo-*.mp4
+          name: promo-${{ matrix.format }}-${{ matrix.lang }}
+          path: |
+            tool/promo/HybridSocial-promo-*.mp4
+            tool/promo/web/
