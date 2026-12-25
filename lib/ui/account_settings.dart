@@ -2,6 +2,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../core/desktop_window.dart';
 import '../core/filters.dart';
 import '../core/models.dart';
 import '../core/social.dart';
@@ -305,6 +306,14 @@ class FeedPreferences extends StatelessWidget {
         onChanged: app.setRemoteMedia,
       ),
       if (CleanVoiceSwitch.offered) const CleanVoiceSwitch(),
+      const SendVoiceSwitch(),
+      if (DesktopWindow.offered)
+        SwitchListTile(
+          title: Text(s('closeMinimizes')),
+          subtitle: Text(s(app.closeMinimizes ? 'closeMinimizesOn' : 'closeMinimizesOff')),
+          value: app.closeMinimizes,
+          onChanged: app.setCloseMinimizes,
+        ),
     ]);
   }
 }

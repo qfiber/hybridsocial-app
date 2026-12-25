@@ -46,3 +46,9 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+tool/promo/shots/
+tool/promo/frames-*/
+tool/promo/node_modules/
+tool/promo/package*.json
+tool/promo/music-*.txt
+tool/promo/*.mp4

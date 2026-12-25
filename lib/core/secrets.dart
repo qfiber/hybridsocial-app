@@ -7,6 +7,8 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'linux_keyring.dart';
+
 /// The computer's keyring is there but would not open: the user closed the
 /// password prompt, or it stopped answering. What it holds is not lost.
 class KeyringLocked implements Exception {
@@ -20,14 +22,16 @@ class KeyringLocked implements Exception {
 /// once there is one. A keyring that has held our data before is never
 /// replaced by the file: that would look like being signed out.
 class Secrets {
-  Secrets({bool? mayLackKeyring, Future<Directory> Function()? folder})
+  Secrets({bool? mayLackKeyring, Future<Directory> Function()? folder, bool? ownLinuxKeyring})
       : _mayLackKeyring = mayLackKeyring ?? (!kIsWeb && Platform.isLinux),
-        _folder = folder ?? getApplicationSupportDirectory;
+        _folder = folder ?? getApplicationSupportDirectory,
+        // Tests talk to the plugin's stand-in, not the computer's keyring.
+        _keyring = (ownLinuxKeyring ?? (!kIsWeb && Platform.isLinux && !Platform.environment.containsKey('FLUTTER_TEST'))) ? _Libsecret() : const _Plugin();
 
   static final instance = Secrets();
   static const _usedKey = 'keyring_used';
 
-  static const _keyring = FlutterSecureStorage(aOptions: AndroidOptions());
+  final _Store _keyring;
   final bool _mayLackKeyring;
   final Future<Directory> Function() _folder;
 
@@ -85,6 +89,7 @@ class Secrets {
     final kept = await _load();
     try {
       await _keyring.read(key: _usedKey);
+      await _keyring.moveFromPlugin();
       for (final e in kept.entries) {
         if (await _keyring.read(key: e.key) == null) await _keyring.write(key: e.key, value: e.value);
       }
@@ -136,5 +141,61 @@ class Secrets {
     await tmp.writeAsString(jsonEncode(_file), flush: true);
     await Process.run('chmod', ['600', tmp.path]);
     await tmp.rename(f.path);
+  }
+}
+
+abstract class _Store {
+  const _Store();
+  Future<String?> read({required String key});
+  Future<void> write({required String key, required String value});
+  Future<void> delete({required String key});
+
+  /// Brings over what an earlier version left in the plugin's entry.
+  Future<void> moveFromPlugin() async {}
+}
+
+class _Plugin extends _Store {
+  const _Plugin();
+  static const _storage = FlutterSecureStorage(aOptions: AndroidOptions());
+  @override
+  Future<String?> read({required String key}) => _storage.read(key: key);
+  @override
+  Future<void> write({required String key, required String value}) => _storage.write(key: key, value: value);
+  @override
+  Future<void> delete({required String key}) => _storage.delete(key: key);
+}
+
+/// GNU/Linux: one keyring entry per key ([LinuxKeyring]). Its failures come
+/// out as the plugin's would, so [Secrets] treats both alike.
+class _Libsecret extends _Store {
+  static const _moved = 'moved_from_plugin';
+
+  Future<T> _run<T>(T Function(LinuxKeyring k) call) async {
+    try {
+      return call(LinuxKeyring.open());
+    } on LinuxKeyringError catch (e) {
+      throw PlatformException(code: e.locked ? 'KeyringLocked' : 'Libsecret error', message: e.message);
+    }
+  }
+
+  @override
+  Future<String?> read({required String key}) => _run((k) => k.read(key));
+  @override
+  Future<void> write({required String key, required String value}) => _run((k) => k.write(key, value));
+  @override
+  Future<void> delete({required String key}) => _run((k) => k.delete(key));
+
+  @override
+  Future<void> moveFromPlugin() async {
+    if (await read(key: _moved) != null) return;
+    try {
+      final old = await const FlutterSecureStorage().readAll();
+      for (final e in old.entries) {
+        if (await read(key: e.key) == null) await write(key: e.key, value: e.value);
+      }
+    } on PlatformException catch (e) {
+      debugPrint('nothing moved from the old keyring entry: ${e.message}');
+    }
+    await write(key: _moved, value: '1');
   }
 }

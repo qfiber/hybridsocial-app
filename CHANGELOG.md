@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.1.0-beta.16 — 2026-12-25
+
+- Voice messages: a long press on the microphone button now also offers "Send voice messages as soon as recording
+  stops", off by default. When on, stopping a recording sends it straight away, without listening to it first (offline,
+  it waits in the outbox). The same switch is in the settings, beside noise reduction, and is saved on this device.
+  The long press works on every system now, not only on Android.
+- GNU/Linux: accounts stay signed in. The keyring plugin kept every key in one entry and rewrote it whole on each
+  save; a read that came back empty (its schema name pointed at freed memory) then wiped the accounts, so the app
+  asked to sign in through the browser at every start. The app now keeps each key in its own keyring entry through
+  libsecret, and brings over what the old entry still holds. One more sign-in may be needed after updating.
+- On a computer, closing the window minimizes the app to the taskbar, where it keeps running and notifying; its
+  taskbar button brings it back and minimizes it again. A setting ("Closing the window minimizes it to the
+  taskbar", in the posting and reading settings) makes closing quit instead.
+- Emoji are drawn from the system's colour emoji font on GNU/Linux and Windows; some (❤ 😂 😢 😡) came from a plain
+  font in black and white.
+
 ## 0.1.0-beta.15 — 2026-12-24
 
 Accessibility, checked on every main screen in both languages:

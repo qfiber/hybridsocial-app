@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/api.dart';
 import '../core/auth.dart';
+import '../core/desktop_window.dart';
 import '../core/device_notes.dart';
 import '../core/branding.dart';
 import '../core/feed_db.dart';
@@ -95,6 +96,9 @@ class AppState extends ChangeNotifier {
     settingsStyle = _prefs.getString('settings_style') ?? settingsStyle;
     remoteMedia = _prefs.getBool('remote_media') ?? true;
     cleanVoice = _prefs.getBool('clean_voice') ?? true;
+    sendVoiceAtOnce = _prefs.getBool('voice_send_at_once') ?? false;
+    closeMinimizes = _prefs.getBool('close_minimizes') ?? true;
+    unawaited(DesktopWindow.minimizeOnClose(closeMinimizes));
     final String? key;
     try {
       sessions = await SessionStore.load();
@@ -260,6 +264,27 @@ class AppState extends ChangeNotifier {
     cleanVoice = on;
     notifyListeners();
     await _prefs.setBool('clean_voice', on);
+  }
+
+  /// Computers: closing the window minimizes the app to the taskbar, where it
+  /// keeps running and notifying, rather than quitting it.
+  bool closeMinimizes = true;
+
+  Future<void> setCloseMinimizes(bool on) async {
+    closeMinimizes = on;
+    notifyListeners();
+    await DesktopWindow.minimizeOnClose(on);
+    await _prefs.setBool('close_minimizes', on);
+  }
+
+  /// This device only: a voice message goes out as soon as recording stops,
+  /// without being listened to first. Off unless the user turns it on.
+  bool sendVoiceAtOnce = false;
+
+  Future<void> setSendVoiceAtOnce(bool on) async {
+    sendVoiceAtOnce = on;
+    notifyListeners();
+    await _prefs.setBool('voice_send_at_once', on);
   }
 
   /// Live updates of the active account; [HomeShell] opens and closes it.
