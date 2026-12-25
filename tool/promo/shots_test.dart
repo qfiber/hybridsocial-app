@@ -1,6 +1,7 @@
 // Screenshots of the app for the promotional video, drawn with its real fonts
 // and sample content. Not part of the test suite: run by .github/workflows/promo.yml
 //   flutter test tool/promo/shots_test.dart --dart-define=SHOTS=build/promo/shots
+// ignore_for_file: invalid_use_of_visible_for_testing_member
 import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -146,7 +147,8 @@ void main() {
       value: app,
       child: RepaintBoundary(
         key: key,
-        child: MaterialApp(debugShowCheckedModeBanner: false, locale: Locale(lang), supportedLocales: S.supported, localizationsDelegates: GlobalMaterialLocalizations.delegates, home: page),
+        // The app's own theme (fonts, colours), dark like the video.
+        child: MaterialApp(debugShowCheckedModeBanner: false, theme: app.branding.dark(), themeMode: ThemeMode.dark, locale: Locale(lang), supportedLocales: S.supported, localizationsDelegates: GlobalMaterialLocalizations.delegates, home: page),
       ),
     ));
     for (var i = 0; i < 12; i++) {
@@ -176,8 +178,18 @@ void main() {
   for (final (lang, w) in [('ar', _ar), ('en', _en)]) {
     testWidgets('$lang: home', (t) => shoot(t, 'home', const HomeShell(), w: w, lang: lang));
     testWidgets('$lang: reactions', (t) => shoot(t, 'reactions', const HomeShell(), w: w, lang: lang, then: () async {
+          final semantics = t.ensureSemantics();
           final like = find.bySemanticsLabel(S(lang)('like'));
-          if (like.evaluate().isNotEmpty) await t.longPress(like.first, warnIfMissed: false);
+          if (like.evaluate().isNotEmpty) {
+            final gesture = await t.startGesture(t.getCenter(like.first));
+            await t.pump(const Duration(milliseconds: 700));
+            for (var i = 0; i < 6; i++) {
+              await t.pump(const Duration(milliseconds: 100));
+            }
+            // Held, so the dial stays open for the picture.
+            addTearDown(gesture.up);
+          }
+          semantics.dispose();
         }));
     testWidgets('$lang: chat', (t) => shoot(t, 'chat', const ChatScreen(id: 'c1'), w: w, lang: lang));
     testWidgets('$lang: inbox', (t) => shoot(t, 'inbox', const MessagesScreen(), w: w, lang: lang));
