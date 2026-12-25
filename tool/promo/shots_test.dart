@@ -179,6 +179,7 @@ void main() {
     testWidgets('$lang: home', (t) => shoot(t, 'home', const HomeShell(), w: w, lang: lang));
     testWidgets('$lang: reactions', (t) => shoot(t, 'reactions', const HomeShell(), w: w, lang: lang, then: () async {
           final semantics = t.ensureSemantics();
+          await t.pump();
           final like = find.bySemanticsLabel(S(lang)('like'));
           if (like.evaluate().isNotEmpty) {
             final gesture = await t.startGesture(t.getCenter(like.first));
