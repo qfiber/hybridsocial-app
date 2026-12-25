@@ -55,6 +55,29 @@ li i { width: 64px; height: 64px; border-radius: 20px; display: grid; place-item
 .wordmark { font-size: 120px; font-weight: 800; letter-spacing: -2px; margin-top: 50px; direction: ltr; font-family: Manrope; }
 .url { font-size: 44px; font-weight: 700; margin-top: 36px; direction: ltr; padding: 22px 46px; border-radius: 999px; background: linear-gradient(90deg, #7c5cff, #3fb5ff); box-shadow: 0 20px 60px rgba(124,92,255,.45); }
 .small { font-size: 28px; color: #a7a1c9; margin-top: 30px; }
+/* Vertical (1080×1920), for phones: everything in one column, words above. */
+body.tall, html.tall { width: 1080px; height: 1920px; }
+.tall .split { flex-direction: column; gap: 70px; padding: 0 70px; }
+.tall .split .copy { order: -1; text-align: center; max-width: 940px; }
+.tall .split ul { display: inline-block; text-align: start; }
+.tall h2, .tall .tight h2 { font-size: 80px; margin-bottom: 30px; }
+.tall h1 { font-size: 96px; }
+.tall .lead { font-size: 40px; }
+.tall li { font-size: 40px; margin: 18px 0; }
+.tall .phone { width: 400px; height: 850px; border-radius: 58px; padding: 14px; }
+.tall .phone img { border-radius: 46px; }
+.tall .phones { gap: 36px; }
+.tall .fan .phone { width: 330px; height: 700px; }
+.tall .monitor { width: 990px; padding: 14px; }
+.tall .emojis { gap: 22px; justify-content: center; }
+.tall .emoji { font-size: 92px; }
+.tall .cards { grid-template-columns: 900px; gap: 28px; }
+.tall .card { padding: 34px 40px; }
+.tall .chips { flex-wrap: wrap; gap: 20px; }
+.tall .chip { font-size: 32px; }
+.tall .url { font-size: 40px; }
+.tall .wordmark { font-size: 124px; }
+.tall .logo { width: 300px; height: 300px; }
 </style>
 </head>
 <body>
@@ -63,7 +86,9 @@ li i { width: 64px; height: 64px; border-radius: 20px; display: grid; place-item
 <script>
 const lang = new URLSearchParams(location.search).get('lang') || 'en';
 const ar = lang === 'ar';
+const tall = new URLSearchParams(location.search).get('format') === 'tall';
 document.body.dir = ar ? 'rtl' : 'ltr';
+if (tall) { document.body.classList.add('tall'); document.documentElement.classList.add('tall'); }
 const shot = n => 'shots/' + lang + '-' + n + '.png';
 const T = ar ? {
   tagline: 'التطبيق الرسمي لمنصة HybridSocial', platforms: 'لأندرويد وGNU/Linux وWindows',
@@ -114,7 +139,7 @@ function seek(t) {
   // Background: slow drifting light.
   const b = (id, x, y, s) => { document.getElementById(id).style.transform = 'translate(' + x + 'px,' + y + 'px) scale(' + s + ')'; };
   b('b1', -200 + 260 * Math.sin(t / 7), -300 + 120 * Math.cos(t / 9), 1 + .1 * Math.sin(t / 5));
-  b('b2', 1200 + 200 * Math.cos(t / 8), 300 + 160 * Math.sin(t / 6), 1);
+  b('b2', (tall ? 400 : 1200) + 200 * Math.cos(t / 8), (tall ? 1000 : 300) + 160 * Math.sin(t / 6), 1);
   b('b3', 500 + 300 * Math.sin(t / 11), 600 + 100 * Math.cos(t / 7), .8);
   scenes.forEach(([start, end], i) => {
     const el = els[i];
@@ -152,6 +177,7 @@ function seek(t) {
 }
 window.seek = seek;
 window.DURATION = DURATION;
+window.SIZE = tall ? [1080, 1920] : [1920, 1080];
 seek(0);
 </script>
 </body>
