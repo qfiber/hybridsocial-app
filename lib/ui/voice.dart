@@ -146,6 +146,24 @@ class CleanVoiceSwitch extends StatelessWidget {
   }
 }
 
+/// Send a voice message as soon as its recording stops, with no listening
+/// first. Off by default.
+class SendVoiceSwitch extends StatelessWidget {
+  const SendVoiceSwitch({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final s = S.of(context);
+    final app = context.watch<AppState>();
+    return SwitchListTile(
+      title: Text(s('voiceSendAtOnce')),
+      subtitle: Text(s('voiceSendAtOnceHint')),
+      value: app.sendVoiceAtOnce,
+      onChanged: app.setSendVoiceAtOnce,
+    );
+  }
+}
+
 /// A voice message or other sound. Its waveform shows at once; the sound loads
 /// when first played.
 class VoicePlayer extends StatefulWidget {

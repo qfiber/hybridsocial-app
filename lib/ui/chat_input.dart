@@ -166,7 +166,12 @@ class _ChatInputState extends State<ChatInput> {
         context: context,
         useRootNavigator: true,
         showDragHandle: true,
-        builder: (_) => const SafeArea(child: Padding(padding: EdgeInsets.only(bottom: 16), child: CleanVoiceSwitch())),
+        builder: (_) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 16),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [if (CleanVoiceSwitch.offered) const CleanVoiceSwitch(), const SendVoiceSwitch()]),
+          ),
+        ),
       );
 
   Future<void> _startRecording() async {
@@ -214,7 +219,11 @@ class _ChatInputState extends State<ChatInput> {
     final path = await _recorder?.stop();
     _voice = path;
     if (!mounted) return _dropVoice();
-    if (path != null) await _upload(path, s('dm.preview_voice'));
+    if (path == null) return;
+    await _upload(path, s('dm.preview_voice'));
+    // Sent at once if the user chose so, and the upload went through (or
+    // waits in the outbox while offline).
+    if (mounted && context.read<AppState>().sendVoiceAtOnce && !_uploading && (_media != null || (_failed != null && _offline))) await _send();
   }
 
   Future<void> _send() async {
@@ -349,11 +358,11 @@ class _ChatInputState extends State<ChatInput> {
                     if (canSend || _uploading || _failed != null || !context.select((AppState a) => a.caps.voice))
                       IconButton.filled(tooltip: s('dm.send'), icon: const Icon(Symbols.send), onPressed: canSend ? _send : null)
                     else
-                      // A long press offers noise reduction, so it can't also show the name.
+                      // A long press offers the voice options, so it can't also show the name.
                       Tooltip(
                         message: s('dm.record_voice'),
                         triggerMode: TooltipTriggerMode.manual,
-                        child: IconButton(icon: Icon(Symbols.mic, semanticLabel: s('dm.record_voice')), onPressed: _record, onLongPress: CleanVoiceSwitch.offered ? _voiceOptions : null),
+                        child: IconButton(icon: Icon(Symbols.mic, semanticLabel: s('dm.record_voice')), onPressed: _record, onLongPress: _voiceOptions),
                       ),
                   ]),
           ),

@@ -305,6 +305,7 @@ class FeedPreferences extends StatelessWidget {
         onChanged: app.setRemoteMedia,
       ),
       if (CleanVoiceSwitch.offered) const CleanVoiceSwitch(),
+      const SendVoiceSwitch(),
     ]);
   }
 }

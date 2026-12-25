@@ -95,6 +95,7 @@ class AppState extends ChangeNotifier {
     settingsStyle = _prefs.getString('settings_style') ?? settingsStyle;
     remoteMedia = _prefs.getBool('remote_media') ?? true;
     cleanVoice = _prefs.getBool('clean_voice') ?? true;
+    sendVoiceAtOnce = _prefs.getBool('voice_send_at_once') ?? false;
     final String? key;
     try {
       sessions = await SessionStore.load();
@@ -260,6 +261,16 @@ class AppState extends ChangeNotifier {
     cleanVoice = on;
     notifyListeners();
     await _prefs.setBool('clean_voice', on);
+  }
+
+  /// This device only: a voice message goes out as soon as recording stops,
+  /// without being listened to first. Off unless the user turns it on.
+  bool sendVoiceAtOnce = false;
+
+  Future<void> setSendVoiceAtOnce(bool on) async {
+    sendVoiceAtOnce = on;
+    notifyListeners();
+    await _prefs.setBool('voice_send_at_once', on);
   }
 
   /// Live updates of the active account; [HomeShell] opens and closes it.

@@ -152,4 +152,26 @@ void main() {
     expect((plain.noiseSuppress, plain.echoCancel, plain.autoGain), (false, false, false));
     expect(plain.androidConfig.audioSource, AndroidAudioSource.defaultSource);
   });
+
+  testWidgets('sending a voice message at once is off until turned on', (t) async {
+    final voice = _QuietApp()..active = app.active;
+    expect(voice.sendVoiceAtOnce, isFalse);
+    app = voice;
+    await open(t, const Scaffold(body: SendVoiceSwitch()));
+    expect(find.text('Send voice messages as soon as recording stops'), findsOneWidget);
+    expect(t.widget<SwitchListTile>(find.byType(SwitchListTile)).value, isFalse);
+    await t.tap(find.byType(SwitchListTile));
+    await t.pump();
+    expect(voice.sendVoiceAtOnce, isTrue);
+    expect(t.widget<SwitchListTile>(find.byType(SwitchListTile)).value, isTrue);
+  });
+}
+
+/// Keeps the choice in memory: these tests don't load the saved settings.
+class _QuietApp extends _App {
+  @override
+  Future<void> setSendVoiceAtOnce(bool on) async {
+    sendVoiceAtOnce = on;
+    notifyListeners();
+  }
 }

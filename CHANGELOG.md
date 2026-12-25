@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.0-beta.16 — 2026-12-25
+
+- Voice messages: a long press on the microphone button now also offers "Send voice messages as soon as recording
+  stops", off by default. When on, stopping a recording sends it straight away, without listening to it first (offline,
+  it waits in the outbox). The same switch is in the settings, beside noise reduction, and is saved on this device.
+  The long press works on every system now, not only on Android.
+
 ## 0.1.0-beta.15 — 2026-12-24
 
 Accessibility, checked on every main screen in both languages:
