@@ -318,7 +318,7 @@ class _EditScheduledState extends State<_EditScheduled> {
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Text(s('editScheduled'), style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: 12),
-            TextField(controller: _text, minLines: 3, maxLines: 8, onChanged: (_) => setState(() {})),
+            TextField(controller: _text, textDirection: textDirectionOf(_text.text), minLines: 3, maxLines: 8, onChanged: (_) => setState(() {})),
             const SizedBox(height: 8),
             OutlinedButton.icon(
               onPressed: () async {

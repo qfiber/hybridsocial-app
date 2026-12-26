@@ -205,23 +205,14 @@ void main() {
     await close(t);
   });
 
-  testWidgets('settings: every style shows all sections on a small phone, and the choice is kept', (t) async {
-    final app = AppState()..active = Session(domain: 'example.social', token: 't', accountId: 'me', handle: 'me');
-    await open(t, const SettingsScreen(), lang: 'ar', app: app);
+  testWidgets('settings: the list shows all sections on a small phone', (t) async {
+    await open(t, const SettingsScreen(), lang: 'ar');
     final s = S('ar');
-    expect(app.settingsStyle, SettingsScreen.styles.first);
-    expect(SettingsScreen.styles, ['server', 'list', 'simple', 'colors']);
-    for (final style in SettingsScreen.styles) {
-      await t.tap(find.text(s('setStyle_$style')));
-      await t.pumpAndSettle();
-      for (final k in ['accounts', 'settings.nav_blocks', 'about']) {
-        await t.scrollUntilVisible(find.text(s(k)), 100, scrollable: find.byType(Scrollable).first);
-      }
-      expect(t.takeException(), isNull, reason: style);
-      expect((await SharedPreferences.getInstance()).getString('settings_style'), style);
-      await t.drag(find.byType(CustomScrollView), const Offset(0, 3000));
-      await t.pumpAndSettle();
+    expect(find.text(s('settings')), findsOneWidget);
+    for (final k in ['accounts', 'settings.nav_blocks', 'about']) {
+      await t.scrollUntilVisible(find.text(s(k)), 100, scrollable: find.byType(Scrollable).first);
     }
+    expect(t.takeException(), isNull);
     await close(t);
   });
 

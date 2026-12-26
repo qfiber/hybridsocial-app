@@ -111,6 +111,7 @@ class _ProfileFormState extends State<_ProfileForm> {
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
           child: TextField(
             controller: c,
+            textDirection: textDirectionOf(c.text),
             maxLength: max,
             minLines: lines,
             maxLines: lines == 1 ? 1 : 8,
@@ -181,6 +182,7 @@ class _ProfileFormState extends State<_ProfileForm> {
                           flex: 2,
                           child: TextField(
                               controller: f.$1,
+                              textDirection: textDirectionOf(f.$1.text),
                               maxLength: 60,
                               decoration: InputDecoration(hintText: s('settings.profile_fields_label_placeholder'), counterText: '', isDense: true, border: const OutlineInputBorder()),
                               onChanged: (_) => _touch()),
@@ -190,6 +192,7 @@ class _ProfileFormState extends State<_ProfileForm> {
                           flex: 3,
                           child: TextField(
                               controller: f.$2,
+                              textDirection: textDirectionOf(f.$2.text),
                               maxLength: 280,
                               decoration: InputDecoration(hintText: s('settings.profile_fields_value_placeholder'), counterText: '', isDense: true, border: const OutlineInputBorder()),
                               onChanged: (_) => _touch()),
@@ -891,10 +894,14 @@ class _FilterEditPageState extends State<FilterEditPage> {
         FormSection(hint: s('settings.filters_form_desc'), children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-            child: TextField(
+            child: AutoDirection(
               controller: _phrase,
-              maxLength: 200,
-              decoration: InputDecoration(labelText: s('settings.filters_phrase_label'), hintText: s('settings.filters_phrase_placeholder'), border: const OutlineInputBorder()),
+              builder: (dir) => TextField(
+                controller: _phrase,
+                textDirection: dir,
+                maxLength: 200,
+                decoration: InputDecoration(labelText: s('settings.filters_phrase_label'), hintText: s('settings.filters_phrase_placeholder'), border: const OutlineInputBorder()),
+              ),
             ),
           ),
           ChoiceTile<bool>(

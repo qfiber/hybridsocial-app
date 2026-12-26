@@ -28,10 +28,12 @@ class _GroupsScreenState extends State<GroupsScreen> {
   int _tab = 0, _version = 0;
   String _query = '';
   Timer? _timer;
+  final _search = TextEditingController();
 
   @override
   void dispose() {
     _timer?.cancel();
+    _search.dispose();
     super.dispose();
   }
 
@@ -68,12 +70,17 @@ class _GroupsScreenState extends State<GroupsScreen> {
           ContentWidthBox(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-              child: TextField(
-                decoration: InputDecoration(hintText: s('searchGroups'), prefixIcon: const Icon(Symbols.search), isDense: true),
-                onChanged: (v) {
-                  _timer?.cancel();
-                  _timer = Timer(const Duration(milliseconds: 350), () => setState(() => _query = v.trim()));
-                },
+              child: AutoDirection(
+                controller: _search,
+                builder: (dir) => TextField(
+                  controller: _search,
+                  textDirection: dir,
+                  decoration: InputDecoration(hintText: s('searchGroups'), prefixIcon: const Icon(Symbols.search), isDense: true),
+                  onChanged: (v) {
+                    _timer?.cancel();
+                    _timer = Timer(const Duration(milliseconds: 350), () => setState(() => _query = v.trim()));
+                  },
+                ),
               ),
             ),
           ),

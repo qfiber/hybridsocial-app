@@ -100,6 +100,7 @@ class _AskTextState extends State<_AskText> {
       title: Text(widget.title, style: const TextStyle(fontSize: 17)),
       content: TextField(
         controller: _c,
+        textDirection: textDirectionOf(_c.text),
         autofocus: true,
         maxLength: widget.max,
         decoration: InputDecoration(hintText: widget.hint),
@@ -396,11 +397,15 @@ class _AccountSearchState extends State<AccountSearch> {
     return Column(children: [
       Padding(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-        child: TextField(
+        child: AutoDirection(
           controller: _q,
-          autofocus: true,
-          decoration: InputDecoration(hintText: s('searchPeople'), prefixIcon: const Icon(Symbols.search), isDense: true),
-          onChanged: _changed,
+          builder: (dir) => TextField(
+            controller: _q,
+            textDirection: dir,
+            autofocus: true,
+            decoration: InputDecoration(hintText: s('searchPeople'), prefixIcon: const Icon(Symbols.search), isDense: true),
+            onChanged: _changed,
+          ),
         ),
       ),
       if (_busy) const LinearProgressIndicator(minHeight: 2),
@@ -506,14 +511,18 @@ class FormInput extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-        child: TextField(
+        child: AutoDirection(
           controller: controller,
-          maxLength: max,
-          minLines: lines,
-          maxLines: lines == 1 ? 1 : 8,
-          keyboardType: type,
-          decoration: InputDecoration(labelText: label, hintText: hint, helperText: help, helperMaxLines: 3, border: const OutlineInputBorder()),
-          onChanged: onChanged,
+          builder: (dir) => TextField(
+            controller: controller,
+            textDirection: dir,
+            maxLength: max,
+            minLines: lines,
+            maxLines: lines == 1 ? 1 : 8,
+            keyboardType: type,
+            decoration: InputDecoration(labelText: label, hintText: hint, helperText: help, helperMaxLines: 3, border: const OutlineInputBorder()),
+            onChanged: onChanged,
+          ),
         ),
       );
 }

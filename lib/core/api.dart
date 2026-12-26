@@ -306,6 +306,7 @@ class Api {
           theme: info.theme,
           languages: info.languages,
           users: info.users,
+          rules: info.rules,
         );
       }
     } catch (_) {}

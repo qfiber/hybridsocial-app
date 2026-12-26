@@ -695,6 +695,24 @@ class ServerTheme {
 }
 
 /// What the app needs to know about a server, from `/api/v1/instance`.
+/// One of a server's rules. [text] and [hint] are in the server's own words;
+/// [translations] has both by language code.
+class ServerRule {
+  final String text, hint;
+  final Map<String, dynamic> translations;
+  const ServerRule(this.text, {this.hint = '', this.translations = const {}});
+
+  factory ServerRule.fromJson(Map j) => ServerRule(
+        _s(j['text']) ?? '',
+        hint: _s(j['hint']) ?? '',
+        translations: j['translations'] is Map ? (j['translations'] as Map).cast() : const {},
+      );
+
+  String? _in(String lang, String part) => translations[lang] is Map ? _s(translations[lang][part]) : null;
+  String textIn(String lang) => _in(lang, 'text') ?? text;
+  String hintIn(String lang) => _in(lang, 'hint') ?? hint;
+}
+
 class ServerInfo {
   final String domain;
   final String title;
@@ -713,6 +731,7 @@ class ServerInfo {
 
   /// Whether Explore has the feed of posts this server's people boosted.
   final bool communityFeed;
+  final List<ServerRule> rules;
 
   ServerInfo({
     required this.domain,
@@ -727,6 +746,7 @@ class ServerInfo {
     this.users,
     this.foldRunsAfter = 0,
     this.communityFeed = false,
+    this.rules = const [],
   });
 
   factory ServerInfo.fromJson(String domain, Map<String, dynamic> j) {
@@ -752,6 +772,10 @@ class ServerInfo {
       users: stats['user_count'] == null ? null : _i(stats['user_count']),
       foldRunsAfter: _i(feeds['collapse_author_runs_after'] ?? 0),
       communityFeed: _b(feeds['community']),
+      rules: [
+        for (final r in j['rules'] is List ? j['rules'] as List : const [])
+          if (r is Map && _s(r['text']) != null) ServerRule.fromJson(r),
+      ],
     );
   }
 }

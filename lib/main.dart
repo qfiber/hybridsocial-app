@@ -15,8 +15,10 @@ import 'state/app_state.dart';
 import 'ui/desktop.dart';
 import 'ui/guest.dart';
 import 'ui/home_shell.dart';
+import 'ui/rules.dart';
 import 'ui/settings_screen.dart' show appVersion;
 import 'ui/welcome_screen.dart';
+import 'ui/widgets.dart';
 
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -55,6 +57,7 @@ class HybridSocialApp extends StatelessWidget {
       theme: brand.light(),
       darkTheme: brand.dark(),
       themeMode: app.themeMode,
+      builder: (c, child) => SystemBars(color: Theme.of(c).colorScheme.surface, child: child!),
       locale: app.locale,
       supportedLocales: S.supported,
       localizationsDelegates: const [
@@ -66,7 +69,9 @@ class HybridSocialApp extends StatelessWidget {
           : app.guest
               ? const GuestShell()
               : app.signedIn
-                  ? const HomeShell()
+                  ? app.rulesDue
+                      ? const AcceptRulesScreen()
+                      : const HomeShell()
                   : app.keyringLocked
                       ? const KeyringScreen()
                       : const WelcomeScreen(),

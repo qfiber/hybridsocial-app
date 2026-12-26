@@ -182,7 +182,7 @@ class StoriesStrip extends StatelessWidget {
     final groups = [for (final x in store.groups) if (x.stories.isNotEmpty) x];
     await Navigator.of(context, rootNavigator: true).push(MaterialPageRoute(
       fullscreenDialog: true,
-      builder: (_) => StoryViewer(api: store.api, groups: groups, start: groups.indexOf(g)),
+      builder: (_) => SystemBars(color: Colors.black, child: StoryViewer(api: store.api, groups: groups, start: groups.indexOf(g))),
     ));
     store.load();
   }
@@ -1052,6 +1052,7 @@ class _StoryComposerState extends State<StoryComposer> {
             const SizedBox(height: 6),
             TextField(
               controller: _caption,
+              textDirection: textDirectionOf(_caption.text),
               enabled: !_sending,
               maxLength: 200,
               onChanged: (_) => setState(() {}),

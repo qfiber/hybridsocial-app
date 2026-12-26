@@ -98,16 +98,20 @@ class ExploreViewState extends State<ExploreView> {
     final searchBox = Padding(
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
       child: ContentWidth(
-        child: TextField(
+        child: AutoDirection(
           controller: _q,
-          focusNode: _focus,
-          onChanged: _onChanged,
-          onSubmitted: (v) => _search(v.trim()),
-          textInputAction: TextInputAction.search,
-          decoration: InputDecoration(
-            hintText: s('searchHint'),
-            prefixIcon: const Icon(Icons.search),
-            suffixIcon: IconButton(icon: const Icon(Icons.close), onPressed: _closeSearch),
+          builder: (dir) => TextField(
+            controller: _q,
+            textDirection: dir,
+            focusNode: _focus,
+            onChanged: _onChanged,
+            onSubmitted: (v) => _search(v.trim()),
+            textInputAction: TextInputAction.search,
+            decoration: InputDecoration(
+              hintText: s('searchHint'),
+              prefixIcon: const Icon(Icons.search),
+              suffixIcon: IconButton(icon: const Icon(Icons.close), onPressed: _closeSearch),
+            ),
           ),
         ),
       ),

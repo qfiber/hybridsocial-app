@@ -590,12 +590,15 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
             ? null
             : ListenableBuilder(
           listenable: Listenable.merge([_unread, _unreadDms]),
-          builder: (_, _) => _BottomBar(
-            index: _tab,
-            moreBadge: _unread.value + _unreadDms.value,
-            onSelect: _select,
-            onCompose: _compose,
-            onMore: _more,
+          builder: (_, _) => SystemBars(
+            color: Theme.of(context).colorScheme.surfaceContainerLowest,
+            child: _BottomBar(
+              index: _tab,
+              moreBadge: _unread.value + _unreadDms.value,
+              onSelect: _select,
+              onCompose: _compose,
+              onMore: _more,
+            ),
           ),
         ),
       );

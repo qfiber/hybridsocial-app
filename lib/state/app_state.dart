@@ -39,9 +39,6 @@ class AppState extends ChangeNotifier {
   /// 'server' (operator default) | 'system' | 'light' | 'dark'
   String themePref = 'server';
 
-  /// How the settings page looks: 'server' | 'list' | 'simple' | 'colors'
-  String settingsStyle = 'server';
-
   /// null = device language, else 'ar' / 'en'
   String? lang;
 
@@ -94,7 +91,6 @@ class AppState extends ChangeNotifier {
     _prefs = await SharedPreferences.getInstance();
     themePref = _prefs.getString('theme_pref') ?? 'server';
     lang = _prefs.getString('lang');
-    settingsStyle = _prefs.getString('settings_style') ?? settingsStyle;
     remoteMedia = _prefs.getBool('remote_media') ?? true;
     cleanVoice = _prefs.getBool('clean_voice') ?? true;
     sendVoiceAtOnce = _prefs.getBool('voice_send_at_once') ?? false;
@@ -304,15 +300,15 @@ class AppState extends ChangeNotifier {
     super.dispose();
   }
 
-  Future<void> _refreshServer() async {
-    final s = active;
-    if (s == null) return;
+  Future<void> _refreshServer([String? of]) async {
+    final domain = of ?? active?.domain;
+    if (domain == null) return;
     try {
-      final raw = jsonEncode(await Api(s.domain).get('/api/v1/instance'));
-      if (raw == _prefs.getString('server:${s.domain}')) return;
-      await _prefs.setString('server:${s.domain}', raw);
-      if (active?.domain == s.domain) {
-        server = _cachedServer(s.domain);
+      final raw = jsonEncode(await Api(domain).get('/api/v1/instance'));
+      if (raw == _prefs.getString('server:$domain')) return;
+      await _prefs.setString('server:$domain', raw);
+      if (active?.domain == domain) {
+        server = _cachedServer(domain);
         notifyListeners();
       }
     } catch (e) {
@@ -370,12 +366,25 @@ class AppState extends ChangeNotifier {
 
   Future<void> signIn(String domain) async {
     final s = await OAuth.signIn(domain);
+    // Before Home opens, so that the rules come first.
+    await _refreshServer(domain);
     sessions = [...sessions.where((x) => x.key != s.key), s];
     await SessionStore.save(sessions);
     await switchTo(s);
     await Notify.requestPermission();
     await enablePush(s);
     _planSending();
+  }
+
+  static String _rulesKey(Session s) => 'rules_accepted:${s.key}';
+
+  /// The active account hasn't accepted the server's rules on this device yet.
+  /// Kept here: the server has no place for it.
+  bool get rulesDue => signedIn && (server?.rules.isNotEmpty ?? false) && _prefs.getBool(_rulesKey(active!)) != true;
+
+  Future<void> acceptRules() async {
+    await _prefs.setBool(_rulesKey(active!), true);
+    notifyListeners();
   }
 
   Future<void> switchTo(Session s) async {
@@ -445,12 +454,6 @@ class AppState extends ChangeNotifier {
     themePref = v;
     await _prefs.setString('theme_pref', v);
     notifyListeners();
-  }
-
-  Future<void> setSettingsStyle(String v) async {
-    settingsStyle = v;
-    notifyListeners();
-    await (await SharedPreferences.getInstance()).setString('settings_style', v);
   }
 
   Future<void> setLang(String? v) async {

@@ -368,6 +368,7 @@ class _GroupPickerState extends State<_GroupPicker> {
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
                     child: TextField(
+                      textDirection: textDirectionOf(_query),
                       decoration: InputDecoration(hintText: s('searchGroups'), prefixIcon: const Icon(Symbols.search), isDense: true),
                       onChanged: (v) => setState(() => _query = v.trim().toLowerCase()),
                     ),
@@ -708,7 +709,10 @@ Future<void> showReportSheet(BuildContext context, Account account, {Post? post}
                 ]),
               ),
               if (category != null) ...[
-                TextField(controller: details, maxLines: 3, maxLength: 2000, decoration: InputDecoration(hintText: s('reportDetails'))),
+                AutoDirection(
+                  controller: details,
+                  builder: (dir) => TextField(controller: details, textDirection: dir, maxLines: 3, maxLength: 2000, decoration: InputDecoration(hintText: s('reportDetails'))),
+                ),
                 if (remote)
                   CheckboxListTile(
                     value: forward,
@@ -1061,19 +1065,23 @@ class _CommentsSheetState extends State<_CommentsSheet> {
                       ),
                       child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
                         Expanded(
-                          child: TextField(
+                          child: AutoDirection(
                             controller: _text,
-                            minLines: 1,
-                            maxLines: 5,
-                            style: const TextStyle(fontSize: 16),
-                            decoration: InputDecoration(
-                              hintText: s('writeComment'),
-                              border: InputBorder.none,
-                              enabledBorder: InputBorder.none,
-                              focusedBorder: InputBorder.none,
-                              filled: false,
-                              isDense: true,
-                              contentPadding: const EdgeInsetsDirectional.fromSTEB(14, 10, 4, 10),
+                            builder: (dir) => TextField(
+                              controller: _text,
+                              textDirection: dir,
+                              minLines: 1,
+                              maxLines: 5,
+                              style: const TextStyle(fontSize: 16),
+                              decoration: InputDecoration(
+                                hintText: s('writeComment'),
+                                border: InputBorder.none,
+                                enabledBorder: InputBorder.none,
+                                focusedBorder: InputBorder.none,
+                                filled: false,
+                                isDense: true,
+                                contentPadding: const EdgeInsetsDirectional.fromSTEB(14, 10, 4, 10),
+                              ),
                             ),
                           ),
                         ),

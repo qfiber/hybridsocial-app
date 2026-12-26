@@ -428,22 +428,26 @@ class StreamsViewState extends State<StreamsView> {
             child: _Glass(
               child: Row(spacing: 8, children: [
                 Expanded(
-                  child: TextField(
+                  child: AutoDirection(
                     controller: _search,
-                    autofocus: true,
-                    textInputAction: TextInputAction.search,
-                    style: const TextStyle(fontSize: 14),
-                    onChanged: _onSearch,
-                    decoration: InputDecoration(
-                      hintText: s('streamsSearchHint'),
-                      isDense: true,
-                      filled: true,
-                      fillColor: cs.surfaceContainer,
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                      prefixIcon: Padding(padding: const EdgeInsets.all(8), child: _Svg(_Svg.search, size: 16, color: cs.onSurfaceVariant)),
-                      prefixIconConstraints: const BoxConstraints(minWidth: 36),
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(99), borderSide: BorderSide(color: cs.outlineVariant)),
-                      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(99), borderSide: BorderSide(color: cs.outlineVariant)),
+                    builder: (dir) => TextField(
+                      controller: _search,
+                      textDirection: dir,
+                      autofocus: true,
+                      textInputAction: TextInputAction.search,
+                      style: const TextStyle(fontSize: 14),
+                      onChanged: _onSearch,
+                      decoration: InputDecoration(
+                        hintText: s('streamsSearchHint'),
+                        isDense: true,
+                        filled: true,
+                        fillColor: cs.surfaceContainer,
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        prefixIcon: Padding(padding: const EdgeInsets.all(8), child: _Svg(_Svg.search, size: 16, color: cs.onSurfaceVariant)),
+                        prefixIconConstraints: const BoxConstraints(minWidth: 36),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(99), borderSide: BorderSide(color: cs.outlineVariant)),
+                        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(99), borderSide: BorderSide(color: cs.outlineVariant)),
+                      ),
                     ),
                   ),
                 ),
