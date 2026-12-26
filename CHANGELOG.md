@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.0-beta.19 — 2026-12-26
+
+- The server's rules: a page in the settings shows them, in the app's language where the server has a translation.
+  Every account accepts them once on each device before Home opens, those already signed in too; declining signs out.
+- The new HybridSocial logo: the app's icon on every system, the welcome screen, the About page and the website.
+- Android: the system's navigation bar has the colour of the app above it, light or dark, instead of black.
+- Text fields follow what is written in them: Arabic, Hebrew and Persian start from the right, other languages from the
+  left, whatever the app's language. Only the message box did so before.
+- The settings are always shown as the list; the choice between four looks is gone.
+- "Check for updates" and "Check now" in the About page.
+
 ## 0.1.0-beta.18 — 2026-12-25
 
 - Five reactions, as on the website: 👍 ❤️ 😡 😢 😂. 🤯 and 🥰 are gone, and the server shows those already left as 👍.

@@ -115,6 +115,8 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                     child: Image.asset('assets/wordmark.png', height: 64),
                   ),
                   const SizedBox(height: 8),
+                  Text('HybridSocial', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 8),
                   Chip(label: Text(s('channel')), visualDensity: VisualDensity.compact),
                   const SizedBox(height: 16),
                   Text(s('chooseServer'), style: Theme.of(context).textTheme.headlineSmall),
@@ -122,6 +124,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                   Text(s('chooseServerHint'), textAlign: TextAlign.center, style: TextStyle(color: cs.onSurfaceVariant)),
                   const SizedBox(height: 16),
                   TextField(
+                    textDirection: textDirectionOf(_filter),
                     onChanged: (v) => setState(() => _filter = v),
                     onSubmitted: (v) {
                       final d = ServerDirectory.normalize(v);

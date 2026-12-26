@@ -440,7 +440,10 @@ class _ComposeScreenState extends State<ComposeScreen> {
         content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
           ClipRRect(borderRadius: BorderRadius.circular(10), child: a.image(height: 140)),
           const SizedBox(height: 12),
-          TextField(controller: c, autofocus: true, maxLines: 4, minLines: 2, maxLength: 1500),
+          AutoDirection(
+            controller: c,
+            builder: (dir) => TextField(controller: c, textDirection: dir, autofocus: true, maxLines: 4, minLines: 2, maxLength: 1500),
+          ),
           Text(s('altHint'), style: Theme.of(d).textTheme.bodySmall),
         ]),
         actions: [
@@ -770,12 +773,14 @@ class _ComposeScreenState extends State<ComposeScreen> {
                 padding: const EdgeInsets.only(bottom: 8),
                 child: TextField(
                   controller: _cw,
+                  textDirection: textDirectionOf(_cw.text),
                   onChanged: (_) => setState(() {}),
                   decoration: InputDecoration(hintText: s('cwPlaceholder'), prefixIcon: Icon(Symbols.warning, color: ex.warning), isDense: true),
                 ),
               ),
             TextField(
               controller: _text,
+              textDirection: textDirectionOf(_text.text),
               focusNode: _focus,
               autofocus: true,
               maxLines: null,
@@ -1011,6 +1016,7 @@ class _ComposeScreenState extends State<ComposeScreen> {
               Expanded(
                 child: TextField(
                   controller: opts[i],
+                  textDirection: textDirectionOf(opts[i].text),
                   maxLength: 100,
                   onChanged: (_) => setState(() {}),
                   decoration: InputDecoration(hintText: s.f('pollOption', {'n': i + 1}), counterText: '', isDense: true),

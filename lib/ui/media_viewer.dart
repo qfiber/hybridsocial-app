@@ -58,7 +58,7 @@ class _MediaViewerState extends State<MediaViewer> {
         const SingleActivator(LogicalKeyboardKey.arrowLeft): () => turn(-onward),
         const SingleActivator(LogicalKeyboardKey.escape): () => Navigator.maybePop(context),
       },
-      child: _page(context, s, cur),
+      child: SystemBars(color: Colors.black, child: _page(context, s, cur)),
     );
   }
 

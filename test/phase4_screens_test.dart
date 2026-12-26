@@ -146,7 +146,7 @@ void main() {
     'requests': (const FollowRequestsPage(), 'Name of amal'),
     'filters': (const FiltersPage(), 'spoiler'),
     'filter': (const FilterEditPage(), 'Whole word'),
-    'settings': (const SettingsScreen(), 'Privacy'),
+    'settings': (const SettingsScreen(), 'Appearance'),
     'account on the website': (const AccountOnWebPage(), 'website of example.social'),
     'lists': (const ListsScreen(), 'Friends'),
     'list members': (const ListMembersScreen(id: 'l1'), 'Name of amal'),

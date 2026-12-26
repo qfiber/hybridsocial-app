@@ -133,12 +133,16 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       for (final (c, label, max, lines) in [(_name, 'settings.profile_display_name', 50, 1), (_bio, 'settings.profile_bio', 500, 3)])
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-          child: TextField(
+          child: AutoDirection(
             controller: c,
-            maxLength: max,
-            minLines: lines,
-            maxLines: lines == 1 ? 1 : 8,
-            decoration: InputDecoration(labelText: s(label), border: const OutlineInputBorder()),
+            builder: (dir) => TextField(
+              controller: c,
+              textDirection: dir,
+              maxLength: max,
+              minLines: lines,
+              maxLines: lines == 1 ? 1 : 8,
+              decoration: InputDecoration(labelText: s(label), border: const OutlineInputBorder()),
+            ),
           ),
         ),
     ]);

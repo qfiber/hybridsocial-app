@@ -148,14 +148,17 @@ class _GuestShellState extends State<GuestShell> {
                         ),
                       ),
                     ),
-                    NavigationBar(
-                      height: 60,
-                      selectedIndex: _tab,
-                      onDestinationSelected: _select,
-                      destinations: [
-                        NavigationDestination(icon: const WebIcon(WebIcons.explore), label: s('explore'), tooltip: ''),
-                        NavigationDestination(icon: const WebIcon(WebIcons.streams), label: s('streams'), tooltip: ''),
-                      ],
+                    SystemBars(
+                      color: cs.surfaceContainerLowest,
+                      child: NavigationBar(
+                        height: 60,
+                        selectedIndex: _tab,
+                        onDestinationSelected: _select,
+                        destinations: [
+                          NavigationDestination(icon: const WebIcon(WebIcons.explore), label: s('explore'), tooltip: ''),
+                          NavigationDestination(icon: const WebIcon(WebIcons.streams), label: s('streams'), tooltip: ''),
+                        ],
+                      ),
                     ),
                   ]),
           ),

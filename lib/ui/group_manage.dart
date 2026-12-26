@@ -247,7 +247,10 @@ class _RestrictDialogState extends State<_RestrictDialog> {
             items: [for (final k in _durations.keys) DropdownMenuItem(value: k, child: Text(s(k)))],
             onChanged: (v) => setState(() => _lasts = v!),
           ),
-          TextField(controller: _reason, decoration: InputDecoration(labelText: s('reason'))),
+          AutoDirection(
+            controller: _reason,
+            builder: (dir) => TextField(controller: _reason, textDirection: dir, decoration: InputDecoration(labelText: s('reason'))),
+          ),
         ]),
       ),
       actions: [

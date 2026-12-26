@@ -32,22 +32,25 @@ class LocalMedia {
 /// sound plays.
 Future<void> showFilePreview(BuildContext context, LocalMedia media) => showDialog<void>(
       context: context,
-      builder: (c) => Dialog.fullscreen(
-        backgroundColor: Colors.black,
-        child: SafeArea(
-          child: Stack(fit: StackFit.expand, children: [
-            media.kind == 'image' ? InteractiveViewer(maxScale: 6, child: media.picture()) : FilePlayer(media, bar: true),
-            PositionedDirectional(
-              top: 8,
-              start: 8,
-              child: IconButton.filled(
-                style: IconButton.styleFrom(backgroundColor: const Color(0x80000000), foregroundColor: Colors.white),
-                onPressed: () => Navigator.pop(c),
-                icon: const Icon(Symbols.close),
-                tooltip: S.of(c)('closePreview'),
+      builder: (c) => SystemBars(
+        color: Colors.black,
+        child: Dialog.fullscreen(
+          backgroundColor: Colors.black,
+          child: SafeArea(
+            child: Stack(fit: StackFit.expand, children: [
+              media.kind == 'image' ? InteractiveViewer(maxScale: 6, child: media.picture()) : FilePlayer(media, bar: true),
+              PositionedDirectional(
+                top: 8,
+                start: 8,
+                child: IconButton.filled(
+                  style: IconButton.styleFrom(backgroundColor: const Color(0x80000000), foregroundColor: Colors.white),
+                  onPressed: () => Navigator.pop(c),
+                  icon: const Icon(Symbols.close),
+                  tooltip: S.of(c)('closePreview'),
+                ),
               ),
-            ),
-          ]),
+            ]),
+          ),
         ),
       ),
     );

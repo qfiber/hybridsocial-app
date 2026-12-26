@@ -157,6 +157,7 @@ class _AppealDialogState extends State<_AppealDialog> {
         Text(s.f('mod_appeal.modal_lead', {'target': TakedownsPage.target(s, widget.t).toLowerCase()})),
         TextField(
           controller: _text,
+          textDirection: textDirectionOf(_text.text),
           enabled: !_busy,
           minLines: 4,
           maxLines: 8,

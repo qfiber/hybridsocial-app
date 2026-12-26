@@ -1,5 +1,6 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_widget_from_html_core/flutter_widget_from_html_core.dart';
 import 'package:material_ui/material_ui.dart';
@@ -99,6 +100,40 @@ TextDirection? textDirectionOf(String text) {
     if (_ltrChar.hasMatch(c)) return TextDirection.ltr;
   }
   return null;
+}
+
+/// Builds a text field with the direction of what [controller] holds, for
+/// fields whose parent doesn't rebuild at every letter.
+class AutoDirection extends StatelessWidget {
+  final TextEditingController controller;
+  final Widget Function(TextDirection? dir) builder;
+  const AutoDirection({super.key, required this.controller, required this.builder});
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder(valueListenable: controller, builder: (_, v, _) => builder(textDirectionOf(v.text)));
+}
+
+/// Gives Android's navigation bar the [color] shown above it. Flutter's own
+/// styles paint it black.
+class SystemBars extends StatelessWidget {
+  final Color color;
+  final Widget child;
+  const SystemBars({super.key, required this.color, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = ThemeData.estimateBrightnessForColor(color) == Brightness.dark;
+    return AnnotatedRegion(
+      value: (dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark).copyWith(
+        systemNavigationBarColor: color,
+        systemNavigationBarIconBrightness: dark ? Brightness.light : Brightness.dark,
+        // Android 15 and up ignore the colour and show the app through the
+        // bar, under a tint of the system's unless this is off.
+        systemNavigationBarContrastEnforced: false,
+      ),
+      child: child,
+    );
+  }
 }
 
 /// Renders post/bio HTML with links in the server's link colour.
