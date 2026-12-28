@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.0-beta.20 — 2026-12-28
 
 - When a moderator marks your post as sensitive, the notification says so and opens the reason, with a way to appeal.
 - A notification when a moderator decides on your appeal; it opens their answer.
