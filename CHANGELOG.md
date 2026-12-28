@@ -4,6 +4,9 @@
 
 - When a moderator marks your post as sensitive, the notification says so and opens the reason, with a way to appeal.
 - A notification when a moderator decides on your appeal; it opens their answer.
+- GNU/Linux: signing in through the browser works again; since the app keeps to one window, it never got the answer.
+- GNU/Linux: the window is no longer black when it comes back from the tray on Wayland.
+- GNU/Linux: quitting from the tray no longer crashes with the NVIDIA driver.
 
 ## 0.1.0-beta.19 — 2026-12-26
 

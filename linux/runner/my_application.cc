@@ -27,7 +27,15 @@ static gboolean quitting = FALSE;
 static gint64 focus_lost_at = 0;
 
 static void show_window(GtkWindow* window) {
-  gtk_widget_show(GTK_WIDGET(window));
+  if (!gtk_widget_get_visible(GTK_WIDGET(window))) {
+    // On Wayland a hidden window comes back with a new surface, which Flutter
+    // only looks for when its view is mapped: map the view after the window.
+    GtkWidget* view = gtk_bin_get_child(GTK_BIN(window));
+    gtk_widget_hide(view);
+    gtk_widget_show(GTK_WIDGET(window));
+    gtk_widget_show(view);
+    gtk_widget_grab_focus(view);
+  }
   gtk_window_deiconify(window);
   gtk_window_present_with_time(window, GDK_CURRENT_TIME);
 }
@@ -52,8 +60,9 @@ static void tray_activate(gpointer user_data) {
 
 static void tray_quit(gpointer user_data) {
   quitting = TRUE;
-  g_application_quit(
-      G_APPLICATION(gtk_window_get_application(GTK_WINDOW(user_data))));
+  // As closing it does, so that Flutter shuts down; the app ends with its last
+  // window.
+  gtk_widget_destroy(GTK_WIDGET(user_data));
 }
 
 static gboolean window_delete_cb(GtkWidget* widget, GdkEvent* event,
@@ -176,6 +185,31 @@ static void my_application_activate(GApplication* application) {
   gtk_widget_grab_focus(GTK_WIDGET(view));
 }
 
+// The browser comes back from signing in by starting the app again with a link.
+// With one window only, this copy ends before its Dart code runs, so the link is
+// handed to the app that waits for it from here, as DesktopSignIn.handOver does
+// (lib/core/desktop_sign_in.dart, which has the same scheme and port).
+static void hand_over_link(char** arguments) {
+  for (char** a = arguments; *a != nullptr; a++) {
+    if (!g_str_has_prefix(*a, APPLICATION_ID ":")) continue;
+    g_autoptr(GSocketClient) client = g_socket_client_new();
+    g_socket_client_set_enable_proxy(client, FALSE);
+    g_socket_client_set_timeout(client, 2);
+    g_autoptr(GError) error = nullptr;
+    g_autoptr(GSocketConnection) connection = g_socket_client_connect_to_host(
+        client, "127.0.0.1", 43823, nullptr, &error);
+    // Nobody is signing in: only the window comes back.
+    if (connection == nullptr) return;
+    g_autofree gchar* line = g_strconcat(*a, "\n", nullptr);
+    if (!g_output_stream_write_all(
+            g_io_stream_get_output_stream(G_IO_STREAM(connection)), line,
+            strlen(line), nullptr, nullptr, &error)) {
+      g_warning("Failed to hand over the link: %s", error->message);
+    }
+    return;
+  }
+}
+
 // Implements GApplication::local_command_line.
 static gboolean my_application_local_command_line(GApplication* application,
                                                   gchar*** arguments,
@@ -189,6 +223,10 @@ static gboolean my_application_local_command_line(GApplication* application,
     g_warning("Failed to register: %s", error->message);
     *exit_status = 1;
     return TRUE;
+  }
+
+  if (g_application_get_is_remote(application)) {
+    hand_over_link(self->dart_entrypoint_arguments);
   }
 
   g_application_activate(application);
