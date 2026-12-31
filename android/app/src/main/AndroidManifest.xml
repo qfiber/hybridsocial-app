@@ -1,4 +1,5 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <!-- Voice messages; asked for at the first recording. -->
@@ -59,6 +60,13 @@
                 <action android:name="com.qfiber.hybridsocial.INSTALL_RESULT"/>
             </intent-filter>
         </receiver>
+        <!-- Push arrives here, in place of the plugin's own service, which it extends. -->
+        <service android:name="org.unifiedpush.flutter.connector.UnifiedPushService" tools:node="remove" />
+        <service android:name=".PushReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="org.unifiedpush.android.connector.PUSH_EVENT" />
+            </intent-filter>
+        </service>
         <!-- OAuth sign-in comes back here: com.qfiber.hybridsocial://oauth -->
         <activity
             android:name="com.linusu.flutter_web_auth_2.CallbackActivity"
