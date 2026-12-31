@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.0-beta.21 — 2026-12-31
 
 - Android: instant notifications through Google's services, on phones without a UnifiedPush app such as ntfy. Google
   can't read them. The settings choose between Google, UnifiedPush and the check every 15 minutes. Accounts already
