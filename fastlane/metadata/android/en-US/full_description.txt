@@ -7,9 +7,9 @@ The official app of HybridSocial, a decentralized social platform federated over
 * Groups, pages, lists and content filters
 * Live updates
 * Several accounts on several servers
-* Instant notifications through UnifiedPush, or a check every 15 minutes
+* Instant notifications through UnifiedPush or Google, or a check every 15 minutes
 * Arabic (right to left) and English
 
-No trackers, no advertising and no Google services. You sign in on your server's own page; the app never sees your password.
+No trackers and no advertising. Google services are optional. You sign in on your server's own page; the app never sees your password.
 
 This is a beta: most features work, and you may find bugs.

@@ -443,6 +443,20 @@ class AppState extends ChangeNotifier {
     return ok;
   }
 
+  /// Every account gets its notifications through [distributor], or by the
+  /// periodic check when null.
+  Future<void> choosePush(String? distributor) async {
+    if (distributor == null) {
+      await Notify.usePolling(sessions);
+      _planSending();
+      notifyListeners();
+      return;
+    }
+    for (final s in sessions) {
+      await enablePush(s, distributor: distributor);
+    }
+  }
+
   bool pushOk(Session s) => _prefs.getBool(Notify.pushOkKey(s)) ?? false;
 
   Future<void> reloadPrefs() async {

@@ -9,7 +9,8 @@ The server sends **Web Push** (VAPID, RFC 8291 `aes128gcm`) to any subscription 
 | Platform | Path | Server change needed |
 |---|---|---|
 | Android with a UnifiedPush distributor (ntfy, NextPush, Sunup…) | distributor → app, decrypted by the UnifiedPush library | none |
-| Android without a distributor | WorkManager polls `/api/v1/notifications` every ~15 min | none |
+| Android with Google's services, no distributor | Google → the app's built-in distributor, decrypted by the UnifiedPush library | none |
+| Android with neither, or by choice | WorkManager polls `/api/v1/notifications` every ~15 min | none |
 | Linux / Windows / macOS | timer polls every 2 min while the app runs | none |
 | iOS | **not yet** — see below | relay |
 
@@ -17,7 +18,18 @@ Each account is registered as its own UnifiedPush *instance* (`accountId@domain`
 accounts on several servers each get their own endpoint. Signing out deletes the subscription
 on the server (`DELETE /api/v1/push/subscription?endpoint=…`).
 
-## For the maintainer: iOS (and optional FCM on Android)
+### Google
+
+`org.unifiedpush.android:embedded-fcm-distributor` makes the app its own distributor. It asks Google's
+services on the phone for an address tied to the server's VAPID key, and the server sends its usual Web
+Push there. There is no Firebase project, no `google-services.json` and no relay. The library is free
+software without Google code, so one build serves everyone.
+
+Google sees the device's address, the time and the size of a push, not what it says. A new sign-in uses
+an installed distributor first, then Google, then the periodic check; the settings change it. Accounts
+signed in before this version stay as they were until the user chooses.
+
+## For the maintainer: iOS
 
 Apple only delivers through APNs, so Web Push needs a small **relay**:
 
@@ -33,6 +45,4 @@ This is the design Mastodon's official app uses. What it needs from the project:
 - the relay deployed on project infrastructure (it never sees plaintext);
 - the Notification Service Extension target added in Xcode (needs a Mac).
 
-The same relay can also forward to **FCM** for Android users who prefer Google delivery
-(Firebase project + `google-services.json`). Until then iOS users get notifications only while
-the app is open.
+Until then iOS users get notifications only while the app is open.

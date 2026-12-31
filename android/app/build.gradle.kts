@@ -73,6 +73,8 @@ dependencies {
     implementation("androidx.media3:media3-transformer:1.9.2")
     implementation("androidx.media3:media3-effect:1.9.2")
     implementation("androidx.media3:media3-common:1.9.2")
+    // Push through Google's services on the phone. Free software, with no Google library in it.
+    implementation("org.unifiedpush.android:embedded-fcm-distributor:3.1.0")
 }
 
 // unifiedpush_android needs com.google.crypto.tink:tink 1.24 and
