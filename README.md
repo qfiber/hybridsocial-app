@@ -62,7 +62,9 @@ HybridSocial servers already send standard **Web Push** (VAPID, RFC 8291). The a
 - **Android — UnifiedPush.** With a distributor installed (e.g. [ntfy](https://ntfy.sh)), the app
   registers an endpoint with `/api/v1/push/subscription` and notifications arrive instantly,
   without Google services and without any relay server.
-- **Android — periodic check.** Without a distributor, WorkManager checks
+- **Android — Google.** Without a distributor, the same Web Push goes through Google's services
+  where the phone has them. Google can't read it, and the app contains no Google library.
+- **Android — periodic check.** With neither, or by choice in the settings, WorkManager checks
   `/api/v1/notifications` about every 15 minutes.
 - **Desktop.** While the app runs it checks every 2 minutes and shows system notifications.
 - **iOS.** Needs APNs and a relay — see [docs/PUSH.md](docs/PUSH.md).

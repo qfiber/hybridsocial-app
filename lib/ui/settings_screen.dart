@@ -257,16 +257,40 @@ class PushPage extends StatefulWidget {
 }
 
 class _PushPageState extends State<PushPage> {
+  static const _poll = '';
   List<String> _distributors = [];
+  String _current = _poll;
+  bool _busy = false;
 
   @override
   void initState() {
     super.initState();
-    Notify.distributors().then((d) {
-      if (mounted) setState(() => _distributors = d);
-    });
-    context.read<AppState>().reloadPrefs();
+    _load();
   }
+
+  Future<void> _load() async {
+    final app = context.read<AppState>();
+    final all = await Notify.distributors();
+    final current = await Notify.distributor();
+    await app.reloadPrefs();
+    if (!mounted) return;
+    setState(() {
+      _distributors = all;
+      _current = current ?? _poll;
+    });
+  }
+
+  /// The distributor answers later, through a broadcast: hence the wait.
+  Future<void> _change(Future<void> Function() change) async {
+    setState(() => _busy = true);
+    await change();
+    await Future.delayed(const Duration(seconds: 3));
+    if (!mounted) return;
+    await _load();
+    if (mounted) setState(() => _busy = false);
+  }
+
+  String _name(String distributor) => distributor == Notify.google ? 'Google' : distributor;
 
   @override
   Widget build(BuildContext context) {
@@ -281,35 +305,34 @@ class _PushPageState extends State<PushPage> {
             ListTile(
               leading: Icon(app.pushOk(x) ? Icons.notifications_active : Icons.schedule),
               title: Text(x.label, textDirection: TextDirection.ltr),
-              subtitle: Text(app.pushOk(x) ? 'UnifiedPush · ${s('pushOn')}' : '${s('pushPoll')} · ${s('pushPollHint')}'),
-              trailing: Notify.isAndroid
+              subtitle: Text(app.pushOk(x) ? '${_current == _poll ? 'UnifiedPush' : _name(_current)} · ${s('pushOn')}' : '${s('pushPoll')} · ${s('pushPollHint')}'),
+              trailing: _current != _poll
                   ? IconButton(
                       icon: const Icon(Icons.refresh),
                       tooltip: s('retry'),
-                      onPressed: () async {
-                        final ok = await app.enablePush(x);
-                        if (!ok && context.mounted) toast(context, s('pushNoDistributor'));
-                        await Future.delayed(const Duration(seconds: 3));
-                        await app.reloadPrefs();
-                      },
+                      onPressed: _busy
+                          ? null
+                          : () => _change(() async {
+                                final ok = await app.enablePush(x);
+                                if (!ok && context.mounted) toast(context, s('pushNoDistributor'));
+                              }),
                     )
                   : null,
             ),
-          if (_distributors.length > 1) ...[
+          if (_distributors.isNotEmpty) ...[
             const Divider(),
             ListTile(title: Text(s('chooseDistributor'))),
-            for (final d in _distributors)
-              ListTile(
-                leading: const Icon(Icons.hub_outlined),
-                title: Text(d),
-                onTap: () async {
-                  for (final x in app.sessions) {
-                    await app.enablePush(x, distributor: d);
-                  }
-                  await Future.delayed(const Duration(seconds: 3));
-                  await app.reloadPrefs();
-                },
-              ),
+            RadioGroup<String>(
+              groupValue: _current,
+              onChanged: (v) {
+                setState(() => _current = v!);
+                _change(() => app.choosePush(v == _poll ? null : v));
+              },
+              child: Column(children: [
+                for (final d in _distributors) RadioListTile<String>(value: d, enabled: !_busy, title: Text(_name(d))),
+                RadioListTile<String>(value: _poll, enabled: !_busy, title: Text(s('pushPoll')), subtitle: Text(s('pushPollHint'))),
+              ]),
+            ),
           ],
         ]),
       ),

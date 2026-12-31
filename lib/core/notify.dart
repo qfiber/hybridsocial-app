@@ -25,8 +25,10 @@ typedef NotificationTap = ({String account, String? id, bool outbox, String? typ
 ///  * **UnifiedPush (Android)** — the server already sends standard Web Push
 ///    (VAPID, RFC 8291). A UnifiedPush distributor (ntfy, NextPush …) gives
 ///    us an endpoint; we register it with /api/v1/push/subscription and the
-///    distributor wakes the app with the decrypted message. No Google
-///    services and no relay server are needed.
+///    distributor wakes the app with the decrypted message. Without one, the
+///    app is its own distributor through Google's services, where the phone has
+///    them ([google]); Google passes the encrypted message on unread. No relay
+///    server is needed.
 ///  * **Periodic check (Android)** — WorkManager asks /api/v1/notifications
 ///    every ~15 minutes for accounts that have no working push endpoint.
 ///  * **While running (desktop)** — a timer does the same check every
@@ -40,7 +42,7 @@ class Notify {
   static const pollTask = 'hs-poll-notifications';
   static Timer? _desktopTimer;
 
-  static bool get isAndroid => !kIsWeb && Platform.isAndroid;
+  static bool isAndroid = !kIsWeb && Platform.isAndroid; // tests set it
   static bool get isDesktop => !kIsWeb && (Platform.isLinux || Platform.isWindows || Platform.isMacOS);
 
   // ---- Taps ----------------------------------------------------------------
@@ -270,6 +272,12 @@ class Notify {
 
   // ---- UnifiedPush -------------------------------------------------------
 
+  /// The app's own package: its built-in distributor, through Google.
+  static const google = 'com.qfiber.hybridsocial';
+
+  /// Set when the user chose the periodic check over any push service.
+  static const _pollOnly = 'push_poll_only';
+
   static bool _upInit = false;
 
   /// Must run at every start (also when the distributor wakes the app in
@@ -312,7 +320,13 @@ class Notify {
     try {
       await Api(s.domain, token: s.token).pushSubscribe(endpoint.url, keys.pubKey, keys.auth);
       final prefs = await SharedPreferences.getInstance();
+      final old = prefs.getString('push_endpoint:$instance');
       await prefs.setString('push_endpoint:$instance', endpoint.url);
+      if (old != null && old != endpoint.url) {
+        try {
+          await Api(s.domain, token: s.token).pushUnsubscribe(old);
+        } catch (_) {} // the server drops it when a push to it fails
+      }
       await _setPushOk(instance, true);
     } catch (e) {
       debugPrint('push subscribe failed: $e');
@@ -369,13 +383,36 @@ class Notify {
     }
   }
 
-  /// Registers [s] with the saved or default distributor. Returns false when
-  /// there is none (the periodic check then covers this account).
+  /// The distributor in use, or null when the periodic check does the work.
+  static Future<String?> distributor() async {
+    if (!isAndroid) return null;
+    try {
+      return await UnifiedPush.getDistributor();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Leaves push for the periodic check, until a distributor is chosen.
+  static Future<void> usePolling(List<Session> sessions) async {
+    await (await SharedPreferences.getInstance()).setBool(_pollOnly, true);
+    for (final s in sessions) {
+      await unregisterPush(s);
+    }
+  }
+
+  /// Registers [s] with [distributor], or else the saved or default one.
+  /// Returns false when there is none or the user chose the periodic check,
+  /// which then covers this account.
   static Future<bool> registerPush(Session s, String? vapidKey, {String? distributor}) async {
     if (!isAndroid) return false;
     try {
+      final prefs = await SharedPreferences.getInstance();
       if (distributor != null) {
+        await prefs.remove(_pollOnly);
         await UnifiedPush.saveDistributor(distributor);
+      } else if (prefs.getBool(_pollOnly) ?? false) {
+        return false;
       } else if (!await UnifiedPush.tryUseCurrentOrDefaultDistributor()) {
         return false;
       }
