@@ -802,6 +802,10 @@ class Api {
   Future<void> muteBoosts(String id, bool on) => post('/api/v1/accounts/$id/${on ? 'mute_boosts' : 'unmute_boosts'}');
   Future<void> blockDomain(String domain) => post('/api/v1/accounts/domain_blocks', {'domain': domain});
 
+  /// Follows, blocks or mutes ([kind]) many accounts; the server goes through
+  /// them after it has answered.
+  Future<void> importAccounts(String kind, List<String> accounts) => post('/api/v1/import', {'type': kind, 'data': accounts.join('\n')});
+
   /// Report categories the server accepts.
   static const reportCategories = ['spam', 'harassment', 'hate_speech', 'illegal', 'misinformation', 'other'];
 

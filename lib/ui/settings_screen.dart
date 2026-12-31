@@ -11,6 +11,7 @@ import '../state/app_state.dart';
 import 'account_settings.dart';
 import 'forms.dart';
 import 'history_screen.dart';
+import 'import_screen.dart';
 import 'post_card.dart' show openLink;
 import 'rules.dart';
 import 'takedowns_screen.dart';
@@ -41,6 +42,7 @@ class SettingsScreen extends StatelessWidget {
           (icon: Icons.badge_outlined, title: s('editProfile'), hint: s('settings.nav_profile_desc'), page: const ProfileEditPage()),
           (icon: Icons.person_add_alt, title: s('settings.nav_follow_requests'), hint: s('settings.nav_follow_requests_desc'), page: const FollowRequestsPage()),
           (icon: Icons.verified_outlined, title: s('settings.verify_title'), hint: s('settings.verify_desc'), page: const VerificationPage()),
+          (icon: Icons.upload_file, title: s('import'), hint: s('importHint'), page: const ImportPage()),
           (icon: Icons.manage_accounts_outlined, title: s('accountOnWeb'), hint: s('accountOnWebHint'), page: const AccountOnWebPage()),
         ]
       ),

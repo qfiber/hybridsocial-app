@@ -15,6 +15,7 @@ import 'package:hybridsocial/core/outbox.dart';
 import 'package:hybridsocial/core/social.dart';
 import 'package:hybridsocial/l10n/strings.dart';
 import 'package:hybridsocial/state/app_state.dart';
+import 'package:hybridsocial/ui/import_screen.dart';
 import 'package:hybridsocial/ui/explore_screen.dart';
 import 'package:hybridsocial/ui/home_shell.dart';
 import 'package:hybridsocial/ui/account_settings.dart';
@@ -146,7 +147,8 @@ void main() {
     'requests': (const FollowRequestsPage(), 'Name of amal'),
     'filters': (const FiltersPage(), 'spoiler'),
     'filter': (const FilterEditPage(), 'Whole word'),
-    'settings': (const SettingsScreen(), 'Appearance'),
+    'settings': (const SettingsScreen(), 'Import accounts'),
+    'import': (const ImportPage(), 'exported from another server'),
     'account on the website': (const AccountOnWebPage(), 'website of example.social'),
     'lists': (const ListsScreen(), 'Friends'),
     'list members': (const ListMembersScreen(id: 'l1'), 'Name of amal'),

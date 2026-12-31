@@ -49,7 +49,7 @@ federated over ActivityPub. Anyone can run a server. This app works like Mastodo
 | Groups and pages | Discover, join or follow, post in them, and manage your own |
 | Lists | Make lists of accounts and read their posts |
 | Live updates | New posts, notifications and messages without refreshing |
-| Settings | Profile, feed, notifications by kind, privacy, hashtags, blocks, content filters |
+| Settings | Profile, feed, notifications by kind, privacy, hashtags, blocks, content filters, importing follows, blocks and mutes |
 | Search | People, hashtags, posts (remote accounts resolved) |
 | Notifications | List in the app + **real system notifications** (see below) |
 | Languages | Arabic (RTL) and English; follows the device or a choice in Settings |

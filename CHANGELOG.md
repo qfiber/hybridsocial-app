@@ -5,6 +5,8 @@
 - Android: instant notifications through Google's services, on phones without a UnifiedPush app such as ntfy. Google
   can't read them. The settings choose between Google, UnifiedPush and the check every 15 minutes. Accounts already
   signed in stay as they are until you choose.
+- Import accounts: a page in the settings follows, blocks or mutes the accounts of a CSV file exported from another
+  server, after telling how many it holds.
 
 ## 0.1.0-beta.20 — 2026-12-28
 
