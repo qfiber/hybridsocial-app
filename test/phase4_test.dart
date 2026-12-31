@@ -78,6 +78,21 @@ void main() {
       expect(dials, 3);
     });
 
+    testWidgets('a stream that was stopped may end with an error', (t) async {
+      final body = StreamController<List<int>>();
+      final live = LiveStream(
+        api: () => Api('example.social', client: MockClient.streaming((_, _) async => http.StreamedResponse(body.stream, 200))),
+        path: '/x',
+        onEvent: (_) {},
+      )..start();
+      await t.pump();
+      expect(live.connected, isTrue);
+      live.stop();
+      body.addError(http.ClientException('Connection closed while receiving data'));
+      await t.pump(const Duration(seconds: 1));
+      expect(t.takeException(), isNull);
+    });
+
     testWidgets('a server without the stream is left alone', (t) async {
       var dials = 0;
       final live = LiveStream(

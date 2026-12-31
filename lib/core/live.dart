@@ -82,7 +82,8 @@ class LiveStream {
     connected = false;
     _retry?.cancel();
     _watchdog?.cancel();
-    _sub?.cancel();
+    // Closing the client below ends the stream with an error, given to this future.
+    _sub?.cancel().ignore();
     _sub = null;
     _client?.close();
     _client = null;
