@@ -7,6 +7,8 @@
   signed in stay as they are until you choose.
 - Import accounts: a page in the settings follows, blocks or mutes the accounts of a CSV file exported from another
   server, after telling how many it holds.
+- Android: a notification you had already seen no longer comes back when the app is closed and opened again, and new
+  ones no longer wait for the app to be opened after it was closed with the back button.
 
 ## 0.1.0-beta.20 — 2026-12-28
 

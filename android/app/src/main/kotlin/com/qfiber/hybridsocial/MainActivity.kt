@@ -15,6 +15,8 @@ import io.flutter.plugin.common.MethodChannel
 import java.nio.ByteOrder
 import java.util.concurrent.Executors
 import kotlin.math.abs
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import org.unifiedpush.flutter.connector.Plugin
 
 class MainActivity : FlutterActivity() {
     private val worker = Executors.newSingleThreadExecutor()
@@ -51,6 +53,16 @@ class MainActivity : FlutterActivity() {
                 runOnUiThread { result.success(levels) }
             }
         }
+    }
+
+    /**
+     * The push plugin keeps the last 20 messages for whoever listens next. This
+     * screen has had them: the next one would show them all again.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        super.cleanUpFlutterEngine(flutterEngine)
+        Plugin.calls.resetReplayCache()
     }
 
     override fun onNewIntent(intent: Intent) {
